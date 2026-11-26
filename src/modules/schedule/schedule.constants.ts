@@ -30,7 +30,8 @@ export const ALLOWED_DAY_STARTS: SlotKey[] = SLOT_KEYS.slice(0, 7)
 
 export const MAX_STREAMS = 6
 export const MIN_STREAMS = 1
-export const MAX_LESSON_PARTS = 8
+/** Դասաժամն ունի ընդամենը երկու կես (համարիչ / հայտարար), ինչպես սերվերում։ */
+export const MAX_LESSON_PARTS = 2
 
 export const DEFAULT_SLOT_TIMES: Record<SlotKey, { start: string; end: string }> = {
   '1-2': { start: '09:30', end: '10:50' },

@@ -26,6 +26,9 @@ import { CurriculumService } from './modules/curriculum/curriculum.service.ts'
 import { createDivisionsController } from './modules/divisions/divisions.controller.ts'
 import { DivisionsRepository } from './modules/divisions/divisions.repository.ts'
 import { DivisionsService } from './modules/divisions/divisions.service.ts'
+import { createExamsController } from './modules/exams/exams.controller.ts'
+import { ExamsRepository } from './modules/exams/exams.repository.ts'
+import { ExamsService } from './modules/exams/exams.service.ts'
 import { createFacultiesController } from './modules/faculties/faculties.controller.ts'
 import { FacultiesRepository } from './modules/faculties/faculties.repository.ts'
 import { FacultiesService } from './modules/faculties/faculties.service.ts'
@@ -72,6 +75,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
   const changeLogRepository = new ChangeLogRepository(db)
   const curriculumRepository = new CurriculumRepository(db)
   const divisionsRepository = new DivisionsRepository(db)
+  const examsRepository = new ExamsRepository(db)
 
   // Ծառայություններ
   const jwt = new JwtService(resolveJwtSecret(config, settingsRepository), config.jwtTtlSeconds)
@@ -89,6 +93,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     changeLogRepository,
   )
   const cohortsService = new CohortsService(db, cohortsRepository, facultiesRepository, lessonsRepository, changeLogRepository)
+  const examsService = new ExamsService(db, examsRepository, cohortsRepository, facultiesRepository, changeLogRepository)
   const curriculumService = new CurriculumService(
     db,
     curriculumRepository,
@@ -112,8 +117,11 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     db,
     faculties: facultiesRepository,
     facultiesService,
+    divisions: divisionsRepository,
     cohorts: cohortsRepository,
     cohortsService,
+    plans: curriculumRepository,
+    exams: examsRepository,
     lessons: lessonsRepository,
     catalog: catalogRepository,
     catalogService,
@@ -141,6 +149,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     .use(createSettingsController(settingsService, guards))
     .use(createFacultiesController(facultiesService, guards))
     .use(createDivisionsController(divisionsService, guards))
+    .use(createExamsController(examsService, guards))
     .use(createCohortsController(cohortsService, guards))
     .use(createLessonsController(lessonsService, guards))
     .use(createCurriculumController(curriculumService, guards))

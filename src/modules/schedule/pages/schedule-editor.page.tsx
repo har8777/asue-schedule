@@ -17,7 +17,7 @@ import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { CohortSettingsModal } from '../components/cohort-settings-modal.component'
 import { LessonEditorModal, type LessonEditTarget } from '../components/lesson-editor-modal.component'
-import { ScheduleBoard } from '../components/schedule-board.component'
+import { ScheduleBoard, type ScheduleView } from '../components/schedule-board.component'
 import { ScheduleExportMenu } from '../components/schedule-export-menu.component'
 import { ScheduleHeader } from '../components/schedule-header.component'
 import { ScheduleSectionTabs } from '../components/schedule-section-tabs.component'
@@ -42,6 +42,8 @@ export const ScheduleEditorPage = () => {
   const plan = useCohortPlan(cohortId ?? '')
   const [editTarget, setEditTarget] = useState<LessonEditTarget | null>(null)
   const [isPublishing, setIsPublishing] = useState(false)
+  // Ընթացիկ տեսքը. «Օրերով»-ում PDF-ը չի համապատասխանի էկրանին
+  const [activeView, setActiveView] = useState<ScheduleView | null>(null)
 
   /** Սևագիր կուրսը հրապարակելուց հետո այն երևում է ուսանողներին։ */
   const publishCohort = async () => {
@@ -51,7 +53,12 @@ export const ScheduleEditorPage = () => {
       const updated = await scheduleRequests.setCohortPublished(cohortId, true)
       applyCohort(updated)
       void reloadFaculty()
-      toast.success('Կուրսը հրապարակվեց և այժմ տեսանելի է բոլորին')
+      // Սևագիր ֆակուլտետի կուրսը դեռ չի երևա հանրային էջում՝ չխոստանանք հակառակը
+      if (schedule && !schedule.faculty.isPublished) {
+        toast.info('Կուրսը հրապարակվեց, սակայն ֆակուլտետը դեռ սևագիր է. այն կերևա ֆակուլտետը հրապարակելուց հետո։')
+      } else {
+        toast.success('Կուրսը հրապարակվեց և այժմ տեսանելի է բոլորին')
+      }
     } catch (publishError) {
       toast.error(getErrorMessage(publishError))
     } finally {
@@ -125,7 +132,7 @@ export const ScheduleEditorPage = () => {
             <ButtonLink to={APP_ROUTES.schedule(schedule.cohort.id)} variant="secondary" icon={<Eye className="size-4" />}>
               Դիտել
             </ButtonLink>
-            <ScheduleExportMenu schedule={schedule} />
+            <ScheduleExportMenu schedule={schedule} pdfDisabled={activeView === 'days'} />
           </>
         }
       />
@@ -158,6 +165,7 @@ export const ScheduleEditorPage = () => {
         title={`${schedule.faculty.name} — ${schedule.cohort.name}`}
         defaultView="official"
         isEditable
+        onViewChange={setActiveView}
         onCellClick={(key, lesson) => setEditTarget({ key, lesson })}
       />
 

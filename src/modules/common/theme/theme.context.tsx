@@ -22,7 +22,8 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#020617' : '#1e3a8a')
+    // Նույն գույնը, ինչ manifest-ում (theme_color), որ բրաուզերի գոտին չտարբերվի
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#7b3e31')
   }, [theme])
 
   const toggleTheme = useCallback(() => {

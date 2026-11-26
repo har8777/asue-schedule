@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
@@ -20,7 +21,7 @@ interface SettingsForm extends Omit<PublicSettings, 'semesterStartDate'> {
 export const SettingsPage = () => {
   useDocumentTitle('Կարգավորումներ')
   const toast = useToast()
-  const { settings, setSettings } = useSettings()
+  const { settings, setSettings, error: settingsError, reload: reloadSettings } = useSettings()
   const { register, control, handleSubmit, reset, formState } = useForm<SettingsForm>()
 
   useEffect(() => {
@@ -44,12 +45,26 @@ export const SettingsPage = () => {
   return (
     <>
       <PageHeader title="Կարգավորումներ" />
+      {settingsError && (
+        <div
+          className="mb-4 flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40"
+          role="alert"
+        >
+          <TriangleAlert className="size-4 shrink-0 text-amber-700 dark:text-amber-300" />
+          <p className="flex-1 font-semibold text-amber-900 dark:text-amber-200">
+            Կարգավորումները սերվերից չբեռնվեցին. ցուցադրվում են նախնական արժեքները։ {settingsError}
+          </p>
+          <Button variant="secondary" size="sm" onClick={() => void reloadSettings()}>
+            Կրկին փորձել
+          </Button>
+        </div>
+      )}
       <form onSubmit={handleSubmit(onSubmit)} className="flex max-w-3xl flex-col gap-4" noValidate>
         <Card className="grid gap-4 p-5 sm:grid-cols-2">
           <FormField label="Համալսարանի անվանում" error={formState.errors.universityName?.message}>
             <TextInput {...register('universityName', { required: 'Պարտադիր դաշտ' })} />
           </FormField>
-          <FormField label="Կիսամյակ" hint="Ցուցադրվում է դասացուցակի վերնագրում">
+          <FormField label="Կիսամյակ" hint="Ցուցադրվում է դասացուցակի վերնագրում" error={formState.errors.semesterLabel?.message}>
             <TextInput {...register('semesterLabel', { required: 'Պարտադիր դաշտ' })} />
           </FormField>
           <FormField label="Կիսամյակի սկիզբ" hint="Օգտագործվում է օրացույցի (.ics) ֆայլերում">
@@ -166,13 +181,26 @@ export const SettingsPage = () => {
             Դասացուցակում ցուցադրվում է միայն դասաժամի համարը (1-2, 3-4 …)՝ ինչպես պաշտոնական ձևում։ Այս ժամերը
             օգտագործվում են միայն օրացույցի (.ics) ֆայլերում։
           </p>
+          {formState.errors.slotTimes && (
+            <p className="mb-1 text-xs font-medium text-red-600" role="alert">
+              Լրացրեք բոլոր դասաժամերի սկիզբն ու ավարտը՝ պահպանելու համար։
+            </p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             {SLOT_KEYS.map((slot) => (
               <div key={slot} className="flex items-center gap-2">
                 <span className="w-14 font-mono text-sm font-bold">{slot}</span>
-                <TextInput type="time" aria-label={`${slot} սկիզբ`} {...register(`slotTimes.${slot}.start`, { required: true })} />
+                <TextInput
+                  type="time"
+                  aria-label={`${slot} սկիզբ`}
+                  {...register(`slotTimes.${slot}.start`, { required: 'Լրացրեք ժամը' })}
+                />
                 <span className="text-slate-400">–</span>
-                <TextInput type="time" aria-label={`${slot} ավարտ`} {...register(`slotTimes.${slot}.end`, { required: true })} />
+                <TextInput
+                  type="time"
+                  aria-label={`${slot} ավարտ`}
+                  {...register(`slotTimes.${slot}.end`, { required: 'Լրացրեք ժամը' })}
+                />
               </div>
             ))}
           </div>

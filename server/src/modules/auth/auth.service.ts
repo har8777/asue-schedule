@@ -30,8 +30,12 @@ export class AuthService {
   }
 
   async login(username: string, password: string, ip: string): Promise<LoginResult> {
-    const limiterKey = `${ip}:${username.toLowerCase()}`
-    if (!this.limiter.consume(limiterKey)) {
+    const normalized = username.toLowerCase()
+    // Երկու հաշվիչ՝ ըստ զույգի (ip + մուտքանուն) և ըստ մուտքանվան։ Երկրորդը թույլ չի
+    // տալիս շրջանցել սահմանաչափը՝ փոխելով IP-ն (օր.՝ կեղծ X-Forwarded-For-ով)։
+    const pairKey = `pair:${ip}:${normalized}`
+    const usernameKey = `user:${normalized}`
+    if (!this.limiter.consume(pairKey) || !this.limiter.consume(usernameKey)) {
       throw tooManyRequests('Չափազանց շատ անհաջող փորձեր։ Փորձեք մի քանի րոպե անց։')
     }
 
@@ -41,7 +45,8 @@ export class AuthService {
       throw unauthorized('Սխալ մուտքանուն կամ գաղտնաբառ')
     }
 
-    this.limiter.reset(limiterKey)
+    this.limiter.reset(pairKey)
+    this.limiter.reset(usernameKey)
     const { token, expiresAt } = this.jwt.sign<TokenPayload>({ sub: user.id, role: user.role })
     return { token, expiresAt, user: toAuthUser(user) }
   }

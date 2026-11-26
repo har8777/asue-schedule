@@ -16,13 +16,15 @@ import type { RoomStatus } from '../reports.types'
 /** Լսարանների զբաղվածության քարտեզ՝ ըստ հարկերի։ */
 export const FreeRoomsPage = () => {
   useDocumentTitle('Ազատ լսարաններ')
-  const { user } = useAuth()
+  const { user, isSuperAdmin } = useAuth()
   const faculties = useFaculties()
   const [facultyId, setFacultyId] = useState<string>(user?.facultyId ?? '')
   const [day, setDay] = useState<DayKey>(() => pickInitialDay([...DAY_KEYS.slice(0, 6)]))
   const [slot, setSlot] = useState<SlotKey | 'all'>('1-2')
   const [selectedRoom, setSelectedRoom] = useState<RoomStatus | null>(null)
-  const activeFacultyId = facultyId || faculties.data?.[0]?.id || ''
+  // Ֆակուլտետի ադմինը տեսնում է միայն իր ֆակուլտետը. ընտրիչը մնում է միայն գլխավոր ադմինին
+  const activeFacultyId = isSuperAdmin ? (facultyId || faculties.data?.[0]?.id || '') : (user?.facultyId ?? '')
+  const activeFacultyName = faculties.data?.find((faculty) => faculty.id === activeFacultyId)?.name ?? ''
 
   const rooms = useAsyncData(
     () => (activeFacultyId ? reportsRequests.freeRooms(activeFacultyId, day, slot) : Promise.resolve([])),
@@ -34,15 +36,22 @@ export const FreeRoomsPage = () => {
       <PageHeader title="Ազատ լսարաններ" description="Կանաչը՝ ազատ, կարմիրը՝ զբաղված։ Սեղմեք լսարանի վրա՝ մանրամասների համար։" />
 
       <Card className="mb-5 grid gap-3 p-4 sm:grid-cols-3">
-        <FormField label="Ֆակուլտետ">
-          <SelectInput value={activeFacultyId} onChange={(event) => setFacultyId(event.target.value)}>
-            {faculties.data?.map((faculty) => (
-              <option key={faculty.id} value={faculty.id}>
-                {faculty.name}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
+        {isSuperAdmin ? (
+          <FormField label="Ֆակուլտետ">
+            <SelectInput value={activeFacultyId} onChange={(event) => setFacultyId(event.target.value)}>
+              {faculties.data?.map((faculty) => (
+                <option key={faculty.id} value={faculty.id}>
+                  {faculty.name}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Ֆակուլտետ</span>
+            <p className="flex h-10 items-center text-sm font-semibold">{activeFacultyName || '—'}</p>
+          </div>
+        )}
         <FormField label="Օր">
           <SelectInput value={day} onChange={(event) => setDay(event.target.value as DayKey)}>
             {DAY_KEYS.map((key) => (

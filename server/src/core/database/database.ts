@@ -11,8 +11,11 @@ export type SqlParam = SQLInputValue
 export class Database {
   private readonly db: DatabaseSync
   private transactionDepth = 0
+  /** Բազայի ֆայլի ուղին (`:memory:`՝ ժամանակավոր բազայի համար)։ */
+  readonly filePath: string
 
   constructor(filePath: string) {
+    this.filePath = filePath
     if (filePath !== ':memory:') mkdirSync(dirname(filePath), { recursive: true })
     this.db = new DatabaseSync(filePath)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')

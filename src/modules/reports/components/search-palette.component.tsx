@@ -28,9 +28,14 @@ export const SearchPalette = ({ isOpen, onClose }: { isOpen: boolean; onClose: (
   }, [isOpen, onClose])
 
   useEffect(() => {
+    if (!isOpen) {
+      setIsLoading(false)
+      return
+    }
     const trimmed = query.trim()
     if (trimmed.length < 2) {
       setResults(null)
+      setIsLoading(false)
       return
     }
     let isCancelled = false
@@ -46,7 +51,7 @@ export const SearchPalette = ({ isOpen, onClose }: { isOpen: boolean; onClose: (
       isCancelled = true
       clearTimeout(timer)
     }
-  }, [query])
+  }, [query, isOpen])
 
   if (!isOpen) return null
 

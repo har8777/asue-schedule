@@ -33,11 +33,11 @@ export const PublicLayout = () => {
           </Link>
 
           <nav className="flex items-center gap-1">
-            <NavLink to={APP_ROUTES.home} end className={navLinkClass} title="Ֆակուլտետներ">
+            <NavLink to={APP_ROUTES.home} end className={navLinkClass} title="Ֆակուլտետներ" aria-label="Ֆակուլտետներ">
               <CalendarDays className="size-4" />
               <span className="hidden sm:inline">Ֆակուլտետներ</span>
             </NavLink>
-            <NavLink to={APP_ROUTES.lecturers} className={navLinkClass} title="Դասախոսներ">
+            <NavLink to={APP_ROUTES.lecturers} className={navLinkClass} title="Դասախոսներ" aria-label="Դասախոսներ">
               <UserRound className="size-4" />
               <span className="hidden sm:inline">Դասախոսներ</span>
             </NavLink>

@@ -29,6 +29,10 @@ interface ScheduleBoardProps {
   deanSignature?: string
   /** Ո՞ր տեսքով բացվի (խմբագրիչում՝ աղյուսակ, հանրային էջում՝ պաշտոնական)։ */
   defaultView?: ScheduleView
+  /** Հեռախոսի համար նախնական տեսքը. չնշվածի դեպքում՝ `defaultView`։ */
+  mobileDefaultView?: ScheduleView
+  /** Տեղեկացնում է էջին ընթացիկ տեսքի մասին (օր.՝ PDF-ը «Օրերով» տեսքում անջատելու համար)։ */
+  onViewChange?: (view: ScheduleView) => void
   onCellClick?: (key: LessonKey, lesson: Lesson | undefined) => void
 }
 
@@ -47,10 +51,13 @@ export const ScheduleBoard = ({
   deanName,
   deanSignature,
   defaultView = 'table',
+  mobileDefaultView,
+  onViewChange,
   onCellClick,
 }: ScheduleBoardProps) => {
   const isDesktop = useIsDesktop()
-  const [view, setView] = useState<ScheduleView>(defaultView)
+  // null՝ օգտատերը դեռ չի ընտրել, ուստի տեսքը հետևում է էկրանի չափին
+  const [view, setView] = useState<ScheduleView | null>(null)
   const [streamId, setStreamId] = useState(cohort.settings.streams[0]?.id ?? '')
   // Հեռակա ուսուցման դասացուցակը կազմվում է մեկ հոսքի համար՝ առանձին թերթով
   const isPartTime = cohort.studyForm === 'part_time'
@@ -67,7 +74,13 @@ export const ScheduleBoard = ({
     { value: 'table' as const, label: (<><Table2 className="size-3.5" /> Շաբաթական</>) },
     { value: 'official' as const, label: (<><FileText className="size-3.5" /> Պաշտոնական</>) },
   ]
-  const activeView = !isDesktop || view !== 'days' ? view : 'table'
+  const preferredView = view ?? (isDesktop ? defaultView : (mobileDefaultView ?? defaultView))
+  // «Օրերով» տեսքը չկա համակարգչում. այնտեղ ցույց ենք տալիս շաբաթականը
+  const activeView = !isDesktop || preferredView !== 'days' ? preferredView : 'table'
+
+  useEffect(() => {
+    onViewChange?.(activeView)
+  }, [activeView, onViewChange])
 
   return (
     <div className="flex flex-col gap-3">
@@ -90,7 +103,10 @@ export const ScheduleBoard = ({
       </div>
 
       {activeView === 'days' && (
-        <ScheduleDayView cohort={cohort} lessons={lessons} isEditable={isEditable} onCellClick={onCellClick} />
+        // Տպելիս օգտագործվում է ներքևի աղյուսակը, որ քարտերը և աղյուսակը միասին չտպվեն
+        <div className="print-hidden">
+          <ScheduleDayView cohort={cohort} lessons={lessons} isEditable={isEditable} onCellClick={onCellClick} />
+        </div>
       )}
 
       <div

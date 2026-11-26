@@ -1,4 +1,14 @@
-import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import {
+  Children,
+  cloneElement,
+  forwardRef,
+  isValidElement,
+  useId,
+  type InputHTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react'
 import { cn } from '../utils/classnames'
 
 export const inputClassName = cn(
@@ -17,21 +27,33 @@ interface FormFieldProps {
   className?: string
 }
 
-export const FormField = ({ label, error, hint, htmlFor, children, className }: FormFieldProps) => (
-  <div className={cn('flex flex-col gap-1.5', className)}>
-    <label htmlFor={htmlFor} className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-      {label}
-    </label>
-    {children}
-    {error ? (
-      <p className="text-xs font-medium text-red-600" role="alert">
-        {error}
-      </p>
-    ) : (
-      hint && <p className="text-xs text-slate-400">{hint}</p>
-    )}
-  </div>
-)
+export const FormField = ({ label, error, hint, htmlFor, children, className }: FormFieldProps) => {
+  const generatedId = useId()
+  const child = Children.count(children) === 1 && isValidElement(children) ? children : null
+  const childId = child ? (child.props as { id?: string }).id : undefined
+  const fieldId = htmlFor ?? childId ?? generatedId
+  // Եթե դաշտին id չի տրվել, կցում ենք այն, որ <label htmlFor>-ը իրականում կապվի դաշտին
+  const content =
+    child && !childId && !htmlFor && typeof child.type !== 'symbol'
+      ? cloneElement(child as ReactElement<{ id?: string }>, { id: fieldId })
+      : children
+
+  return (
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <label htmlFor={fieldId} className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+        {label}
+      </label>
+      {content}
+      {error ? (
+        <p className="text-xs font-medium text-red-600" role="alert">
+          {error}
+        </p>
+      ) : (
+        hint && <p className="text-xs text-slate-400">{hint}</p>
+      )}
+    </div>
+  )
+}
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { hasError?: boolean }>(
   ({ className, hasError, ...props }, ref) => (

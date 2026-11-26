@@ -1,26 +1,47 @@
-import { FileCheck2 } from 'lucide-react'
+import { Eye, EyeOff, FileCheck2, Pencil, Plus } from 'lucide-react'
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
+import { useAuth } from '../../auth/auth.context'
+import { Button, ButtonLink } from '../../common/components/button.component'
+import { DangerConfirmModal } from '../../common/components/danger-confirm-modal.component'
 import { EmptyState, ErrorState, PageLoader } from '../../common/components/feedback.component'
+import { useToast } from '../../common/components/toast.context'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
+import { getErrorMessage } from '../../common/http/http-error'
+import { ForbiddenPage } from '../../common/pages/status.page'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { ScheduleHeader } from '../../schedule/components/schedule-header.component'
 import { ScheduleSectionTabs } from '../../schedule/components/schedule-section-tabs.component'
-import { useCohortSchedule } from '../../schedule/hooks/use-cohort-schedule'
+import { ExamFormModal } from '../components/exam-form-modal.component'
+import { ExamScheduleList } from '../components/exam-schedule-list.component'
+import { ExamExportMenu } from '../components/exam-schedule-export-menu.component'
+import { examsRequests } from '../exams.requests'
+import type { Exam } from '../exams.types'
+import { useCohortExams } from '../hooks/use-cohort-exams'
 
 interface ExamSchedulePageProps {
   /** Ադմինի բաժնում ներդիրները տանում են խմբագրման էջերին։ */
   isAdmin?: boolean
 }
 
+interface FormTarget {
+  exam: Exam | null
+}
+
 /**
- * Քննագրաֆիկ։ Առանձին պատուհան է դասացուցակի կողքին. բովանդակությունը
- * կավելացվի հաջորդ փուլում, կառուցվածքն արդեն պատրաստ է։
+ * Քննագրաֆիկ։ Հանրային էջը ցուցադրում է հրապարակված կուրսի քննությունները՝
+ * օրերով խմբավորված, իսկ ադմինի էջը՝ նույն ցուցակը՝ ավելացնելու/խմբագրելու/
+ * ջնջելու հնարավորությամբ։
  */
 export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => {
   const { cohortId } = useParams<{ cohortId: string }>()
-  const { schedule, error, isLoading, reload } = useCohortSchedule(cohortId)
+  const { canEditFaculty } = useAuth()
+  const toast = useToast()
+  const { schedule, error, isLoading, reload, applyExam, removeExam } = useCohortExams(cohortId)
   const { data: faculty } = useFaculty(schedule?.faculty.id)
+  const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Exam | null>(null)
 
   useDocumentTitle(schedule ? `Քննագրաֆիկ — ${schedule.cohort.name}` : 'Քննագրաֆիկ')
 
@@ -28,24 +49,115 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   if (error) return <ErrorState message={error} onRetry={reload} />
   if (!schedule) return null
 
+  const canEdit = canEditFaculty(schedule.faculty.id)
+  if (isAdmin && !canEdit) return <ForbiddenPage />
+
+  const canManage = isAdmin && canEdit
   const buildLink = isAdmin ? APP_ROUTES.admin.examsEditor : APP_ROUTES.exams
+  const { cohort, faculty: examFaculty, exams } = schedule
+
+  const deleteExam = async () => {
+    if (!deleteTarget || !cohortId) return
+    try {
+      await examsRequests.remove(cohortId, deleteTarget.id)
+      removeExam(deleteTarget.id)
+      toast.success('Քննությունը ջնջվեց')
+      setDeleteTarget(null)
+    } catch (deleteError) {
+      toast.error(getErrorMessage(deleteError))
+    }
+  }
+
+  const addButton = canManage && (
+    <Button icon={<Plus className="size-4" />} onClick={() => setFormTarget({ exam: null })}>
+      Ավելացնել քննություն
+    </Button>
+  )
 
   return (
     <>
       <ScheduleSectionTabs
-        scheduleTo={isAdmin ? APP_ROUTES.admin.editor(schedule.cohort.id) : APP_ROUTES.schedule(schedule.cohort.id)}
-        examsTo={buildLink(schedule.cohort.id)}
+        className="print-hidden"
+        scheduleTo={isAdmin ? APP_ROUTES.admin.editor(cohort.id) : APP_ROUTES.schedule(cohort.id)}
+        examsTo={buildLink(cohort.id)}
       />
       <ScheduleHeader
-        facultyName={schedule.faculty.name}
-        cohortName={schedule.cohort.name}
+        facultyName={examFaculty.name}
+        cohortName={cohort.name}
         cohorts={faculty?.cohorts ?? []}
         buildLink={buildLink}
+        actions={
+          <>
+            {isAdmin && addButton}            {!isAdmin && canEdit && (
+              <ButtonLink to={APP_ROUTES.admin.examsEditor(cohort.id)} icon={<Pencil className="size-4" />}>
+                Խմբագրել
+              </ButtonLink>
+            )}
+            {isAdmin && (
+              <ButtonLink to={APP_ROUTES.exams(cohort.id)} variant="secondary" icon={<Eye className="size-4" />}>
+                Դիտել
+              </ButtonLink>
+            )}
+            {exams.length > 0 && <ExamExportMenu schedule={schedule} />}
+          </>
+        }
       />
-      <EmptyState
-        icon={<FileCheck2 className="size-10" />}
-        title="Քննագրաֆիկը դեռ կազմված չէ"
-        description="Քննությունների գրաֆիկը կավելացվի առանձին։ Դասացուցակը հասանելի է հարևան ներդիրում։"
+
+      {isAdmin && !cohort.isPublished && (
+        <div className="print-hidden mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm dark:bg-amber-950/40">
+          <EyeOff className="size-4 shrink-0 text-amber-700 dark:text-amber-300" />
+          <p className="flex-1 font-semibold text-amber-900 dark:text-amber-200">
+            Այս կուրսը դեռ հրապարակված չէ՝ քննագրաֆիկը տեսնում եք միայն Դուք։ Հրապարակեք կուրսը դասացուցակի խմբագրիչից։
+          </p>
+        </div>
+      )}
+
+      {exams.length === 0 ? (
+        <EmptyState
+          icon={<FileCheck2 className="size-10" />}
+          title="Քննագրաֆիկը դեռ կազմված չէ"
+          description={
+            canManage
+              ? 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Սկսեք «Ավելացնել քննություն» կոճակից։'
+              : 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Փորձեք ավելի ուշ։'
+          }
+          action={canManage ? addButton : undefined}
+        />
+      ) : (
+        <ExamScheduleList
+          cohort={cohort}
+          facultyName={examFaculty.name}
+          exams={exams}
+          isEditable={canManage}
+          onEdit={(exam) => setFormTarget({ exam })}
+          onDelete={(exam) => setDeleteTarget(exam)}
+        />
+      )}
+
+      <ExamFormModal
+        isOpen={formTarget !== null}
+        cohort={cohort}
+        exam={formTarget?.exam ?? null}
+        examCount={exams.length}
+        onClose={() => setFormTarget(null)}
+        onSaved={(exam, isNew) => {
+          applyExam(exam)
+          toast.success(isNew ? 'Քննությունը ավելացվեց' : 'Քննությունը թարմացվեց')
+          setFormTarget(null)
+        }}
+      />
+
+      <DangerConfirmModal
+        isOpen={deleteTarget !== null}
+        title="Ջնջել քննությունը"
+        message={
+          deleteTarget
+            ? `«${deleteTarget.subject}» քննությունը (${deleteTarget.date}, ${deleteTarget.startTime}–${deleteTarget.endTime}) կջնջվի անվերադարձ։`
+            : ''
+        }
+        confirmText="Ջնջել"
+        onConfirm={deleteExam}
+        onClose={() => setDeleteTarget(null)}
       />
     </>
   )

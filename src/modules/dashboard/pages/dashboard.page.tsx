@@ -37,7 +37,7 @@ const NewCohortModal = ({ faculty, onClose, onCreated }: { faculty: FacultyWithC
         kind: 'program',
         divisionId: divisionId || null,
       })
-      toast.success('Ավելացվեց')
+      toast.success('Կուրսը ավելացվեց որպես սևագիր՝ հրապարակեք այն ցուցակից։')
       reset()
       onCreated()
       onClose()
@@ -192,9 +192,11 @@ export const DashboardPage = () => {
                   Հրապարակել
                 </Button>
               )}
-              <Button variant="ghost" size="sm" icon={<Plus className="size-4" />} onClick={() => setNewCohortFaculty(faculty)}>
-                Կուրս
-              </Button>
+              {isSuperAdmin && (
+                <Button variant="ghost" size="sm" icon={<Plus className="size-4" />} onClick={() => setNewCohortFaculty(faculty)}>
+                  Կուրս
+                </Button>
+              )}
             </div>
             {groupCohorts(faculty).map((group) => (
             <div key={group.division?.id ?? 'main'} className="mb-3 last:mb-0">
@@ -254,7 +256,12 @@ export const DashboardPage = () => {
         ))}
       </div>
 
-      <NewCohortModal faculty={newCohortFaculty} onClose={() => setNewCohortFaculty(null)} onCreated={reload} />
+      <NewCohortModal
+        key={newCohortFaculty?.id ?? 'closed'}
+        faculty={newCohortFaculty}
+        onClose={() => setNewCohortFaculty(null)}
+        onCreated={reload}
+      />
     </>
   )
 }

@@ -73,6 +73,13 @@ export class CohortsService {
 
   setPublished(id: string, isPublished: boolean): Cohort {
     const cohort = this.getById(id)
+    if (isPublished) {
+      const faculty = this.faculties.findById(cohort.facultyId)
+      if (!faculty) throw notFound('Ֆակուլտետը չի գտնվել')
+      // Սևագիր ֆակուլտետի կուրսը հրապարակելը ոչինչ չի տալիս. նա հանրությանը
+      // դեռ չի երևում, ուստի «հաջող» պատասխանը կլիներ կեղծ
+      if (!faculty.isPublished) throw badRequest('Նախ հրապարակեք ֆակուլտետը, ապա՝ կուրսը')
+    }
     const updated = { ...cohort, isPublished }
     this.cohorts.update(updated)
     return updated
@@ -85,7 +92,10 @@ export class CohortsService {
     const name = requireString(body.name, 'Անվանում', { max: 80 })
     if (this.cohorts.findByName(facultyId, name)) throw conflict(`«${name}» անունով կուրս արդեն կա`)
 
-    const divisionId = body.divisionId === undefined || body.divisionId === null ? null : requireString(body.divisionId, 'Բաժին', { max: 100 })
+    const divisionId = this.resolveDivision(
+      facultyId,
+      body.divisionId === undefined || body.divisionId === null ? null : requireString(body.divisionId, 'Բաժին', { max: 100 }),
+    )
     const cohort: Cohort = {
       id: createId(),
       facultyId,
@@ -115,11 +125,19 @@ export class CohortsService {
     if (name !== cohort.name && this.cohorts.findByName(cohort.facultyId, name)) {
       throw conflict(`«${name}» անունով կուրս արդեն կա`)
     }
-    // Ժամերը սահմանվում են ուսումնական պլանով, ուստի պահպանվում են անփոփոխ
-    const settings =
+    // Կարգավորումների հայտնի դաշտերը վերաստուգվում են, իսկ մյուսները (օր.՝ հեռակա
+    // դասացուցակի «mode»/«sessionDates»/«sessionSlotStart», որ գրում է
+    // import-distance-schedules.ts-ը) պահպանվում են ինչպես կան. ուղղակի
+    // փոխարինելը լուռ կջնջեր ներմուծված հեռակա ռեժիմը։
+    // Ժամերը սահմանվում են ուսումնական պլանով, ուստի պահպանվում են անփոփոխ։
+    const settings: CohortSettings =
       body.settings === undefined
         ? cohort.settings
-        : { ...this.parseSettings(body.settings), slotTimes: cohort.settings.slotTimes }
+        : {
+            ...cohort.settings,
+            ...this.parseSettings(body.settings),
+            slotTimes: cohort.settings.slotTimes,
+          }
     const studyForm = body.studyForm === undefined ? cohort.studyForm : body.studyForm === 'part_time' ? 'part_time' : 'full_time'
     const updated: Cohort = { ...cohort, name, studyForm, settings }
 
@@ -151,7 +169,12 @@ export class CohortsService {
     this.cohorts.delete(id)
   }
 
-  parseSettings(input: unknown): CohortSettings {
+  /**
+   * Կարգավորումների վավերացում։ `allowEmptyDays`-ը միայն պահուստից վերականգնելու
+   * համար է. հեռակա կուրսերը պահվում են առանց շաբաթվա օրերի (դասերը՝ ամսաթվերով),
+   * և դրանք վերականգնելիս չպետք է «սխալ» համարվեն։
+   */
+  parseSettings(input: unknown, options: { allowEmptyDays?: boolean } = {}): CohortSettings {
     const body = asRecord(input, 'Կարգավորումները')
 
     const streams = requireArray(body.streams, 'Հոսքեր', { min: MIN_STREAMS, max: MAX_STREAMS }).map(
@@ -164,7 +187,11 @@ export class CohortsService {
     )
     if (new Set(streams.map((stream) => stream.id)).size !== streams.length) throw badRequest('Հոսքերի id-ները կրկնվում են')
 
-    const daySet = new Set(requireArray(body.days, 'Օրեր', { min: 1, max: 7 }).map((day) => requireOneOf(day, DAY_KEYS, 'Օր')))
+    const daySet = new Set(
+      requireArray(body.days, 'Օրեր', { min: options.allowEmptyDays ? 0 : 1, max: 7 }).map((day) =>
+        requireOneOf(day, DAY_KEYS, 'Օր'),
+      ),
+    )
     const days = DAY_KEYS.filter((day) => daySet.has(day))
 
     const daySlotStart: Partial<Record<DayKey, SlotKey>> = {}
@@ -177,6 +204,22 @@ export class CohortsService {
 
     const programName = optionalString(body.programName, 'Մասնագիտություն', 150) ?? ''
     return { streams, days, daySlotStart, programName }
+  }
+
+  /**
+   * Ստուգում է, որ կցվող բաժինը պատկանում է հենց այդ ֆակուլտետին։ Առանց այս ստուգման
+   * այլ ֆակուլտետի բաժին կցելով՝ ադմինը կստանար օտար մասնաշենքի լսարանները, և
+   * լսարանների բախումը կհաշվարկվեր ուրիշ ֆակուլտետի հետ։
+   *
+   * Բաժինների repository-ն այստեղ չի ներարկվում (կազմի արմատը՝ app.ts, չի փոխվում),
+   * ուստի ընթերցումը կատարվում է ուղիղ բազայից։
+   */
+  private resolveDivision(facultyId: string, divisionId: string | null): string | null {
+    if (!divisionId) return null
+    const row = this.db.get<{ faculty_id: string }>('SELECT faculty_id FROM faculty_divisions WHERE id = ?', divisionId)
+    if (!row) throw badRequest('Ընտրված բաժինը գոյություն չունի')
+    if (row.faculty_id !== facultyId) throw badRequest('Բաժինը պատկանում է այլ ֆակուլտետի')
+    return divisionId
   }
 
   /** Ջնջում է ցանցից դուրս մնացած դասերը։ Չճանաչված օրով դասերը պահվում են՝ տե՛ս splitLessonsByGrid։ */

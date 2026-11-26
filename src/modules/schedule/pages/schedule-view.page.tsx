@@ -1,5 +1,5 @@
 import { CalendarDays, Pencil } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, PageLoader } from '../../common/components/feed
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
 import { localStore, STORAGE_KEYS } from '../../common/storage/local-storage'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
-import { ScheduleBoard } from '../components/schedule-board.component'
+import { ScheduleBoard, type ScheduleView } from '../components/schedule-board.component'
 import { ScheduleExportMenu } from '../components/schedule-export-menu.component'
 import { ScheduleHeader } from '../components/schedule-header.component'
 import { ScheduleSectionTabs } from '../components/schedule-section-tabs.component'
@@ -20,6 +20,8 @@ export const ScheduleViewPage = () => {
   const { canEditFaculty } = useAuth()
   const { schedule, lessonMap, error, isLoading, reload } = useCohortSchedule(cohortId)
   const { data: faculty } = useFaculty(schedule?.faculty.id)
+  // Էկրանին ընթացիկ տեսքը. «Օրերով»-ում PDF-ը չի համապատասխանի տեսածին
+  const [activeView, setActiveView] = useState<ScheduleView | null>(null)
 
   useDocumentTitle(schedule ? `${schedule.cohort.name} — ${schedule.faculty.shortName}` : null)
 
@@ -46,7 +48,9 @@ export const ScheduleViewPage = () => {
                 Խմբագրել
               </ButtonLink>
             )}
-            <ScheduleExportMenu schedule={schedule} />
+            {schedule.lessons.length > 0 && (
+              <ScheduleExportMenu schedule={schedule} pdfDisabled={activeView === 'days'} />
+            )}
           </>
         }
       />
@@ -65,6 +69,8 @@ export const ScheduleViewPage = () => {
           deanSignature={schedule.faculty.deanSignature}
           lessons={lessonMap}
           defaultView="official"
+          mobileDefaultView="days"
+          onViewChange={setActiveView}
           title={`${schedule.faculty.name} — ${schedule.cohort.name}`}
         />
       )}

@@ -10,6 +10,9 @@ export type ChangeLogAction =
   | 'faculty.clear'
   | 'schedule.clear-all'
   | 'backup.restore'
+  | 'exam.create'
+  | 'exam.update'
+  | 'exam.delete'
 
 export interface ChangeLogEntry {
   id: string

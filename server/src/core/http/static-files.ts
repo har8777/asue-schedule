@@ -28,28 +28,79 @@ export class StaticFiles {
     this.isEnabled = existsSync(join(this.rootDir, 'index.html'))
   }
 
-  serve(path: string, res: ServerResponse): void {
-    const filePath = this.resolveFile(path) ?? join(this.rootDir, 'index.html')
+  serve(path: string, res: ServerResponse, method = 'GET'): void {
+    const resolved = this.resolveFile(path)
+    // SPA fallback-ը վերաբերում է միայն էջերին (առանց ընդարձակման կամ .html)։
+    // Բացակայող /assets/... ֆայլի համար index.html վերադարձնելը կթաքցներ թերի
+    // կառուցումը և զննարկիչում կդառնար «HTML որպես JS» սխալ։
+    const isPageRequest = path === '/' || extname(path) === '' || extname(path) === '.html'
+    const filePath = resolved ?? (isPageRequest ? join(this.rootDir, 'index.html') : null)
+
+    if (!filePath) {
+      this.sendNotFound(res)
+      return
+    }
+
     const extension = extname(filePath)
     const isHashedAsset = filePath.includes(`${sep}assets${sep}`)
     const isAlwaysFresh = extension === '.html' || filePath.endsWith('sw.js') || extension === '.webmanifest'
 
+    let size: number
+    try {
+      size = statSync(filePath).size
+    } catch {
+      // Ֆայլը կարող է անհետանալ (օր.՝ dist-ը վերակառուցվում է). 500-ի փոխարեն՝ 404
+      this.sendNotFound(res)
+      return
+    }
+
     res.writeHead(200, {
       'Content-Type': CONTENT_TYPES[extension] ?? 'application/octet-stream',
+      'Content-Length': String(size),
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': isHashedAsset
         ? 'public, max-age=31536000, immutable'
         : isAlwaysFresh
           ? 'no-cache'
           : 'public, max-age=3600',
     })
-    createReadStream(filePath).pipe(res)
+
+    // HEAD-ը պետք է վերադարձնի միայն գլխագրերը, առանց մարմնի
+    if (method === 'HEAD') {
+      res.end()
+      return
+    }
+
+    const stream = createReadStream(filePath)
+    // Առանց 'error' մշակիչի ENOENT/EACCES-ը դառնում է չմշակված իրադարձություն և
+    // կանգնեցնում է ամբողջ սերվերը
+    stream.on('error', () => {
+      if (!res.destroyed) res.destroy()
+    })
+    stream.pipe(res)
+  }
+
+  private sendNotFound(res: ServerResponse): void {
+    if (!res.headersSent) res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+    res.end('Չի գտնվել')
   }
 
   private resolveFile(path: string): string | null {
-    const safePath = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, '')
+    let decoded: string
+    try {
+      // Անվավեր %-հաջորդականությունը (օր.՝ «%ZZ») սխալ է, ոչ թե սերվերի խափանում
+      decoded = decodeURIComponent(path)
+    } catch {
+      return null
+    }
+    const safePath = normalize(decoded).replace(/^(\.\.[/\\])+/, '')
     const candidate = join(this.rootDir, safePath)
     if (!candidate.startsWith(this.rootDir)) return null
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
+    try {
+      if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
+    } catch {
+      return null
+    }
     return null
   }
 }

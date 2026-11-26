@@ -265,7 +265,7 @@ describe('Դասեր և բախումներ', () => {
       body: { day: 'thursday', slot: '5-6', streamId: 'stream-4', parts: [lesson('Նոր առարկա', ['Նոր Դասախոս'], ['999'])] },
     })
     assert.deepEqual(saved.body.lesson.parts[0].rooms, ['999'], 'լսարանը պահվում է դասում')
-    const catalog = (await api('GET', '/faculties/finance/catalog')).body
+    const catalog = (await api('GET', '/faculties/finance/catalog', { token: superToken })).body
     assert.ok(catalog.lecturers.some((item: any) => item.name === 'Նոր Դասախոս'))
     assert.ok(!catalog.rooms.some((item: any) => item.name === '999'), 'լսարանը չպետք է ավելանա տեղեկատուին')
   })

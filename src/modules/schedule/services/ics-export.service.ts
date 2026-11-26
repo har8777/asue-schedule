@@ -2,6 +2,7 @@ import { downloadText, toFileName } from '../../common/utils/download'
 import type { PublicSettings } from '../../settings/settings.types'
 import type { CohortSettings } from '../schedule.types'
 import { resolveSlotTime } from '../schedule.utils'
+import { partForWeek } from '../schedule.calendar'
 import { DAY_KEYS, type DayKey, type SlotKey } from '../schedule.constants'
 
 /** Մեկ կրկնվող իրադարձություն (դաս կամ դասի մաս)։ */
@@ -38,8 +39,10 @@ const resolveSemesterMonday = (settings: PublicSettings): Date => {
 }
 
 /**
- * Ստեղծում է .ics ֆայլ (Google / Apple / Outlook օրացույցների համար)։ Բաժանված դասի
- * մասերը դասաժամի մեջ դասավորվում են հաջորդաբար, ինչպես նախորդ տարբերակում։
+ * Ստեղծում է .ics ֆայլ (Google / Apple / Outlook օրացույցների համար)։ «Համարիչ» և
+ * «Հայտարար» մասերը հերթափոխվում են շաբաթներով (ինչպես պաշտոնական ձևում), ուստի
+ * բաժանված դասը գրվում է առանձին իրադարձություններով, այլ ոչ թե մեկ շաբաթականով։
+ * Ժամերը վերցվում են կուրսի պլանից, եթե այն տրված է։
  */
 export const buildIcsCalendar = (
   lessons: CalendarLesson[],
@@ -48,6 +51,10 @@ export const buildIcsCalendar = (
   cohortSettings?: CohortSettings,
 ): string => {
   const monday = resolveSemesterMonday(settings)
+  const weeks = Math.max(1, Math.min(settings.weeksCount || 16, 52))
+  // TODO(հեռակա): CohortSettings-ը սեանսների ամսաթվեր չի պահում, ուստի հեռակա կուրսը
+  // նույնպես կրկնվում է շաբաթական՝ semesterStartDate-ից weeksCount շաբաթ։ Եթե մոդելում
+  // ավելանան շաբաթական ամսաթվեր, այստեղ պետք է թողարկել հենց դրանք։
   const stamp = `${formatDate(new Date())}T000000Z`
   const lines = [
     'BEGIN:VCALENDAR',
@@ -58,22 +65,23 @@ export const buildIcsCalendar = (
     `X-WR-CALNAME:${escapeText(calendarName)}`,
   ]
 
-  for (const lesson of lessons) {
-    const slotTime = cohortSettings ? resolveSlotTime(cohortSettings, settings.slotTimes, lesson.slot) : settings.slotTimes[lesson.slot]
-    if (!slotTime || !lesson.summary) continue
-    const start = toMinutes(slotTime.start)
-    const segment = Math.floor((toMinutes(slotTime.end) - start) / lesson.partsCount)
-    const eventStart = start + segment * lesson.partIndex
+  const pushEvent = (
+    lesson: CalendarLesson,
+    week: number,
+    startMinutes: number,
+    endMinutes: number,
+    recurrence: boolean,
+  ) => {
     const date = new Date(monday)
-    date.setDate(monday.getDate() + DAY_KEYS.indexOf(lesson.day))
-
+    date.setDate(monday.getDate() + (week - 1) * 7 + DAY_KEYS.indexOf(lesson.day))
+    const uid = recurrence ? lesson.uid : `${lesson.uid}-w${week}`
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${lesson.uid}@asue-schedule`,
+      `UID:${uid}@asue-schedule`,
       `DTSTAMP:${stamp}`,
-      `DTSTART:${formatDate(date)}T${minutesToTime(eventStart)}`,
-      `DTEND:${formatDate(date)}T${minutesToTime(eventStart + segment)}`,
-      `RRULE:FREQ=WEEKLY;COUNT=${settings.weeksCount}`,
+      `DTSTART:${formatDate(date)}T${minutesToTime(startMinutes)}`,
+      `DTEND:${formatDate(date)}T${minutesToTime(endMinutes)}`,
+      ...(recurrence ? [`RRULE:FREQ=WEEKLY;COUNT=${weeks}`] : []),
       `SUMMARY:${escapeText(lesson.summary)}`,
       `DESCRIPTION:${escapeText(lesson.description)}`,
       `LOCATION:${escapeText(lesson.location)}`,
@@ -84,6 +92,23 @@ export const buildIcsCalendar = (
       'END:VALARM',
       'END:VEVENT',
     )
+  }
+
+  for (const lesson of lessons) {
+    const slotTime = cohortSettings ? resolveSlotTime(cohortSettings, settings.slotTimes, lesson.slot) : settings.slotTimes[lesson.slot]
+    if (!slotTime || !lesson.summary) continue
+    const start = toMinutes(slotTime.start)
+    const end = toMinutes(slotTime.end)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue
+
+    if (lesson.partsCount <= 1) {
+      pushEvent(lesson, 1, start, end, true)
+      continue
+    }
+    // Բաժանված դասի մասը ցուցադրվում է միայն իր շաբաթներին (1-ին՝ կենտ, 2-րդ՝ զույգ …)
+    for (let week = 1; week <= weeks; week += 1) {
+      if (partForWeek(week, lesson.partsCount) === lesson.partIndex) pushEvent(lesson, week, start, end, false)
+    }
   }
   lines.push('END:VCALENDAR')
   return lines.join('\r\n')

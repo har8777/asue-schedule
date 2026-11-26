@@ -1,26 +1,26 @@
 import { CircleCheck, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { EmptyState, ErrorState, PageLoader } from '../../common/components/feedback.component'
-import { SegmentedControl } from '../../common/components/form-controls.component'
 import { PageHeader } from '../../common/components/page-header.component'
 import { useAsyncData } from '../../common/hooks/use-async-data'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
 import { ConflictList } from '../../schedule/components/conflict-list.component'
 import { reportsRequests } from '../reports.requests'
 
-type Scope = 'mine' | 'all'
-
 /** Համալսարանի խաչվող դասերի հաշվետվություն (նույն դասախոսը/լսարանը նույն ժամին)։ */
 export const ConflictsPage = () => {
   useDocumentTitle('Խաչվող դասեր')
   const { user, isSuperAdmin } = useAuth()
-  const [scope, setScope] = useState<Scope>(isSuperAdmin ? 'all' : 'mine')
-  const facultyId = scope === 'mine' ? (user?.facultyId ?? undefined) : undefined
-  const { data, error, isLoading, reload } = useAsyncData(() => reportsRequests.conflicts(facultyId), [facultyId])
+  // Ֆակուլտետի ադմինը տեսնում է միայն իր ֆակուլտետի բախումները, գլխավոր ադմինը՝ ամբողջ համալսարանը
+  const facultyId = isSuperAdmin ? undefined : (user?.facultyId ?? undefined)
+  const canLoad = isSuperAdmin || Boolean(user?.facultyId)
+  const { data, error, isLoading, reload } = useAsyncData(
+    () => (canLoad ? reportsRequests.conflicts(facultyId) : Promise.resolve([])),
+    [facultyId, canLoad],
+  )
 
   return (
     <>
@@ -28,21 +28,9 @@ export const ConflictsPage = () => {
         title="Խաչվող դասեր"
         description="Դեպքեր, երբ նույն դասախոսը կամ լսարանը նույն ժամին նշանակված է մի քանի տեղում"
         actions={
-          <>
-            {!isSuperAdmin && (
-              <SegmentedControl<Scope>
-                value={scope}
-                onChange={setScope}
-                options={[
-                  { value: 'mine', label: 'Իմ ֆակուլտետը' },
-                  { value: 'all', label: 'Ամբողջ համալսարանը' },
-                ]}
-              />
-            )}
-            <Button variant="secondary" size="sm" icon={<RefreshCw className="size-4" />} onClick={reload} isLoading={isLoading}>
-              Թարմացնել
-            </Button>
-          </>
+          <Button variant="secondary" size="sm" icon={<RefreshCw className="size-4" />} onClick={reload} isLoading={isLoading}>
+            Թարմացնել
+          </Button>
         }
       />
 

@@ -15,6 +15,7 @@ export const useConflictCheck = (cohortId: string, key: LessonKey | null, parts:
     const currentParts = JSON.parse(serialized) as LessonPart[]
     if (!key || isLessonEmpty(currentParts)) {
       setConflicts([])
+      setIsChecking(false)
       return
     }
     let isCancelled = false

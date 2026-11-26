@@ -22,6 +22,3 @@ export const getErrorMessage = (error: unknown, fallback = 'Տեղի ունեց�
   if (axios.isAxiosError(error) && !error.response) return NETWORK_ERROR_MESSAGE
   return fallback
 }
-
-export const getErrorStatus = (error: unknown): number | null =>
-  axios.isAxiosError(error) ? (error.response?.status ?? null) : null

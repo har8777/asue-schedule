@@ -22,7 +22,12 @@ export const DEFAULT_DAY_SLOTS: SlotKey[] = ['1-2', '3-4', '5-6', '7-8']
 
 export const MAX_STREAMS = 6
 export const MIN_STREAMS = 1
-export const MAX_LESSON_PARTS = 8
+/**
+ * Դասաժամը բաժանվում է միայն երկու կեսի (համարիչ / հայտարար)։ Ավելի շատ «մասեր»
+ * մոդելում չկան. 3+ մասի դեպքում բախումների հաշվարկը սխալ կլիներ, ուստի սերվերը
+ * նման դաս չի ընդունում։
+ */
+export const MAX_LESSON_PARTS = 2
 
 export interface SlotTime {
   start: string

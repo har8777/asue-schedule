@@ -32,11 +32,22 @@ const sendJson = (res: ServerResponse, status: number, body: unknown, headers: R
   res.end(payload)
 }
 
-const getClientIp = (req: IncomingMessage, trustProxy: boolean): string => {
-  if (!trustProxy) return req.socket.remoteAddress || 'unknown'
-  const forwarded = req.headers['x-forwarded-for']
-  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0]
-  return first?.trim() || req.socket.remoteAddress || 'unknown'
+/**
+ * Հաճախորդի IP-ն։ `X-Forwarded-For`-ը վստահում ենք միայն `TRUST_PROXY=true`-ի դեպքում
+ * և վերցնում ենք **ամենաաջ** hop-ը (այն, որն ավելացրել է մեր պրոքսին)։ Ձախ կողմի
+ * արժեքները կարող է լցնել հենց հաճախորդը, ուստի դրանցով սահմանափակումը շրջանցելի կլիներ։
+ */
+export const getClientIp = (req: IncomingMessage, trustProxy: boolean): string => {
+  const socketAddress = req.socket.remoteAddress || 'unknown'
+  if (!trustProxy) return socketAddress
+  const header = req.headers['x-forwarded-for']
+  const raw = Array.isArray(header) ? header.join(',') : header
+  if (!raw) return socketAddress
+  const hops = raw
+    .split(',')
+    .map((hop) => hop.trim())
+    .filter(Boolean)
+  return hops.length > 0 ? hops[hops.length - 1] : socketAddress
 }
 
 export const createHttpServer = (options: HttpServerOptions): Server => {
@@ -108,7 +119,7 @@ export const createHttpServer = (options: HttpServerOptions): Server => {
         return
       }
       if (staticFiles.isEnabled && (req.method === 'GET' || req.method === 'HEAD')) {
-        staticFiles.serve(url.pathname, res)
+        staticFiles.serve(url.pathname, res, req.method)
         return
       }
       sendJson(res, 404, { code: 'NOT_FOUND', message: 'Չի գտնվել' })

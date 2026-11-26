@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { getErrorMessage } from '../common/http/http-error'
 import { DEFAULT_SLOT_TIMES } from '../schedule/schedule.constants'
 import { settingsRequests } from './settings.requests'
 import type { PublicSettings } from './settings.types'
@@ -25,6 +26,9 @@ const DEFAULT_SETTINGS: PublicSettings = {
 interface SettingsContextValue {
   settings: PublicSettings
   setSettings: (settings: PublicSettings) => void
+  /** Սերվերից բեռնելու սխալը, կամ null։ Ցուցադրվում է ադմինի էջում՝ ոչ արգելափակող։ */
+  error: string | null
+  reload: () => Promise<void>
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null)
@@ -32,17 +36,29 @@ const SettingsContext = createContext<SettingsContextValue | null>(null)
 /** Համալսարանի ընդհանուր կարգավորումները (դասաժամերի ժամեր, կիսամյակ)՝ բեռնված մեկ անգամ։ */
 export const SettingsProvider = ({ children }: { children: ReactNode }) => {
   const [settings, setSettingsState] = useState<PublicSettings>(DEFAULT_SETTINGS)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    settingsRequests
-      .get()
-      .then(setSettingsState)
-      .catch(() => undefined)
+  const reload = useCallback(async () => {
+    try {
+      const next = await settingsRequests.get()
+      setSettingsState(next)
+      setError(null)
+    } catch (loadError) {
+      // Ցուցադրումը շարունակվում է նախնական արժեքներով, բայց ադմինը պետք է իմանա
+      setError(getErrorMessage(loadError))
+    }
   }, [])
 
-  const setSettings = useCallback((next: PublicSettings) => setSettingsState(next), [])
+  useEffect(() => {
+    void reload()
+  }, [reload])
 
-  return <SettingsContext.Provider value={{ settings, setSettings }}>{children}</SettingsContext.Provider>
+  const setSettings = useCallback((next: PublicSettings) => {
+    setSettingsState(next)
+    setError(null)
+  }, [])
+
+  return <SettingsContext.Provider value={{ settings, setSettings, error, reload }}>{children}</SettingsContext.Provider>
 }
 
 export const useSettings = (): SettingsContextValue => {

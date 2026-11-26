@@ -22,7 +22,13 @@ export const createCatalogController = (
   guards: AuthGuards,
 ): Router =>
   new Router()
-    .get('/faculties/:facultyId/catalog', (ctx) => catalogService.getForFaculty(ctx.params.facultyId))
+    // Տեղեկատուն (առարկաներ, դասախոսներ, լսարաններ) փակ է. բաց լինելով՝ այն
+    // ցանկացած անանուն այցելուի տալիս էր ամբողջ ֆակուլտետի ցանկը
+    .get('/faculties/:facultyId/catalog', guards.authenticate, (ctx) =>
+      catalogService.getVisible(requireUser(ctx), ctx.params.facultyId),
+    )
+    // Միայն դասախոսների անունները՝ հանրային «Դասախոսի դասացուցակ» էջի համար
+    // (այդ անուններն արդեն երևում են հրապարակված դասացուցակում)
     .get('/catalog/lecturers', () => {
       const fromLessons = lessons.findAll().flatMap((lesson) => lesson.parts.flatMap((part) => part.lecturers))
       return catalogService.allLecturerNames(fromLessons)

@@ -122,13 +122,21 @@ export class ReportsService {
     )
   }
 
-  search(query: string): SearchResults {
+  /**
+   * Ընդհանուր որոնում դասերի և տեղեկատուի մեջ։ Ոչ գլխավոր ադմինը տեսնում է միայն
+   * իր ֆակուլտետը և միայն հրապարակված կուրսերը (սևագիրը չպետք է արտահոսի)։
+   */
+  search(query: string, options: { facultyId?: string; includeDrafts?: boolean } = {}): SearchResults {
     const needle = normalizeName(query)
     if (needle.length < 2) return { lessons: [], catalog: [] }
     const matches = (value: string) => normalizeName(value).includes(needle)
+    const visible = options.includeDrafts ? null : this.publishedCohortIds()
+    const facultyId = options.facultyId
 
     const lessons = this.lessons
       .findWithContext()
+      .filter((lesson) => !facultyId || lesson.facultyId === facultyId)
+      .filter((lesson) => !visible || visible.has(lesson.cohortId))
       .flatMap(toPlacements)
       .filter(
         (placement) =>
@@ -144,6 +152,7 @@ export class ReportsService {
     const facultyNames = new Map(this.faculties.findAll().map((faculty) => [faculty.id, faculty.name]))
     const catalog = this.catalog
       .findAll()
+      .filter((item) => !facultyId || item.facultyId === facultyId)
       .filter((item) => matches(item.name))
       .slice(0, SEARCH_LIMIT)
       .map((item) => ({ type: item.type, name: item.name, facultyId: item.facultyId, facultyName: facultyNames.get(item.facultyId) ?? '' }))

@@ -23,6 +23,9 @@ export interface ModalProps {
   children: ReactNode
 }
 
+/** Բաց պատուհանների կարգը. Escape-ը փակում է միայն ամենավերինը։ */
+const openModals: string[] = []
+
 /**
  * Պատուհան, որը հեռախոսում բացվում է ներքևից (bottom sheet), իսկ համակարգչում՝ կենտրոնում։
  * Փակվում է Escape-ով կամ ֆոնին սեղմելով։
@@ -35,6 +38,7 @@ export const Modal = ({ isOpen, onClose, title, description, size = 'md', footer
 
   useEffect(() => {
     if (!isOpen) return
+    openModals.push(titleId)
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const previouslyFocused = document.activeElement as HTMLElement | null
@@ -42,15 +46,18 @@ export const Modal = ({ isOpen, onClose, title, description, size = 'md', footer
     focusable?.focus()
 
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current()
+      if (event.key !== 'Escape' || openModals[openModals.length - 1] !== titleId) return
+      onCloseRef.current()
     }
     window.addEventListener('keydown', handleKey)
     return () => {
+      const index = openModals.lastIndexOf(titleId)
+      if (index >= 0) openModals.splice(index, 1)
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', handleKey)
       previouslyFocused?.focus?.()
     }
-  }, [isOpen])
+  }, [isOpen, titleId])
 
   if (!isOpen) return null
 

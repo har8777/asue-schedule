@@ -33,7 +33,8 @@ const api = async <T = any>(
 const login = async (username: string, password: string): Promise<string> =>
   (await api('POST', '/auth/login', { body: { username, password } })).body.token
 
-const catalogOf = async (facultyId: string) => (await api('GET', `/faculties/${facultyId}/catalog`)).body
+const catalogOf = async (facultyId: string, token = superToken) =>
+  (await api('GET', `/faculties/${facultyId}/catalog`, { token })).body
 
 const addSubject = async (facultyId: string, name: string, token: string): Promise<string> => {
   const { body } = await api('POST', `/faculties/${facultyId}/catalog`, { token, body: { type: 'subject', name } })

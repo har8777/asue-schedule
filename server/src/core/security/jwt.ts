@@ -23,6 +23,15 @@ export class JwtService {
     const [header, payload, signature] = token.split('.')
     if (!header || !payload || !signature) return null
 
+    // Ընդունում ենք միայն HS256-ը. այլ ալգորիթմով (կամ «alg: none»-ով) token-ը
+    // չպետք է նույնիսկ ստորագրության ստուգման հասնի
+    try {
+      const decodedHeader = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as { alg?: unknown }
+      if (decodedHeader.alg !== 'HS256') return null
+    } catch {
+      return null
+    }
+
     const expected = Buffer.from(this.signature(`${header}.${payload}`))
     const actual = Buffer.from(signature)
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null

@@ -117,6 +117,12 @@ export class CurriculumService {
 
   getView(cohortId: string, user: AuthUser | null): CohortPlanView {
     const cohort = this.getCohort(cohortId)
+    // Սևագիր կուրսի (կամ չհրապարակված ֆակուլտետի) պլանը դրսից գոյություն չունի՝
+    // ինչպես և նրա դասացուցակը
+    if (!isSuperAdmin(user)) {
+      const faculty = this.faculties.findById(cohort.facultyId)
+      if (!cohort.isPublished || !faculty?.isPublished) throw notFound('Կուրսը չի գտնվել')
+    }
     const stored = this.plans.findByCohort(cohort.id)
     const plan = stored ?? this.getOrCreatePlan(cohort)
     const canSeeDraft = isSuperAdmin(user)
@@ -364,6 +370,9 @@ export class CurriculumService {
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
     if (plan.draft.days.length === 0) throw badRequest('Ընտրեք շաբաթվա առնվազն մեկ օր')
+    // Հաստատվող պլանը պետք է համաձայն լինի արդեն նշված դասերի հետ, այլապես
+    // աղյուսակում կմնային ժամաքանակը գերազանցող դասեր
+    this.assertPublishQuota(cohort, plan.draft)
 
     const removedLessons = this.db.transaction(() => {
       const published: PlanContent = JSON.parse(JSON.stringify(plan.draft)) as PlanContent
@@ -450,6 +459,39 @@ export class CurriculumService {
           )} մուտք, ավելին հնարավոր չէ նշել։`,
           { subject: limit.subject, hours: limit.hours, maxEntries: max, usedEntries: roundEntries(used) },
         )
+      }
+    }
+  }
+
+  /**
+   * Հաստատումից առաջ ստուգում է, որ արդեն նշված դասերը ոչ մի հոսքում չեն գերազանցում
+   * նոր պլանի ժամաքանակը։ Սա նույն սահմանափակումն է, ինչ դաս պահպանելիս, միայն
+   * ամբողջ կուրսի համար, և վերադարձնում է նույն 409 ձևը՝ մանրամասներով։
+   */
+  private assertPublishQuota(cohort: Cohort, draft: PlanContent): void {
+    if (draft.subjects.length === 0) return
+    const lessons = this.lessons.findByCohort(cohort.id)
+    if (lessons.length === 0) return
+
+    for (const subject of draft.subjects) {
+      const max = entriesForHours(subject.hours)
+      for (const stream of cohort.settings.streams) {
+        const used = countSubjectEntries(lessons, stream.id, subject.subject)
+        if (used > max + 0.001) {
+          throw conflict(
+            `«${subject.subject}»՝ ${subject.hours} ժամ (${formatEntries(max)} մուտք)։ «${stream.name}» հոսքում արդեն լրացված է ${formatEntries(
+              used,
+            )} մուտք, ուստի պլանը հաստատել հնարավոր չէ։ Հեռացրեք ավելորդ դասերը կամ ավելացրեք ժամաքանակը։`,
+            {
+              subject: subject.subject,
+              hours: subject.hours,
+              maxEntries: max,
+              usedEntries: used,
+              streamId: stream.id,
+              streamName: stream.name,
+            },
+          )
+        }
       }
     }
   }

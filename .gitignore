@@ -28,3 +28,10 @@ dist-ssr
 server/.env
 server/data
 server/node_modules
+
+# Ներկառուցված Node.js-ը (մեծ է, բաշխվում է առանձին)
+runtime/
+
+# UI-ի ստուգումների արդյունքները (էկրանի նկարներ)
+.ui/
+.tmp/

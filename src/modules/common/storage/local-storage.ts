@@ -31,6 +31,5 @@ export const STORAGE_KEYS = {
   THEME: 'asue.theme',
   LAST_COHORT: 'asue.last-cohort',
   STREAM_PREFIX: 'asue.stream.',
-  SCHEDULE_VIEW: 'asue.schedule-view',
   CHANGE_LOG_SEEN: 'asue.change-log-seen',
 } as const

@@ -169,6 +169,31 @@ const MIGRATIONS: Migration[] = [
       UPDATE faculties SET dean = 'Մ. Մովսիսյան' WHERE id = 'management' AND dean = '';
     `,
   },
+  {
+    version: 13,
+    name: 'cohort-exams',
+    // Քննագրաֆիկ. յուրաքանչյուր գրառում պատկանում է կուրսին և (ըստ ցանկության) հոսքին։
+    // stream_id-ն դատարկ է, երբ քննությունը ընդհանուր է կուրսի բոլոր հոսքերի համար։
+    sql: `
+      CREATE TABLE cohort_exams (
+        id TEXT PRIMARY KEY,
+        cohort_id TEXT NOT NULL REFERENCES cohorts(id) ON DELETE CASCADE,
+        stream_id TEXT,
+        subject TEXT NOT NULL,
+        lecturer TEXT NOT NULL,
+        room TEXT NOT NULL,
+        exam_date TEXT NOT NULL,
+        start_time TEXT NOT NULL,
+        end_time TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('exam', 'credit', 'consult', 'defense')),
+        note TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL,
+        updated_by TEXT
+      );
+      CREATE INDEX idx_cohort_exams_cohort ON cohort_exams (cohort_id, exam_date, start_time);
+      CREATE INDEX idx_cohort_exams_date ON cohort_exams (exam_date, start_time);
+    `,
+  },
 ]
 
 /**

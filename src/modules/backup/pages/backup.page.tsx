@@ -40,12 +40,13 @@ export const BackupPage = () => {
         confirmText: isLegacy ? 'Ներմուծել' : 'Վերականգնել',
         message: isLegacy
           ? 'Հին տարբերակի դասերը կավելացվեն ընթացիկ դասացուցակին։ Նույն վանդակներում առկա դասերը կփոխարինվեն։'
-          : 'Ընթացիկ բոլոր ֆակուլտետները, կուրսերը, դասերը և տեղեկատուն կփոխարինվեն ֆայլի տվյալներով։ Օգտատերերը չեն փոխվի։',
+          : 'Ընթացիկ բոլոր ֆակուլտետները, բաժինները, կուրսերը, պլանները, քննությունները, դասերը և տեղեկատուն կփոխարինվեն ֆայլի տվյալներով։ Օգտատերերը չեն փոխվի։',
       })
       if (!isConfirmed) return
       setIsRestoring(true)
       const result = await backupRequests.restore(data)
-      toast.success(`Պատրաստ է. ${result.lessons} դաս, ${result.cohorts} կուրս${result.mode === 'legacy' ? ' (հին ձևաչափ)' : ''}`)
+      const examsPart = result.mode === 'full' && result.exams !== undefined ? `, ${result.exams} քննություն` : ''
+      toast.success(`Պատրաստ է. ${result.lessons} դաս, ${result.cohorts} կուրս${examsPart}${result.mode === 'legacy' ? ' (հին ձևաչափ)' : ''}`)
     } catch (error) {
       toast.error(error instanceof SyntaxError ? 'Ֆայլը վավեր JSON չէ' : getErrorMessage(error))
     } finally {
@@ -76,7 +77,7 @@ export const BackupPage = () => {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="font-bold">Ներբեռնել պատճենը</h2>
-          <p className="text-sm text-slate-500">JSON ֆայլ՝ ֆակուլտետներ, կուրսեր, դասեր, տեղեկատու և կարգավորումներ (առանց օգտատերերի գաղտնաբառերի)։</p>
+          <p className="text-sm text-slate-500">JSON ֆայլ՝ ֆակուլտետներ, բաժիններ, կուրսեր, ուսումնական պլաններ, քննագրաֆիկ, դասեր, տեղեկատու և կարգավորումներ (առանց օգտատերերի գաղտնաբառերի)։</p>
           <Button className="self-start" icon={<Download className="size-4" />} isLoading={isDownloading} onClick={download}>
             Ներբեռնել
           </Button>

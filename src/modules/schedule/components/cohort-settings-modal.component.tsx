@@ -54,8 +54,10 @@ const toFormValues = (cohort: Cohort): CohortSettingsForm => ({
 })
 
 const nextStreamId = (streams: CohortStream[]): string => {
-  const maxNumber = Math.max(0, ...streams.map((stream) => Number(stream.id.replace('stream-', '')) || 0))
-  return `stream-${maxNumber + 1}`
+  const used = new Set(streams.map((stream) => stream.id))
+  let nextNumber = Math.max(0, ...streams.map((stream) => Number(stream.id.replace('stream-', '')) || 0)) + 1
+  while (used.has(`stream-${nextNumber}`)) nextNumber += 1
+  return `stream-${nextNumber}`
 }
 
 /** Կուրսի աղյուսակի կառուցվածքը. հոսքեր, շաբաթվա օրեր և օրվա առաջին դասաժամը։ */
@@ -63,7 +65,9 @@ export const CohortSettingsModal = ({ isOpen, cohort, lessons, onClose, onSaved,
   const toast = useToast()
   const confirm = useConfirm()
   const { settings: publicSettings } = useSettings()
-  const { control, register, handleSubmit, reset, formState } = useForm<CohortSettingsForm>({ defaultValues: toFormValues(cohort) })
+  const { control, register, handleSubmit, reset, getValues, formState } = useForm<CohortSettingsForm>({
+    defaultValues: toFormValues(cohort),
+  })
   const { fields, append, remove } = useFieldArray({ control, name: 'streams' })
   const days = useWatch({ control, name: 'days' })
   const starts = useWatch({ control, name: 'daySlotStart' })
@@ -192,7 +196,7 @@ export const CohortSettingsModal = ({ isOpen, cohort, lessons, onClose, onSaved,
               size="sm"
               icon={<Plus className="size-4" />}
               disabled={fields.length >= MAX_STREAMS}
-              onClick={() => append({ id: nextStreamId(fields), name: `${ordinalLabel(fields.length + 1)} հոսք` })}
+              onClick={() => append({ id: nextStreamId(getValues('streams')), name: `${ordinalLabel(fields.length + 1)} հոսք` })}
             >
               Ավելացնել
             </Button>

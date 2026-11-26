@@ -11,7 +11,10 @@ export const createChangeLogController = (changeLog: ChangeLogRepository, guards
   new Router('/change-log')
     .get('/', guards.authenticate, (ctx) => {
       const user = requireUser(ctx)
-      const limit = Math.min(Number(ctx.query.get('limit')) || DEFAULT_LIMIT, MAX_LIMIT)
+      // Բացասական կամ կոտորակային արժեքը SQLite-ում «սահման չկա» է նշանակում,
+      // ուստի limit-ը սեղմում ենք 1..MAX_LIMIT միջակայքում
+      const requested = Math.trunc(Number(ctx.query.get('limit'))) || DEFAULT_LIMIT
+      const limit = Math.max(1, Math.min(requested, MAX_LIMIT))
       if (!isSuperAdmin(user)) {
         return user.facultyId ? changeLog.findRecent(limit, user.facultyId) : []
       }

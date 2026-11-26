@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../common/components/button.component'
 import { useToast } from '../../common/components/toast.context'
 import { useSettings } from '../../settings/settings.context'
+import { cn } from '../../common/utils/classnames'
 import type { CohortSchedule } from '../schedule.types'
 import { downloadIcsCalendar, type CalendarLesson } from '../services/ics-export.service'
 import { downloadOfficialExcel } from '../services/official-excel.service'
@@ -12,8 +13,17 @@ import { SCHEDULE_EXPORT_ELEMENT_ID } from './schedule-board.component'
 const menuItemClass =
   'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800'
 
+/** PDF-ը հասանելի չէ «Օրերով» տեսքում. այդ դեպքում արտահանվում է աղյուսակ, ոչ թե քարտերը։ */
+const PDF_DAY_VIEW_MESSAGE = 'PDF-ը հասանելի է «Շաբաթական» կամ «Պաշտոնական» տեսքում։'
+
+interface ScheduleExportMenuProps {
+  schedule: CohortSchedule
+  /** true՝ երբ էկրանին «Օրերով» տեսքն է, և PDF-ը չէր համապատասխանի տեսածին։ */
+  pdfDisabled?: boolean
+}
+
 /** Արտահանում՝ PDF, տպում և օրացույց (.ics) ըստ հոսքի։ */
-export const ScheduleExportMenu = ({ schedule }: { schedule: CohortSchedule }) => {
+export const ScheduleExportMenu = ({ schedule, pdfDisabled = false }: ScheduleExportMenuProps) => {
   const { settings } = useSettings()
   const toast = useToast()
   const [isOpen, setIsOpen] = useState(false)
@@ -21,6 +31,7 @@ export const ScheduleExportMenu = ({ schedule }: { schedule: CohortSchedule }) =
   const menuRef = useRef<HTMLDivElement>(null)
   const { faculty, cohort, lessons } = schedule
   const title = `${faculty.name} — ${cohort.name}`
+  const hasLessons = lessons.length > 0
 
   useEffect(() => {
     if (!isOpen) return
@@ -33,6 +44,10 @@ export const ScheduleExportMenu = ({ schedule }: { schedule: CohortSchedule }) =
 
   const exportPdf = async () => {
     setIsOpen(false)
+    if (pdfDisabled) {
+      toast.info(PDF_DAY_VIEW_MESSAGE)
+      return
+    }
     setIsExporting(true)
     try {
       await exportElementToPdf(SCHEDULE_EXPORT_ELEMENT_ID, title)
@@ -88,13 +103,26 @@ export const ScheduleExportMenu = ({ schedule }: { schedule: CohortSchedule }) =
 
   return (
     <div ref={menuRef} className="print-hidden relative">
-      <Button variant="secondary" isLoading={isExporting} icon={<FileDown className="size-4" />} onClick={() => setIsOpen((open) => !open)}>
+      <Button
+        variant="secondary"
+        isLoading={isExporting}
+        icon={<FileDown className="size-4" />}
+        onClick={() => setIsOpen((open) => !open)}
+        disabled={!hasLessons}
+        title={hasLessons ? undefined : 'Դասեր դեռ չկան՝ արտահանելու համար'}
+      >
         Արտահանել
         <ChevronDown className="size-4" />
       </Button>
-      {isOpen && (
+      {isOpen && hasLessons && (
         <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          <button type="button" className={menuItemClass} onClick={exportPdf}>
+          <button
+            type="button"
+            className={cn(menuItemClass, pdfDisabled && 'cursor-not-allowed opacity-50 hover:bg-transparent dark:hover:bg-transparent')}
+            onClick={exportPdf}
+            disabled={pdfDisabled}
+            title={pdfDisabled ? PDF_DAY_VIEW_MESSAGE : undefined}
+          >
             <FileDown className="size-4 text-red-500" /> Ներբեռնել PDF
           </button>
           <button type="button" className={menuItemClass} onClick={exportOfficialExcel}>

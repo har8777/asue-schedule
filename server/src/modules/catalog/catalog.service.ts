@@ -26,6 +26,15 @@ export class CatalogService {
     this.faculties = faculties
   }
 
+  /**
+   * Տեղեկատուն տեսնում է միայն այն ադմինը, ում ֆակուլտետինն է (գլխավոր ադմինը՝ բոլորը)։
+   * Հանրային դասացուցակին պետք չէ ամբողջ տեղեկատուն, ուստի այն փակ է։
+   */
+  getVisible(user: AuthUser, facultyId: string): FacultyCatalog {
+    assertFacultyAccess(user, facultyId)
+    return this.getForFaculty(facultyId)
+  }
+
   getForFaculty(facultyId: string): FacultyCatalog {
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
     const items = this.catalog.findByFaculty(facultyId)
