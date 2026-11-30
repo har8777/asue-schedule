@@ -20,6 +20,7 @@ export const createCurriculumController = (curriculum: CurriculumService, guards
           requireUser(ctx),
           ctx.params.cohortId,
           requireString(asRecord(ctx.body).subject, 'Առարկա', { max: 200 }),
+          asRecord(ctx.body).semester,
         ),
       )
       .post('/plan/publish', ...onlySuperAdmin, (ctx) => curriculum.publish(requireUser(ctx), ctx.params.cohortId))

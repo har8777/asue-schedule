@@ -1,14 +1,18 @@
 import type { DayKey, SlotKey, SlotTime } from '../schedule-config/schedule-config.constants.ts'
+import type { PlanSemester } from './curriculum.constants.ts'
 
-/** Ուսումնական պլանի տող՝ առարկա և կիսամյակային ժամաքանակ։ */
+/** Ուսումնական պլանի տող՝ առարկա, կիսամյակ և այդ կիսամյակի ժամաքանակ։ */
 export interface PlanSubject {
   subject: string
   hours: number
+  /** 1 կամ 2։ Նույն առարկան կարող է լինել երկու կիսամյակում էլ՝ առանձին ժամերով։ */
+  semester: PlanSemester
 }
 
 /**
- * Կուրսի ուսումնական պլանը մեկ կիսամյակի համար՝ առարկաները ժամաքանակով և
+ * Կուրսի ուսումնական պլանը՝ **երկու կիսամյակի** առարկաները ժամաքանակով և
  * աղյուսակի կառուցվածքը (շաբաթվա օրեր, օրվա առաջին դասաժամ, դասաժամերի ժամերը)։
+ * Դասացուցակ կազմելիս օգտագործվում է ընթացիկ կիսամյակի մասը (կարգավորումներից)։
  */
 export interface PlanContent {
   subjects: PlanSubject[]
@@ -35,6 +39,7 @@ export interface CohortPlan {
 /** Առարկայի օգտագործումը հոսքերում՝ քվոտայի ցուցադրման համար։ */
 export interface SubjectUsage {
   subject: string
+  semester: PlanSemester
   hours: number
   /** Շաբաթական մուտքերի սահմանաչափը (ժամաքանակ / 32)։ */
   entries: number
@@ -61,6 +66,7 @@ export interface PlanImportRow {
   cohortName: string
   subject: string
   hours: number
+  semester: PlanSemester
 }
 
 /** Ներմուծման ռեժիմ. merge՝ ավելացնում է եղածին, replace՝ փոխարինում է կուրսի ցուցակը։ */

@@ -34,13 +34,12 @@ const sheetToMatrix = (XLSX: typeof import('xlsx'), sheet: unknown): unknown[][]
   XLSX.utils.sheet_to_json<unknown[]>(sheet as never, { header: 1, defval: '', blankrows: true })
 
 /**
- * Կարդում է ֆայլը ընտրված կիսամյակի համար։ Ֆակուլտետն ու կուրսը սովորաբար ֆայլում չկան
- * և վերցվում են էջից (`fallback`)։ Հին ձևանմուշի՝ «Ֆակուլտետ»/«Կուրս» սյունակներով
- * ֆայլերը շարունակում են աշխատել ինչպես առաջ։
+ * Կարդում է ֆայլը՝ **երկու կիսամյակն էլ միանգամից**։ Ֆակուլտետն ու կուրսը սովորաբար
+ * ֆայլում չկան և վերցվում են էջից (`fallback`)։ Հին ձևանմուշի՝ «Ֆակուլտետ»/«Կուրս»
+ * սյունակներով ֆայլերը շարունակում են աշխատել ինչպես առաջ։
  */
 export const parsePlanWorkbook = async (
   file: File,
-  semester: PlanSemester,
   fallback?: { cohortId: string; label: string },
 ): Promise<ParsedPlanFile> => {
   const XLSX = await import('xlsx')
@@ -48,7 +47,7 @@ export const parsePlanWorkbook = async (
   const sheet = workbook.Sheets[PLAN_SHEET_NAME] ?? workbook.Sheets[workbook.SheetNames[0]]
   if (!sheet) throw new Error('Ֆայլում թերթ չգտնվեց։')
 
-  const parsed = parsePlanMatrix(sheetToMatrix(XLSX, sheet), semester)
+  const parsed = parsePlanMatrix(sheetToMatrix(XLSX, sheet))
   if (!parsed.hasCohortColumns && fallback === undefined) {
     throw new Error('Ընտրեք կուրսը, կամ ֆայլում ավելացրեք «Ֆակուլտետ» և «Կուրս» սյունակները։')
   }
@@ -62,11 +61,18 @@ export const parsePlanWorkbook = async (
         cohortName: row.cohortName,
         subject: row.subject,
         hours: row.hours,
+        semester: row.semester,
         line: row.line,
       }
     }
     if (fallback) labels.add(fallback.label)
-    return { cohortId: fallback?.cohortId, subject: row.subject, hours: row.hours, line: row.line }
+    return {
+      cohortId: fallback?.cohortId,
+      subject: row.subject,
+      hours: row.hours,
+      semester: row.semester,
+      line: row.line,
+    }
   })
 
   return { ...parsed, fileName: file.name, rowsForImport, cohortLabels: [...labels] }

@@ -1,10 +1,12 @@
 import type { DayKey, SlotKey } from '../schedule/schedule.constants'
 import type { SlotTime } from '../settings/settings.types'
+import type { PlanSemester } from './curriculum.constants'
 
-/** Ուսումնական պլանի տող՝ առարկա և կիսամյակային ժամաքանակ։ */
+/** Ուսումնական պլանի տող՝ առարկա, կիսամյակ և այդ կիսամյակի ժամաքանակ։ */
 export interface PlanSubject {
   subject: string
   hours: number
+  semester: PlanSemester
 }
 
 export interface PlanContent {
@@ -17,6 +19,7 @@ export interface PlanContent {
 /** Առարկայի օգտագործումը հոսքերում՝ հաստատված ժամաքանակի համեմատ։ */
 export interface SubjectUsage {
   subject: string
+  semester: PlanSemester
   hours: number
   entries: number
   usedByStream: Record<string, number>
@@ -59,6 +62,7 @@ export interface PlanImportRow {
   cohortName?: string
   subject: string
   hours: number
+  semester: PlanSemester
   /** ֖այլի տողի համարը՝ սխալները ցույց տալու համար (չի ուղարկվում սերվեր)։ */
   line?: number
 }

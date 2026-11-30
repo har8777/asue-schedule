@@ -1,9 +1,10 @@
 import { BookOpen, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { EmptyState } from '../../common/components/feedback.component'
-import { SelectInput, TextInput } from '../../common/components/form-controls.component'
+import { SegmentedControl, SelectInput, TextInput } from '../../common/components/form-controls.component'
 import { cn } from '../../common/utils/classnames'
 import type { CohortStream } from '../../schedule/schedule.types'
 import {
@@ -12,7 +13,10 @@ import {
   formatEntries,
   MAX_SUBJECT_HOURS,
   MIN_SUBJECT_HOURS,
+  PLAN_SEMESTERS,
+  semesterName,
   SUGGESTED_HOURS,
+  type PlanSemester,
 } from '../curriculum.constants'
 import type { PlanSubject, SubjectUsage } from '../curriculum.types'
 
@@ -22,39 +26,69 @@ interface AddSubjectForm {
 }
 
 interface PlanSubjectsEditorProps {
+  /** Երկու կիսամյակի առարկաները միասին — բաժանումը կատարվում է այստեղ։ */
   subjects: PlanSubject[]
   usage: SubjectUsage[]
   streams: CohortStream[]
   canEdit: boolean
   suggestions: string[]
-  onAdd: (subject: string, hours: number) => Promise<void>
-  onRemove: (subject: string) => void
+  /** Ընթացիկ կիսամյակը կարգավորումներից՝ ցուցակում նշելու համար։ */
+  activeSemester: PlanSemester
+  onAdd: (subject: string, hours: number, semester: PlanSemester) => Promise<void>
+  onRemove: (subject: string, semester: PlanSemester) => void
 }
 
-/** Առարկաների ցուցակը ժամաքանակով և հոսքերում լրացվածի ցուցիչով։ */
+const subjectKey = (semester: PlanSemester, subject: string): string => `${semester}::${subject}`
+
+/**
+ * Առարկաների ցուցակը ժամաքանակով և հոսքերում լրացվածի ցուցիչով։ Պլանը պահում է
+ * երկու կիսամյակն էլ, ուստի վերևում կա կիսամյակի ընտրիչ՝ առարկաների քանակով։
+ */
 export const PlanSubjectsEditor = ({
   subjects,
   usage,
   streams,
   canEdit,
   suggestions,
+  activeSemester,
   onAdd,
   onRemove,
 }: PlanSubjectsEditorProps) => {
+  const [semester, setSemester] = useState<PlanSemester>(activeSemester)
   const { register, control, handleSubmit, reset, setValue, watch, formState } = useForm<AddSubjectForm>({
     defaultValues: { subject: '', hours: String(SUGGESTED_HOURS[1]) },
   })
-  const usageBySubject = new Map(usage.map((item) => [item.subject, item]))
+  const usageBySubject = new Map(usage.map((item) => [subjectKey(item.semester, item.subject), item]))
+  const visible = subjects.filter((item) => item.semester === semester)
   const hoursValue = watch('hours')
   const previewEntries = Number(hoursValue) > 0 ? entriesForHours(Number(hoursValue)) : 0
 
   const submit = handleSubmit(async ({ subject, hours }) => {
-    await onAdd(subject.trim(), Number(hours))
+    await onAdd(subject.trim(), Number(hours), semester)
     reset({ subject: '', hours })
   })
 
   return (
     <>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <SegmentedControl<string>
+          value={String(semester)}
+          onChange={(value) => setSemester(Number(value) === 2 ? 2 : 1)}
+          options={PLAN_SEMESTERS.map((value) => ({
+            value: String(value),
+            label: `${semesterName(value)} (${subjects.filter((item) => item.semester === value).length})`,
+          }))}
+        />
+        {semester === activeSemester ? (
+          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            Ընթացիկ կիսամյակն է — դասացուցակում առաջարկվում են այս առարկաները
+          </span>
+        ) : (
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Ընթացիկը {semesterName(activeSemester)}-ն է (փոխվում է «Կարգավորումներ»-ում)
+          </span>
+        )}
+      </div>
       {canEdit && (
         <form onSubmit={submit} className="mb-4 flex flex-col gap-2 sm:flex-row" noValidate>
           <div className="relative flex-1">
@@ -115,20 +149,20 @@ export const PlanSubjectsEditor = ({
         </p>
       )}
 
-      {subjects.length === 0 ? (
+      {visible.length === 0 ? (
         <EmptyState
           icon={<BookOpen className="size-10" />}
-          title="Դասընթացներ դեռ չկան"
+          title={`${semesterName(semester)}ում դասընթացներ դեռ չկան`}
           description={canEdit ? 'Ավելացրեք դասընթաց և նշեք կիսամյակային ժամաքանակը։' : undefined}
         />
       ) : (
         <ul className="grid gap-2">
-          {subjects.map((item) => {
-            const subjectUsage = usageBySubject.get(item.subject)
+          {visible.map((item) => {
+            const subjectUsage = usageBySubject.get(subjectKey(item.semester, item.subject))
             const limit = entriesForHours(item.hours)
             return (
               <li
-                key={item.subject}
+                key={subjectKey(item.semester, item.subject)}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="flex items-center gap-2">
@@ -140,7 +174,7 @@ export const PlanSubjectsEditor = ({
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={() => onRemove(item.subject)}
+                      onClick={() => onRemove(item.subject, item.semester)}
                       className="cursor-pointer rounded p-1 text-slate-300 hover:text-red-600"
                       aria-label={`Հեռացնել ${item.subject}`}
                     >

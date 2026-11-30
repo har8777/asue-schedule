@@ -2,7 +2,7 @@ import { TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
-import { FormField, TextInput } from '../../common/components/form-controls.component'
+import { FormField, SelectInput, TextInput } from '../../common/components/form-controls.component'
 import { ImageUploadField } from '../../common/components/image-upload-field.component'
 import { Card, PageHeader } from '../../common/components/page-header.component'
 import { useToast } from '../../common/components/toast.context'
@@ -13,8 +13,10 @@ import { useSettings } from '../settings.context'
 import { settingsRequests } from '../settings.requests'
 import type { PublicSettings } from '../settings.types'
 
-interface SettingsForm extends Omit<PublicSettings, 'semesterStartDate'> {
+interface SettingsForm extends Omit<PublicSettings, 'semesterStartDate' | 'activeSemester'> {
   semesterStartDate: string
+  /** Ընտրացանկից գալիս է որպես տող՝ ուղարկելուց առաջ դառնում է թիվ։ */
+  activeSemester: string
 }
 
 /** Համալսարանի ընդհանուր կարգավորումներ (միայն գլխավոր ադմինիստրատոր)։ */
@@ -22,13 +24,17 @@ export const SettingsPage = () => {
   useDocumentTitle('Կարգավորումներ')
   const toast = useToast()
   const { settings, setSettings, error: settingsError, reload: reloadSettings } = useSettings()
-  const { register, control, handleSubmit, reset, formState } = useForm<SettingsForm>()
+  const { register, control, handleSubmit, reset, setValue, getValues, formState } = useForm<SettingsForm>()
   // Ստորագրությունների բլոկի անունները՝ առանձին վանդակների պիտակների համար
   const approverName = useWatch({ control, name: 'approverName' })
   const partTimeHeadName = useWatch({ control, name: 'partTimeHeadName' })
 
   useEffect(() => {
-    reset({ ...settings, semesterStartDate: settings.semesterStartDate ?? '' })
+    reset({
+      ...settings,
+      semesterStartDate: settings.semesterStartDate ?? '',
+      activeSemester: String(settings.activeSemester),
+    })
   }, [settings, reset])
 
   const onSubmit = async (values: SettingsForm) => {
@@ -36,6 +42,7 @@ export const SettingsPage = () => {
       const updated = await settingsRequests.update({
         ...values,
         weeksCount: Number(values.weeksCount),
+        activeSemester: Number(values.activeSemester) === 2 ? 2 : 1,
         semesterStartDate: values.semesterStartDate || null,
       })
       setSettings(updated)
@@ -69,6 +76,25 @@ export const SettingsPage = () => {
           </FormField>
           <FormField label="Կիսամյակ" hint="Ցուցադրվում է դասացուցակի վերնագրում" error={formState.errors.semesterLabel?.message}>
             <TextInput {...register('semesterLabel', { required: 'Պարտադիր դաշտ' })} />
+          </FormField>
+          <FormField
+            label="Ընթացիկ կիսամյակ"
+            hint="Ուսումնական պլանը պահում է երկուսն էլ. դասացուցակում առաջարկվում են այս կիսամյակի առարկաները"
+          >
+            <SelectInput
+              {...register('activeSemester', {
+                // Վերնագրի տեքստը թարմացվում է միայն եթե այն ստանդարտն է՝ ձեռքով գրվածին չենք դիպչում
+                onChange: (event: { target: { value: string } }) => {
+                  const current = getValues('semesterLabel')
+                  if (current === '1-ին կիսամյակ' || current === '2-րդ կիսամյակ' || !current) {
+                    setValue('semesterLabel', event.target.value === '2' ? '2-րդ կիսամյակ' : '1-ին կիսամյակ')
+                  }
+                },
+              })}
+            >
+              <option value="1">1-ին կիսամյակ</option>
+              <option value="2">2-րդ կիսամյակ</option>
+            </SelectInput>
           </FormField>
           <FormField label="Կիսամյակի սկիզբ" hint="Օգտագործվում է օրացույցի (.ics) ֆայլերում">
             <TextInput type="date" {...register('semesterStartDate')} />

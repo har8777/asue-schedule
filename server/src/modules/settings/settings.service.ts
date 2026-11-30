@@ -1,6 +1,7 @@
 import { badRequest } from '../../core/http/http-error.ts'
 import { asRecord, requireString } from '../../core/validation/validators.ts'
 import { DEFAULT_SLOT_TIMES, SLOT_KEYS, type SlotKey, type SlotTime } from '../schedule-config/schedule-config.constants.ts'
+import { toPlanSemester } from '../curriculum/curriculum.constants.ts'
 import { readImageField } from './settings.images.ts'
 import type { SettingsRepository } from './settings.repository.ts'
 import type { PublicSettings } from './settings.types.ts'
@@ -12,6 +13,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   universityName: 'ՀՊՏՀ',
   semesterLabel: '1-ին կիսամյակ',
+  activeSemester: 1,
   semesterStartDate: null,
   weeksCount: 16,
   academicYear: '',
@@ -44,6 +46,7 @@ export class SettingsService {
     return {
       ...DEFAULT_PUBLIC_SETTINGS,
       ...stored,
+      activeSemester: toPlanSemester(stored.activeSemester),
       slotTimes: { ...DEFAULT_SLOT_TIMES, ...(stored.slotTimes ?? {}) },
     }
   }
@@ -56,6 +59,7 @@ export class SettingsService {
         body.universityName === undefined ? current.universityName : requireString(body.universityName, 'Համալսարան', { max: 100 }),
       semesterLabel:
         body.semesterLabel === undefined ? current.semesterLabel : requireString(body.semesterLabel, 'Կիսամյակ', { max: 60 }),
+      activeSemester: body.activeSemester === undefined ? current.activeSemester : toPlanSemester(body.activeSemester),
       semesterStartDate: body.semesterStartDate === undefined ? current.semesterStartDate : this.readDate(body.semesterStartDate),
       weeksCount: body.weeksCount === undefined ? current.weeksCount : this.readWeeks(body.weeksCount),
       academicYear: this.readText(body.academicYear, current.academicYear, 'Ուսումնական տարի', 20),

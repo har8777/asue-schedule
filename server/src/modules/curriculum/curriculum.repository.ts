@@ -1,4 +1,5 @@
 import type { Database } from '../../core/database/database.ts'
+import { toPlanSemester } from './curriculum.constants.ts'
 import type { CohortPlan, PlanContent } from './curriculum.types.ts'
 
 interface PlanRow {
@@ -15,7 +16,9 @@ export const emptyPlanContent = (): PlanContent => ({ subjects: [], days: [], da
 const parseContent = (raw: string | null): PlanContent | null => {
   if (!raw) return null
   try {
-    return { ...emptyPlanContent(), ...(JSON.parse(raw) as Partial<PlanContent>) }
+    const content = { ...emptyPlanContent(), ...(JSON.parse(raw) as Partial<PlanContent>) }
+    // Կիսամյակը ավելացել է հետո. առանց դրա պահված առարկաները 1-ին կիսամյակինն են
+    return { ...content, subjects: content.subjects.map((item) => ({ ...item, semester: toPlanSemester(item.semester) })) }
   } catch {
     return null
   }

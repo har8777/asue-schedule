@@ -18,6 +18,8 @@ import { compareArmenian } from '../../common/utils/format'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
 import { PlanSubjectsEditor } from '../../curriculum/components/plan-subjects-editor.component'
 import { curriculumRequests } from '../../curriculum/curriculum.requests'
+import { semesterName, type PlanSemester } from '../../curriculum/curriculum.constants'
+import { useSettings } from '../../settings/settings.context'
 import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
 import { sortCohorts } from '../../schedule/schedule.utils'
 import { catalogRequests } from '../catalog.requests'
@@ -36,6 +38,7 @@ const LIST_KEY: Record<CatalogType, 'subjects' | 'lecturers' | 'rooms'> = { subj
 export const CatalogPage = () => {
   useDocumentTitle('Տեղեկատու')
   const { user, isSuperAdmin, canEditFaculty } = useAuth()
+  const { settings } = useSettings()
   const toast = useToast()
   const confirm = useConfirm()
   const faculties = useFaculties()
@@ -61,26 +64,26 @@ export const CatalogPage = () => {
     if (cohortId && !cohorts.some((item) => item.id === cohortId)) setCohortId('')
   }, [cohorts, cohortId])
 
-  const onAddPlanSubject = async (subject: string, hours: number) => {
+  const onAddPlanSubject = async (subject: string, hours: number, semester: PlanSemester) => {
     if (!cohort) return
     try {
-      plan.setData(await curriculumRequests.setSubject(cohort.id, { subject, hours }))
+      plan.setData(await curriculumRequests.setSubject(cohort.id, { subject, hours, semester }))
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
   }
 
-  const onRemovePlanSubject = async (subject: string) => {
+  const onRemovePlanSubject = async (subject: string, semester: PlanSemester) => {
     if (!cohort) return
     const isConfirmed = await confirm({
-      title: `Հեռացնե՞լ «${subject}»-ը պլանից`,
+      title: `Հեռացնե՞լ «${subject}»-ը ${semesterName(semester)}ի պլանից`,
       message: 'Արդեն լրացված դասերը չեն ջնջվի, բայց առարկան այլևս ժամաքանակի սահմանափակում չի ունենա։',
       confirmText: 'Հեռացնել',
       isDanger: true,
     })
     if (!isConfirmed) return
     try {
-      plan.setData(await curriculumRequests.removeSubject(cohort.id, subject))
+      plan.setData(await curriculumRequests.removeSubject(cohort.id, subject, semester))
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
@@ -281,6 +284,7 @@ export const CatalogPage = () => {
                 streams={cohort.settings.streams}
                 canEdit={isSuperAdmin}
                 suggestions={catalog.data?.subjects.map((item) => item.name) ?? []}
+                activeSemester={settings.activeSemester}
                 onAdd={onAddPlanSubject}
                 onRemove={onRemovePlanSubject}
               />

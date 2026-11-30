@@ -1,4 +1,5 @@
 import { httpClient } from '../common/http/http-client'
+import type { PlanSemester } from './curriculum.constants'
 import type {
   CohortPlanView,
   PlanContent,
@@ -15,11 +16,14 @@ export const curriculumRequests = {
   updateDraft: async (cohortId: string, payload: Partial<PlanContent>): Promise<CohortPlanView> =>
     (await httpClient.patch<CohortPlanView>(`/cohorts/${cohortId}/plan`, payload)).data,
 
-  setSubject: async (cohortId: string, payload: { subject: string; hours: number }): Promise<CohortPlanView> =>
+  setSubject: async (
+    cohortId: string,
+    payload: { subject: string; hours: number; semester: PlanSemester },
+  ): Promise<CohortPlanView> =>
     (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects`, payload)).data,
 
-  removeSubject: async (cohortId: string, subject: string): Promise<CohortPlanView> =>
-    (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects/delete`, { subject })).data,
+  removeSubject: async (cohortId: string, subject: string, semester: PlanSemester): Promise<CohortPlanView> =>
+    (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects/delete`, { subject, semester })).data,
 
   publish: async (cohortId: string): Promise<PublishPlanResult> =>
     (await httpClient.post<PublishPlanResult>(`/cohorts/${cohortId}/plan/publish`)).data,

@@ -7,6 +7,7 @@ import type { PublicSettings } from './settings.types'
 const DEFAULT_SETTINGS: PublicSettings = {
   universityName: 'ՀՊՏՀ',
   semesterLabel: '',
+  activeSemester: 1,
   semesterStartDate: null,
   weeksCount: 16,
   academicYear: '',

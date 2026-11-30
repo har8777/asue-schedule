@@ -14,6 +14,7 @@ import { useDocumentTitle } from '../../common/hooks/use-document-title'
 import { useHotkeys } from '../../common/hooks/use-hotkeys'
 import { getErrorMessage } from '../../common/http/http-error'
 import { ForbiddenPage } from '../../common/pages/status.page'
+import { useSettings } from '../../settings/settings.context'
 import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
 import { useAdminHeaderLabel } from '../../common/layouts/admin-layout.component'
 import { facultiesRequests } from '../../faculties/faculties.requests'
@@ -34,6 +35,8 @@ export const ScheduleEditorPage = () => {
   const navigate = useNavigate()
   const toast = useToast()
   const { canEditFaculty, isSuperAdmin } = useAuth()
+  // Դասացուցակը կազմվում է ընթացիկ կիսամյակի համար՝ պլանը պահում է երկուսն էլ
+  const { settings } = useSettings()
   const { schedule, lessonMap, error, isLoading, reload, applyLesson, applyCohort } = useCohortSchedule(cohortId)
   // Վերևի վերնագրում ցուցադրվում է ընթացիկ ֆակուլտետի անունը
   useAdminHeaderLabel(schedule?.faculty.name ?? null)
@@ -226,7 +229,7 @@ export const ScheduleEditorPage = () => {
       <LessonEditorModal
         cohort={schedule.cohort}
         catalog={catalog ?? EMPTY_CATALOG}
-        planSubjects={plan.data?.published?.subjects ?? []}
+        planSubjects={(plan.data?.published?.subjects ?? []).filter((item) => item.semester === settings.activeSemester)}
         lessons={schedule.lessons}
         target={editTarget}
         onClose={() => setEditTarget(null)}

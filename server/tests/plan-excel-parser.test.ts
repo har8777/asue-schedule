@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   classifyHeader,
   parsePlanMatrix,
+  type ParsedPlanRow,
 } from '../../src/modules/curriculum/services/plan-excel.parser.ts'
 
 /**
@@ -11,34 +12,46 @@ import {
  * ուստի ստուգվում է առանց Excel ֆայլի և առանց բրաուզերի։
  */
 
-/** Կիրառական ֆինանսների ֆակուլտետի 1-ին կուրսի ֆայլի կրճատ պատճենը։ */
+/**
+ * Կիրառական ֆինանսների ֆակուլտետի 2-րդ կուրսի իրական ֆայլի կրճատ պատճենը.
+ * երկու վերնագրային տող, 1-ին կիսամյակը՝ D սյունակում, 2-րդը՝ M-ում,
+ * արանքում՝ ենթասյունակներ, վերջում՝ «Ընդամենը»։
+ */
 const realPlan: unknown[][] = [
-  ['ՀՊՏՀ', '', '', '', ''],
-  ['Ուսումնական պլան 2026/2027', '', '', '', ''],
   [
     'N ըստ կազմի',
     'Առարկաների անվանումը',
-    'Տարեկան ժամերի քանակը ըստ առկա ուս պլանի',
+    'Տարեկան ժամերի քանակը\nըստ առկա ուս պլանի',
     'Ժամերի քանակը 1-ին կիսամյակում',
-    'Ժամերի քանակը 2-րդ կիսամյակում',
+    'Կիսամյակի հերթական համարը, շաբաթների թիվը',
+    '', '', '', '', '', '', '',
+    'ժամերի քանակը 2-րդ կիսամյակում',
+    'Կիսամյակի հերթական համարը, շաբաթների թիվը',
   ],
-  [1, 'Ռուսաց լեզու -1', 32, 32, ''],
-  [2, 'Միկրոտնտեսագիտության ներածություն', 80, 80, ''],
-  [11, 'Մասնագիտական օտար լեզու - 1 (գերմաներեն) /կ8', 48, 48, ''],
-  [12, 'Մասնագիտական օտար լեզու - 1 (անգլերեն) /կ8', '', '', ''],
-  [13, 'Մասնագիտական օտար լեզու - 1 (ֆրանսերեն) /կ8', '', '', ''],
-  [14, 'Տեղեկատվական համակարգերը ֆինանսներում', 48, '', 48],
-  [16, 'Մակրոտնտեսագիտության ներածություն (անմ.աշխ.)', 64, '', 64],
-  ['', 'Ընդամենը', 272, 160, 112],
+  ['', '', '', '', 'Կրեդիտներ', 'Շաբաթական ժամերի քանակը', 'Դասախոսություն', '', '', '', '', '', 'Կրեդիտներ', 'Շաբաթական ժամերի քանակը'],
+  [1, 'Մաթեմատիկական վիճակագրություն', 48, 48, 3, 3, 24, '', '', '', '', '', '', ''],
+  [2, 'Ֆինանսական հաշվառում', 64, 64, 4, 4, 32, '', '', '', '', '', '', ''],
+  [9, 'Մասնագիտական օտար լեզու - 3 (գերմաներեն) /կ10', 48, 48, 3, 3, 0, '', '', '', '', '', '', ''],
+  [10, 'Մասնագիտական օտար լեզու - 3 (ֆրանսերեն) /կ10', '', '', '', '', '', '', '', '', '', '', '', ''],
+  [11, 'Մասնագիտական օտար լեզու - 3 (Անգլերեն) /կ10', '', '', '', '', '', '', '', '', '', '', '', ''],
+  [12, 'Ապահովագրական գործ', 48, '', '', '', '', '', '', '', '', '', 48, 4],
+  [13, 'Կորպորատիվ ֆինանսներ (անհ․աշխ․)', 48, '', '', '', '', '', '', '', '', '', 48, 4],
+  [21, 'Մասնագիտական օտար լեզու - 4 (Անգլերեն) /կ11', 48, '', '', '', '', '', '', '', '', '', '', ''],
+  ['', 'Ընդամենը', 960, 160, '', '', '', '', '', '', '', '', 96, ''],
 ]
+
+const find = (rows: ParsedPlanRow[], subject: string): ParsedPlanRow | undefined =>
+  rows.find((row) => row.subject === subject)
 
 describe('Վերնագրերի ճանաչում', () => {
   it('ճանաչում է իրական ֆայլի սյունակները', () => {
     assert.equal(classifyHeader('Առարկաների անվանումը'), 'subject')
-    assert.equal(classifyHeader('Տարեկան ժամերի քանակը ըստ առկա ուս պլանի'), 'year')
+    assert.equal(classifyHeader('Տարեկան ժամերի քանակը\nըստ առկա ուս պլանի'), 'year')
     assert.equal(classifyHeader('Ժամերի քանակը 1-ին կիսամյակում'), 'sem1')
-    assert.equal(classifyHeader('Ժամերի քանակը 2-րդ կիսամյակում'), 'sem2')
+    assert.equal(classifyHeader('ժամերի քանակը 2-րդ կիսամյակում'), 'sem2')
     assert.equal(classifyHeader('N ըստ կազմի'), null)
+    // Ենթասյունակները ժամերի սյունակ չեն
+    assert.equal(classifyHeader('Կիսամյակի հերթական համարը, շաբաթների թիվը'), null)
   })
 
   it('հին ձևանմուշի վերնագրերը շարունակում են աշխատել', () => {
@@ -56,62 +69,80 @@ describe('Վերնագրերի ճանաչում', () => {
 })
 
 describe('Իրական պլանի ընթերցում', () => {
-  it('գտնում է վերնագրի տողը ձևավորման տողերից հետո', () => {
-    const sheet = parsePlanMatrix(realPlan, 'first')
-    assert.equal(sheet.headerLine, 3)
+  const sheet = parsePlanMatrix(realPlan)
+
+  it('գտնում է վերնագրի տողը և երկու կիսամյակի սյունակները', () => {
+    assert.equal(sheet.headerLine, 1)
     assert.equal(sheet.hasSemesterColumns, true)
-    assert.equal(sheet.hasCohortColumns, false)
-  })
-
-  it('1-ին կիսամյակ ընտրելիս ժամերը վերցվում են 1-ին կիսամյակի սյունակից', () => {
-    const sheet = parsePlanMatrix(realPlan, 'first')
-    const hours = new Map(sheet.rows.map((row) => [row.subject, row.hours]))
-    assert.equal(hours.get('Ռուսաց լեզու -1'), 32)
-    assert.equal(hours.get('Միկրոտնտեսագիտության ներածություն'), 80)
-    assert.equal(hours.get('Տեղեկատվական համակարգերը ֆինանսներում'), 0)
-  })
-
-  it('2-րդ կիսամյակ ընտրելիս՝ 2-րդի սյունակից', () => {
-    const sheet = parsePlanMatrix(realPlan, 'second')
-    const hours = new Map(sheet.rows.map((row) => [row.subject, row.hours]))
-    assert.equal(hours.get('Տեղեկատվական համակարգերը ֆինանսներում'), 48)
-    assert.equal(hours.get('Մակրոտնտեսագիտության ներածություն (անմ.աշխ.)'), 64)
-    assert.equal(hours.get('Ռուսաց լեզու -1'), 0)
-  })
-
-  it('ամբողջ աղյուսակը ներմուծվում է, ժամ չունեցողները՝ 0 ժամով', () => {
-    const sheet = parsePlanMatrix(realPlan, 'first')
-    // 7 առարկա՝ առանց «Ընդամենը» տողի
-    assert.equal(sheet.rows.length, 7)
+    assert.equal(sheet.columns.sem1, 3)
+    assert.equal(sheet.columns.sem2, 12)
     assert.equal(sheet.problems.length, 0)
-    const zero = sheet.rows.filter((row) => row.status === 'zero').map((row) => row.subject)
-    assert.deepEqual(zero, [
-      'Մասնագիտական օտար լեզու - 1 (անգլերեն) /կ8',
-      'Մասնագիտական օտար լեզու - 1 (ֆրանսերեն) /կ8',
-      'Տեղեկատվական համակարգերը ֆինանսներում',
-      'Մակրոտնտեսագիտության ներածություն (անմ.աշխ.)',
-    ])
   })
 
-  it('առարկաների անունները չեն փոփոխվում', () => {
-    const sheet = parsePlanMatrix(realPlan, 'first')
-    assert.ok(sheet.rows.some((row) => row.subject === 'Մասնագիտական օտար լեզու - 1 (գերմաներեն) /կ8'))
-    assert.ok(sheet.rows.some((row) => row.subject === 'Մակրոտնտեսագիտության ներածություն (անմ.աշխ.)'))
+  it('ենթասյունակների տողը տվյալ չի դառնում', () => {
+    assert.ok(!sheet.rows.some((row) => row.subject.includes('Կրեդիտներ')))
   })
 
-  it('«Ընդամենը» տողը պլան չի մտնում, բայց ստուգվում է', () => {
-    const sheet = parsePlanMatrix(realPlan, 'first')
-    assert.ok(!sheet.rows.some((row) => row.subject.includes('Ընդամենը')))
-    assert.equal(sheet.fileTotal, 160)
-    // 32 + 80 + 48 = 160 — համընկնում է, ուստի այդ մասին զգուշացում չկա
+  it('առարկան ընկնում է այն կիսամյակը, որտեղ ժամ ունի', () => {
+    assert.equal(find(sheet.rows, 'Մաթեմատիկական վիճակագրություն')?.semester, 1)
+    assert.equal(find(sheet.rows, 'Մաթեմատիկական վիճակագրություն')?.hours, 48)
+    assert.equal(find(sheet.rows, 'Ապահովագրական գործ')?.semester, 2)
+    assert.equal(find(sheet.rows, 'Ապահովագրական գործ')?.hours, 48)
+  })
+
+  it('ժամ չունեցող տարբերակները մնում են վերևի տողի կիսամյակում՝ 0 ժամով', () => {
+    const french = find(sheet.rows, 'Մասնագիտական օտար լեզու - 3 (ֆրանսերեն) /կ10')
+    assert.equal(french?.semester, 1, 'գերմաներենից հետո է, ուրեմն 1-ին կիսամյակ')
+    assert.equal(french?.hours, 0)
+    assert.equal(french?.status, 'zero')
+
+    const english = find(sheet.rows, 'Մասնագիտական օտար լեզու - 4 (Անգլերեն) /կ11')
+    assert.equal(english?.semester, 2, '2-րդ կիսամյակի առարկաներից հետո է')
+    assert.equal(english?.hours, 0)
+  })
+
+  it('կիսամյակների գումարները համընկնում են ֆայլի «Ընդամենը» տողին', () => {
+    const sum = (semester: 1 | 2): number =>
+      sheet.rows.filter((row) => row.semester === semester).reduce((total, row) => total + row.hours, 0)
+    assert.equal(sum(1), 160)
+    assert.equal(sum(2), 96)
+    assert.deepEqual(sheet.fileTotals, { 1: 160, 2: 96 })
     assert.ok(!sheet.warnings.some((text) => text.includes('Ընդամենը')))
   })
 
-  it('ֆայլի և հաշվարկի տարբերությունը դառնում է զգուշացում', () => {
-    const broken = realPlan.map((row) => [...row])
-    broken[broken.length - 1] = ['', 'Ընդամենը', 272, 200, 112]
-    const sheet = parsePlanMatrix(broken, 'first')
-    assert.ok(sheet.warnings.some((text) => text.includes('200') && text.includes('160')))
+  it('առարկաների անունները չեն փոփոխվում', () => {
+    assert.ok(find(sheet.rows, 'Կորպորատիվ ֆինանսներ (անհ․աշխ․)'))
+    assert.ok(find(sheet.rows, 'Մասնագիտական օտար լեզու - 3 (գերմաներեն) /կ10'))
+  })
+
+  it('«Ընդամենը» տողը պլան չի մտնում', () => {
+    assert.ok(!sheet.rows.some((row) => row.subject.includes('Ընդամենը')))
+  })
+})
+
+describe('Ստուգումներ և եզրային դեպքեր', () => {
+  it('տարեկան առարկան երկու կիսամյակում էլ տող է ստանում', () => {
+    const matrix: unknown[][] = [
+      ['Առարկաների անվանումը', 'Տարեկան ժամերի քանակը', 'Ժամերի քանակը 1-ին կիսամյակում', 'Ժամերի քանակը 2-րդ կիսամյակում'],
+      ['Օտար լեզու', 96, 48, 48],
+    ]
+    const sheet = parsePlanMatrix(matrix)
+    assert.equal(sheet.rows.length, 2)
+    assert.deepEqual(
+      sheet.rows.map((row) => [row.semester, row.hours]),
+      [[1, 48], [2, 48]],
+    )
+    assert.equal(sheet.warnings.length, 0)
+  })
+
+  it('ֆայլի «Ընդամենը» տողի տարբերությունը դառնում է զգուշացում', () => {
+    const matrix: unknown[][] = [
+      ['Առարկաների անվանումը', 'Ժամերի քանակը 1-ին կիսամյակում'],
+      ['Վիճակագրություն', 32],
+      ['Ընդամենը', 64],
+    ]
+    const sheet = parsePlanMatrix(matrix)
+    assert.ok(sheet.warnings.some((text) => text.includes('64') && text.includes('32')))
   })
 
   it('տարեկանի և կիսամյակների անհամապատասխանությունը զգուշացում է', () => {
@@ -119,8 +150,7 @@ describe('Իրական պլանի ընթերցում', () => {
       ['Առարկաների անվանումը', 'Տարեկան ժամերի քանակը', 'Ժամերի քանակը 1-ին կիսամյակում', 'Ժամերի քանակը 2-րդ կիսամյակում'],
       ['Վիճակագրություն', 80, 32, 16],
     ]
-    const sheet = parsePlanMatrix(matrix, 'first')
-    assert.equal(sheet.rows.length, 1)
+    const sheet = parsePlanMatrix(matrix)
     assert.ok(sheet.warnings.some((text) => text.includes('80') && text.includes('48')))
   })
 
@@ -130,7 +160,7 @@ describe('Իրական պլանի ընթերցում', () => {
       ['Վիճակագրություն', 'շատ'],
       ['Էկոնոմետրիկա', 32],
     ]
-    const sheet = parsePlanMatrix(matrix, 'first')
+    const sheet = parsePlanMatrix(matrix)
     assert.equal(sheet.rows.length, 1)
     assert.equal(sheet.problems.length, 1)
     assert.equal(sheet.problems[0].row, 2)
@@ -141,26 +171,33 @@ describe('Իրական պլանի ընթերցում', () => {
       ['Դասընթաց', 'Ժամաքանակ'],
       ['Վիճակագրություն', '48,0'],
     ]
-    assert.equal(parsePlanMatrix(matrix, 'first').rows[0].hours, 48)
+    assert.equal(parsePlanMatrix(matrix).rows[0].hours, 48)
   })
 
-  it('հին ձևանմուշը՝ ֆակուլտետով և կուրսով, կարդացվում է ինչպես առաջ', () => {
+  it('հին ձևանմուշը՝ ֆակուլտետով և կուրսով, ամբողջովին 1-ին կիսամյակն է', () => {
     const matrix: unknown[][] = [
       ['Ֆակուլտետ', 'Կուրս', 'Դասընթաց', 'Ժամաքանակ'],
       ['Կիրառական ֆինանսների ֆակուլտետ', '1-ին կուրս', 'Մենեջմենթ', 32],
     ]
-    const sheet = parsePlanMatrix(matrix, 'second')
+    const sheet = parsePlanMatrix(matrix)
     assert.equal(sheet.hasCohortColumns, true)
+    assert.equal(sheet.hasSemesterColumns, false)
     assert.equal(sheet.rows[0].facultyName, 'Կիրառական ֆինանսների ֆակուլտետ')
     assert.equal(sheet.rows[0].cohortName, '1-ին կուրս')
-    // Կիսամյակի սյունակ չկա — ընդհանուր «Ժամաքանակը» օգտագործվում է ցանկացած կիսամյակի համար
+    assert.equal(sheet.rows[0].semester, 1)
     assert.equal(sheet.rows[0].hours, 32)
   })
 
+  it('նույն անունը նույն կիսամյակում կրկնվելը զգուշացում է', () => {
+    const matrix: unknown[][] = [
+      ['Առարկաների անվանումը', 'Ժամերի քանակը 1-ին կիսամյակում'],
+      ['Վիճակագրություն', 32],
+      ['Վիճակագրություն', 48],
+    ]
+    assert.ok(parsePlanMatrix(matrix).warnings.some((text) => text.includes('2 անգամ')))
+  })
+
   it('առարկաների սյունակի բացակայությունը հասկանալի սխալ է տալիս', () => {
-    assert.throws(
-      () => parsePlanMatrix([['N', 'Ժամաքանակ'], [1, 32]], 'first'),
-      /Առարկա/,
-    )
+    assert.throws(() => parsePlanMatrix([['N', 'Ժամաքանակ'], [1, 32]]), /Առարկա/)
   })
 })

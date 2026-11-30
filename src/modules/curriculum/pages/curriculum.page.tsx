@@ -16,7 +16,9 @@ import { sortCohorts } from '../../schedule/schedule.utils'
 import { cohortKey, PlanImportModal } from '../components/plan-import-modal.component'
 import { PlanScheduleGrid } from '../components/plan-schedule-grid.component'
 import { PlanSubjectsEditor } from '../components/plan-subjects-editor.component'
+import { useSettings } from '../../settings/settings.context'
 import { curriculumRequests } from '../curriculum.requests'
+import { semesterName, type PlanSemester } from '../curriculum.constants'
 import type { PlanContent } from '../curriculum.types'
 import { useCohortPlan } from '../hooks/use-cohort-plan'
 
@@ -30,6 +32,7 @@ type PlanTab = 'subjects' | 'grid'
 export const CurriculumPage = () => {
   useDocumentTitle('Ուսումնական պլան')
   const { user, isSuperAdmin } = useAuth()
+  const { settings } = useSettings()
   const toast = useToast()
   const confirm = useConfirm()
   const faculties = useFaculties()
@@ -82,21 +85,21 @@ export const CurriculumPage = () => {
     }
   }
 
-  const onAddSubject = async (subject: string, hours: number) => {
+  const onAddSubject = async (subject: string, hours: number, semester: PlanSemester) => {
     if (!cohort) return
-    await run(() => curriculumRequests.setSubject(cohort.id, { subject, hours }))
+    await run(() => curriculumRequests.setSubject(cohort.id, { subject, hours, semester }))
   }
 
-  const onRemoveSubject = async (subject: string) => {
+  const onRemoveSubject = async (subject: string, semester: PlanSemester) => {
     if (!cohort) return
     const isConfirmed = await confirm({
-      title: `Հեռացնե՞լ «${subject}»-ը պլանից`,
+      title: `Հեռացնե՞լ «${subject}»-ը ${semesterName(semester)}ի պլանից`,
       message: 'Արդեն լրացված դասերը չեն ջնջվի, բայց առարկան այլևս ժամաքանակի սահմանափակում չի ունենա։',
       confirmText: 'Հեռացնել',
       isDanger: true,
     })
     if (!isConfirmed) return
-    await run(() => curriculumRequests.removeSubject(cohort.id, subject))
+    await run(() => curriculumRequests.removeSubject(cohort.id, subject, semester))
   }
 
   const onChangeGrid = async (patch: Partial<PlanContent>) => {
@@ -247,6 +250,7 @@ export const CurriculumPage = () => {
               streams={cohort.settings.streams}
               canEdit={canEdit}
               suggestions={catalog.data?.subjects.map((item) => item.name) ?? []}
+              activeSemester={settings.activeSemester}
               onAdd={onAddSubject}
               onRemove={onRemoveSubject}
             />
