@@ -109,19 +109,29 @@ describe('Տեղեկատուի խմբային ջնջում', () => {
     assert.ok(stillThere.includes('Կառավարման առարկա'))
   })
 
-  it('խառը ֆակուլտետների ցուցակը մերժվում է', async () => {
+  it('խառը ֆակուլտետների ցուցակը մերժվում է ֆակուլտետի ադմինի համար', async () => {
+    // Դասախոսների ցանկն ընդհանուր է, ուստի խմբային ջնջումը կարող է մի քանի
+    // ֆակուլտետի տարր պարունակել։ Իրավունքը ստուգվում է ամեն ֆակուլտետի համար։
     const financeItem = await addSubject('finance', 'Խառը Ա', superToken)
     const managementItem = await addSubject('management', 'Խառը Բ', superToken)
 
-    const { status } = await api('POST', '/catalog/delete', {
-      token: superToken,
+    const denied = await api('POST', '/catalog/delete', {
+      token: financeToken,
       body: { itemIds: [financeItem, managementItem] },
     })
-    assert.equal(status, 400)
+    assert.equal(denied.status, 403)
 
     // Ոչ մեկը չպետք է ջնջված լիներ
     assert.ok((await catalogOf('finance')).subjects.some((item: any) => item.name === 'Խառը Ա'))
     assert.ok((await catalogOf('management')).subjects.some((item: any) => item.name === 'Խառը Բ'))
+
+    // Գլխավոր ադմինն ունի բոլոր ֆակուլտետների իրավունքը
+    const allowed = await api('POST', '/catalog/delete', {
+      token: superToken,
+      body: { itemIds: [financeItem, managementItem], facultyId: 'finance' },
+    })
+    assert.equal(allowed.status, 200)
+    assert.equal(allowed.body.removed, 2)
   })
 
   it('առանց մուտքի, դատարկ ցուցակով և անհայտ id-ով մերժվում է', async () => {

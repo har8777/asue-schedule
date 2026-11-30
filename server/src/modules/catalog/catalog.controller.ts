@@ -71,10 +71,12 @@ export const createCatalogController = (
     })
     // Խմբային ջնջում՝ միայն բացահայտ նշված id-ները (տե՛ս CatalogService.removeMany)
     .post('/catalog/delete', guards.authenticate, (ctx) => {
-      const itemIds = requireArray(asRecord(ctx.body).itemIds, 'Տարրեր', { min: 1, max: MAX_BULK_DELETE }).map((id) =>
+      const body = asRecord(ctx.body)
+      const itemIds = requireArray(body.itemIds, 'Տարրեր', { min: 1, max: MAX_BULK_DELETE }).map((id) =>
         requireString(id, 'Տարրի ID', { max: 60 }),
       )
-      return catalogService.removeMany(requireUser(ctx), itemIds)
+      // Դիտվող ֆակուլտետը՝ պատասխանում ճիշտ տեղեկատուն վերադարձնելու համար
+      return catalogService.removeMany(requireUser(ctx), itemIds, optionalString(body.facultyId, 'Ֆակուլտետ', 60))
     })
     .post('/catalog/import', guards.authenticate, guards.requireRoles(USER_ROLES.SUPER_ADMIN), (ctx) => {
       const rows = requireArray(asRecord(ctx.body).rows, 'Տողեր', { min: 1, max: MAX_IMPORT_ROWS }).map(

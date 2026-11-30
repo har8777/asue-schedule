@@ -20,9 +20,17 @@ export const catalogRequests = {
     await httpClient.delete(`/catalog/${itemId}`)
   },
 
-  /** Խմբային ջնջում՝ ջնջվում են միայն բացահայտ նշված id-ները։ */
-  removeMany: async (itemIds: string[]): Promise<{ removed: number; catalog: FacultyCatalog }> =>
-    (await httpClient.post<{ removed: number; catalog: FacultyCatalog }>('/catalog/delete', { itemIds })).data,
+  /**
+   * Խմբային ջնջում՝ ջնջվում են միայն բացահայտ նշված id-ները։ `facultyId`-ն այն
+   * ֆակուլտետն է, որը բաց է էջում — պատասխանում վերադարձվում է հենց իր տեղեկատուն
+   * (դասախոսների ընդհանուր ցանկում տարրերը կարող են ուրիշ ֆակուլտետից լինել)։
+   */
+  removeMany: async (
+    itemIds: string[],
+    facultyId?: string,
+  ): Promise<{ removed: number; catalog: FacultyCatalog }> =>
+    (await httpClient.post<{ removed: number; catalog: FacultyCatalog }>('/catalog/delete', { itemIds, facultyId }))
+      .data,
 
   import: async (rows: CatalogImportRow[]): Promise<{ added: number; skipped: number }> =>
     (await httpClient.post<{ added: number; skipped: number }>('/catalog/import', { rows })).data,
