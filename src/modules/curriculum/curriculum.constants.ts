@@ -6,7 +6,8 @@ export const WEEKS_PER_SEMESTER = 16
 export const HOURS_PER_ENTRY = 2
 export const HOURS_PER_WEEKLY_ENTRY = HOURS_PER_ENTRY * WEEKS_PER_SEMESTER
 export const HOURS_STEP = HOURS_PER_WEEKLY_ENTRY / 2
-export const MIN_SUBJECT_HOURS = 1
+/** 0-ն թույլատրելի է. ուսումնական պլանում կան առարկաներ առանց ժամերի (այլընտրանքային օտար լեզուները)։ */
+export const MIN_SUBJECT_HOURS = 0
 export const MAX_SUBJECT_HOURS = 320
 
 /** Առաջարկվող ժամաքանակները՝ 16, 32, 48 … 160։ */

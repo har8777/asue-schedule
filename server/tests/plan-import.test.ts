@@ -154,7 +154,7 @@ describe('Դասընթացների ներմուծում Excel-ից', () => {
       { cohortId: financeCohortId, subject: 'Աուդիտ', hours: 32 },
       { facultyName: 'Գոյություն չունեցող ֆակուլտետ', cohortName: '1-ին կուրս', subject: 'Սխալ', hours: 32 },
       { facultyName: 'Ֆինանսներ', cohortName: '99-րդ կուրս', subject: 'Սխալ կուրս', hours: 32 },
-      { cohortId: financeCohortId, subject: 'Առանց ժամի', hours: 0 },
+      { cohortId: financeCohortId, subject: 'Բացասական ժամ', hours: -5 },
       { cohortId: financeCohortId, subject: '', hours: 32 },
     ])
 
@@ -168,6 +168,20 @@ describe('Դասընթացների ներմուծում Excel-ից', () => {
     )
     assert.ok(body.skipped[0].reason.includes('ֆակուլտետը չի գտնվել'))
     assert.ok(body.skipped[1].reason.includes('կուրսը չի գտնվել'))
+  })
+
+  it('ժամ չունեցող առարկաները ներմուծվում են 0 ժամով', async () => {
+    // Ուսումնական պլանում կան այլընտրանքային առարկաներ առանց ժամերի (օտար լեզուների տարբերակները)
+    const { status, body } = await importRows([
+      { cohortId: financeCohortId, subject: 'Մասնագիտական օտար լեզու (ֆրանսերեն)', hours: 0 },
+    ])
+    assert.equal(status, 200)
+    assert.equal(body.totalAdded, 1)
+    assert.equal(body.skipped.length, 0)
+    assert.equal(
+      (await draftSubjects(financeCohortId)).find((item) => item.subject === 'Մասնագիտական օտար լեզու (ֆրանսերեն)')?.hours,
+      0,
+    )
   })
 
   it('replace ռեժիմը փոխարինում է կուրսի ցուցակը', async () => {

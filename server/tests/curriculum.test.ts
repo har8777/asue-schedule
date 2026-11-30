@@ -93,9 +93,21 @@ describe('Ուսումնական պլան', () => {
     assert.equal(manual.status, 200)
     assert.equal(manual.body.draft.subjects.find((item: any) => item.subject === 'Վիճակագրություն').hours, 20)
 
+    // 0 ժամը թույլատրելի է՝ պլանում կան առարկաներ առանց ժամերի
+    const zero = await api('POST', `/cohorts/${cohortId}/plan/subjects`, {
+      token: superToken,
+      body: { subject: 'Առանց ժամի', hours: 0 },
+    })
+    assert.equal(zero.status, 200)
+    assert.equal(zero.body.draft.subjects.find((item: any) => item.subject === 'Առանց ժամի').hours, 0)
+    await api('POST', `/cohorts/${cohortId}/plan/subjects/delete`, {
+      token: superToken,
+      body: { subject: 'Առանց ժամի' },
+    })
+
     // Սահմաններից դուրս արժեքները չեն ընդունվում
     assert.equal(
-      (await api('POST', `/cohorts/${cohortId}/plan/subjects`, { token: superToken, body: { subject: 'Սխալ', hours: 0 } }))
+      (await api('POST', `/cohorts/${cohortId}/plan/subjects`, { token: superToken, body: { subject: 'Սխալ', hours: -5 } }))
         .status,
       400,
     )
