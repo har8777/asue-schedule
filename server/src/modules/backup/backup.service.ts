@@ -13,7 +13,12 @@ import { createStream } from '../cohorts/cohorts.constants.ts'
 import type { CohortsRepository } from '../cohorts/cohorts.repository.ts'
 import type { CohortsService } from '../cohorts/cohorts.service.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
-import { MAX_PLAN_SUBJECTS, MAX_SUBJECT_HOURS, MIN_SUBJECT_HOURS } from '../curriculum/curriculum.constants.ts'
+import {
+  MAX_PLAN_SUBJECTS,
+  MAX_SUBJECT_HOURS,
+  MIN_SUBJECT_HOURS,
+  toPlanSemester,
+} from '../curriculum/curriculum.constants.ts'
 import type { CurriculumRepository } from '../curriculum/curriculum.repository.ts'
 import type { CohortPlan, PlanContent, PlanSubject } from '../curriculum/curriculum.types.ts'
 import type { DivisionsRepository } from '../divisions/divisions.repository.ts'
@@ -126,7 +131,12 @@ const parsePlanContent = (value: unknown, label: string): PlanContent => {
     if (!Number.isFinite(hours) || hours < MIN_SUBJECT_HOURS || hours > MAX_SUBJECT_HOURS) {
       throw badRequest('Պլանի «Ժամաքանակ» դաշտը անվավեր է')
     }
-    return { subject: requireString(row.subject, 'Առարկա', { max: 200 }), hours: Math.round(hours) }
+    return {
+      subject: requireString(row.subject, 'Առարկա', { max: 200 }),
+      hours: Math.round(hours),
+      // Հին պահոցներում կիսամյակ չկա. այդպիսի առարկաները 1-ին կիսամյակինն են
+      semester: toPlanSemester(row.semester),
+    }
   })
 
   const days = requireArray(item.days ?? [], 'Օրեր', { max: 7 }).map((day) => requireOneOf(day, DAY_KEYS, 'Օր'))

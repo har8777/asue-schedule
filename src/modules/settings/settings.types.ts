@@ -1,3 +1,4 @@
+import type { PlanSemester } from '../curriculum/curriculum.constants'
 import type { SlotKey } from '../schedule/schedule.constants'
 
 export interface SlotTime {
@@ -8,6 +9,8 @@ export interface SlotTime {
 export interface PublicSettings {
   universityName: string
   semesterLabel: string
+  /** Ընթացիկ կիսամյակը՝ 1 կամ 2։ Դասացուցակում առաջարկվում են այս կիսամյակի առարկաները։ */
+  activeSemester: PlanSemester
   semesterStartDate: string | null
   weeksCount: number
   /** Ուսումնական տարին, օր.՝ «2026-2027»։ */

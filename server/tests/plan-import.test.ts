@@ -45,7 +45,7 @@ const login = async (username: string, password: string): Promise<string> => {
 const importRows = (rows: unknown[], mode?: string, token = superToken) =>
   api('POST', '/curriculum/import', { token, body: mode === undefined ? { rows } : { rows, mode } })
 
-const draftSubjects = async (cohortId: string): Promise<{ subject: string; hours: number }[]> =>
+const draftSubjects = async (cohortId: string): Promise<{ subject: string; hours: number; semester: number }[]> =>
   (await api('GET', `/cohorts/${cohortId}/plan`, { token: superToken })).body.draft.subjects
 
 before(async () => {
@@ -182,6 +182,46 @@ describe('Դասընթացների ներմուծում Excel-ից', () => {
       (await draftSubjects(financeCohortId)).find((item) => item.subject === 'Մասնագիտական օտար լեզու (ֆրանսերեն)')?.hours,
       0,
     )
+  })
+
+  it('նույն անունը երկու կիսամյակում առանձին տողեր են', async () => {
+    // Ուսումնական պլանը պահում է երկու կիսամյակն էլ. «Օտար լեզու»-ն կարող է լինել երկուսում
+    const { status, body } = await importRows([
+      { cohortId: financeCohortId, subject: 'Օտար լեզու', hours: 48, semester: 1 },
+      { cohortId: financeCohortId, subject: 'Օտար լեզու', hours: 32, semester: 2 },
+    ])
+    assert.equal(status, 200)
+    assert.equal(body.totalAdded, 2)
+
+    const rows = (await draftSubjects(financeCohortId)).filter((item) => item.subject === 'Օտար լեզու')
+    assert.deepEqual(
+      rows.map((item) => [item.semester, item.hours]).sort((a, b) => a[0] - b[0]),
+      [[1, 48], [2, 32]],
+    )
+  })
+
+  it('կիսամյակ չնշող տողերը ընկնում են 1-ին կիսամյակ', async () => {
+    await importRows([{ cohortId: financeCohortId, subject: 'Առանց կիսամյակի', hours: 32 }])
+    const row = (await draftSubjects(financeCohortId)).find((item) => item.subject === 'Առանց կիսամյակի')
+    assert.equal(row?.semester, 1)
+  })
+
+  it('ջնջումը վերաբերում է միայն նշված կիսամյակին', async () => {
+    await api('POST', `/cohorts/${financeCohortId}/plan/subjects/delete`, {
+      token: superToken,
+      body: { subject: 'Օտար լեզու', semester: 2 },
+    })
+    const rows = (await draftSubjects(financeCohortId)).filter((item) => item.subject === 'Օտար լեզու')
+    assert.deepEqual(rows.map((item) => item.semester), [1])
+  })
+
+  it('սխալ կիսամյակով տողը բաց է թողնվում', async () => {
+    const { body } = await importRows([
+      { cohortId: financeCohortId, subject: 'Սխալ կիսամյակ', hours: 32, semester: 5 },
+    ])
+    assert.equal(body.totalAdded, 0)
+    assert.equal(body.skipped.length, 1)
+    assert.ok(body.skipped[0].reason.includes('կիսամյակը'))
   })
 
   it('replace ռեժիմը փոխարինում է կուրսի ցուցակը', async () => {

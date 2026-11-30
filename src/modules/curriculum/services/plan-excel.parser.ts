@@ -8,8 +8,11 @@
  * ուստի նույն ձևաչափի ցանկացած նոր ֆայլ կարդացվում է առանց կոդը փոխելու։
  */
 
-/** Ո՞ր կիսամյակի ժամերն են ներմուծվում։ */
-export type PlanSemester = 'first' | 'second'
+/** Կիսամյակը՝ 1 կամ 2 (նույնը, ինչ պլանում պահվում է)։ */
+export type PlanSemester = 1 | 2
+
+/** «1-ին կիսամյակ» / «2-րդ կիսամյակ»՝ ճիշտ կարգային վերջավորությամբ։ */
+const semesterName = (semester: PlanSemester): string => (semester === 2 ? '2-րդ կիսամյակ' : '1-ին կիսամյակ')
 
 /** Ժամաքանակի սահմանները՝ նույնը, ինչ սերվերում։ */
 export const MAX_IMPORT_HOURS = 320
@@ -27,6 +30,11 @@ export interface PlanHeaderColumns {
   cohort: number | null
 }
 
+/**
+ * `ready` — կիսամյակի սյունակում ժամ կա։
+ * `zero` — ժամ չկա. առարկան պլանի մաս է (օր.՝ օտար լեզվի այլ տարբերակը),
+ * կիսամյակը վերցվում է վերևի՝ ժամեր ունեցող տողից։
+ */
 export type PlanRowStatus = 'ready' | 'zero'
 
 export interface ParsedPlanRow {
@@ -38,21 +46,23 @@ export interface ParsedPlanRow {
   hoursYear: number | null
   hoursSem1: number | null
   hoursSem2: number | null
-  /** Ընտրված կիսամյակի ժամաքանակը։ Դատարկ սյունակի դեպքում՝ 0։ */
+  /** Այս տողի ժամաքանակը տվյալ կիսամյակում (0՝ ժամ չունեցողների համար)։ */
   hours: number
+  semester: PlanSemester
   status: PlanRowStatus
 }
 
 export interface ParsedPlanSheet {
   headerLine: number
   columns: PlanHeaderColumns
+  /** Բոլոր տողերը՝ երկու կիսամյակից։ Տարեկան առարկան տալիս է երկու տող։ */
   rows: ParsedPlanRow[]
   /** Տողեր, որոնք կարդալ չհաջողվեց (ժամը թիվ չէ, դուրս է սահմաններից)։ */
   problems: { row: number; reason: string }[]
   /** Զգուշացումներ՝ ներմուծմանը չեն խանգարում։ */
   warnings: string[]
-  /** Ֆայլի «Ընդամենը» տողում նշված ժամերը՝ ընտրված կիսամյակի սյունակից։ */
-  fileTotal: number | null
+  /** Ֆայլի «Ընդամենը» տողում նշված ժամերը՝ ըստ կիսամյակների։ */
+  fileTotals: { 1: number | null; 2: number | null }
   hasSemesterColumns: boolean
   hasCohortColumns: boolean
 }
@@ -145,11 +155,15 @@ const sumOf = (values: (number | null)[]): number =>
   values.reduce((total: number, value) => total + (value ?? 0), 0)
 
 /**
- * Կարդում է ամբողջ թերթը։ `semester`-ը որոշում է, թե որ սյունակն է դառնում
- * առարկայի ժամաքանակը։ Ժամ չունեցող տողերը **նույնպես ներմուծվում են**՝ 0 ժամով,
- * քանի որ դրանք ուսումնական պլանի մաս են (օր.՝ այլընտրանքային օտար լեզուները)։
+ * Կարդում է ամբողջ թերթը՝ **երկու կիսամյակը միասին**։
+ *
+ * Յուրաքանչյուր տող տալիս է այնքան գրառում, քանի կիսամյակում ժամ ունի.
+ * «Ժամերի քանակը 1-ին կիսամյակում» → 1-ին կիսամյակի առարկա, «… 2-րդ …» → 2-րդի։
+ * Ժամ չունեցող տողը (օր.՝ «Մասնագիտական օտար լեզու - 3 (ֆրանսերեն)», երբ ժամերը
+ * գրված են միայն գերմաներենի տողում) մտնում է **վերևի տողի** կիսամյակը՝ 0 ժամով,
+ * քանի որ ֆայլում այդ տարբերակները միշտ իրենց հիմնական տողի կողքին են։
  */
-export const parsePlanMatrix = (matrix: unknown[][], semester: PlanSemester): ParsedPlanSheet => {
+export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
   const headerIndex = findHeaderRow(matrix)
   if (headerIndex === -1) {
     throw new Error(
@@ -162,61 +176,83 @@ export const parsePlanMatrix = (matrix: unknown[][], semester: PlanSemester): Pa
   if (!hasSemesterColumns && columns.generic === null && columns.year === null) {
     throw new Error('Ֆայլում չգտնվեց ժամերի սյունակը։ Վերնագրում պետք է լինի «ժամ» բառը։')
   }
-
-  // Ընտրված կիսամյակի սյունակը, իսկ եթե չկա՝ ընդհանուր կամ տարեկան ժամերը
-  const chosenColumn = semester === 'first' ? columns.sem1 : columns.sem2
-  const hoursColumn = chosenColumn ?? columns.generic ?? columns.year
+  // Կիսամյակային սյունակներ չունեցող հին ձևանմուշը ամբողջությամբ 1-ին կիսամյակն է
+  const fallbackColumn = hasSemesterColumns ? null : (columns.generic ?? columns.year)
 
   const rows: ParsedPlanRow[] = []
   const problems: ParsedPlanSheet['problems'] = []
   const warnings: string[] = []
   const seen = new Map<string, number>()
-  let fileTotal: number | null = null
+  const fileTotals: ParsedPlanSheet['fileTotals'] = { 1: null, 2: null }
+  let lastSemester: PlanSemester = 1
 
   for (let index = headerIndex + 1; index < matrix.length; index += 1) {
     const cells = matrix[index] ?? []
     const line = index + 1
     const subject = readText(cells, columns.subject)
-
-    const hoursYear = parseHours(readText(cells, columns.year))
-    const hoursSem1 = parseHours(readText(cells, columns.sem1))
-    const hoursSem2 = parseHours(readText(cells, columns.sem2))
-    const chosen = parseHours(readText(cells, hoursColumn))
-
     if (!subject) continue
+
+    const hoursYearRaw = parseHours(readText(cells, columns.year))
+    const hoursSem1Raw = parseHours(readText(cells, hasSemesterColumns ? columns.sem1 : fallbackColumn))
+    const hoursSem2Raw = parseHours(readText(cells, hasSemesterColumns ? columns.sem2 : null))
+
     if (isTotalsRow(subject)) {
-      if (chosen !== null && Number.isFinite(chosen)) fileTotal = chosen
+      if (hoursSem1Raw !== null && !Number.isNaN(hoursSem1Raw)) fileTotals[1] = hoursSem1Raw
+      if (hoursSem2Raw !== null && !Number.isNaN(hoursSem2Raw)) fileTotals[2] = hoursSem2Raw
       continue
     }
 
-    if (Number.isNaN(chosen)) {
+    if (Number.isNaN(hoursSem1Raw) || Number.isNaN(hoursSem2Raw)) {
       problems.push({ row: line, reason: `«${subject}»՝ ժամաքանակը թիվ չէ` })
       continue
     }
-    const hours = chosen === null ? 0 : Math.round(chosen)
-    if (hours < 0 || hours > MAX_IMPORT_HOURS) {
-      problems.push({ row: line, reason: `«${subject}»՝ ժամաքանակը պետք է լինի 0–${MAX_IMPORT_HOURS} միջակայքում` })
-      continue
-    }
 
-    const key = normalizeHeader(subject)
-    seen.set(key, (seen.get(key) ?? 0) + 1)
-
-    rows.push({
+    const hoursYear = hoursYearRaw === null || Number.isNaN(hoursYearRaw) ? null : hoursYearRaw
+    const hoursSem1 = hoursSem1Raw
+    const hoursSem2 = hoursSem2Raw
+    const base = {
       line,
       subject,
       facultyName: readText(cells, columns.faculty),
       cohortName: readText(cells, columns.cohort),
-      hoursYear: Number.isNaN(hoursYear) ? null : hoursYear,
-      hoursSem1: Number.isNaN(hoursSem1) ? null : hoursSem1,
-      hoursSem2: Number.isNaN(hoursSem2) ? null : hoursSem2,
-      hours,
-      status: hours > 0 ? 'ready' : 'zero',
-    })
+      hoursYear,
+      hoursSem1,
+      hoursSem2,
+    }
+
+    const outOfRange = [hoursSem1, hoursSem2].some(
+      (value) => value !== null && (value < 0 || Math.round(value) > MAX_IMPORT_HOURS),
+    )
+    if (outOfRange) {
+      problems.push({ row: line, reason: `«${subject}»՝ ժամաքանակը պետք է լինի 0–${MAX_IMPORT_HOURS} միջակայքում` })
+      continue
+    }
+
+    const filled: PlanSemester[] = []
+    if (hoursSem1 !== null && hoursSem1 > 0) filled.push(1)
+    if (hoursSem2 !== null && hoursSem2 > 0) filled.push(2)
+
+    if (filled.length === 0) {
+      // Ժամ չունեցող տող — մնում է վերջին հանդիպած կիսամյակում
+      rows.push({ ...base, hours: 0, semester: lastSemester, status: 'zero' })
+      seen.set(`${lastSemester}::${normalizeHeader(subject)}`, (seen.get(`${lastSemester}::${normalizeHeader(subject)}`) ?? 0) + 1)
+      continue
+    }
+
+    for (const semester of filled) {
+      const hours = Math.round((semester === 1 ? hoursSem1 : hoursSem2) ?? 0)
+      rows.push({ ...base, hours, semester, status: 'ready' })
+      const key = `${semester}::${normalizeHeader(subject)}`
+      seen.set(key, (seen.get(key) ?? 0) + 1)
+    }
+    lastSemester = filled[filled.length - 1]
   }
 
   // Զգուշացումներ — ներմուծմանը չեն խանգարում, բայց օգտատերը պետք է տեսնի
+  const checked = new Set<number>()
   for (const row of rows) {
+    if (checked.has(row.line)) continue
+    checked.add(row.line)
     if (row.hoursYear === null || (row.hoursSem1 === null && row.hoursSem2 === null)) continue
     const halves = sumOf([row.hoursSem1, row.hoursSem2])
     if (halves !== row.hoursYear) {
@@ -230,14 +266,21 @@ export const parsePlanMatrix = (matrix: unknown[][], semester: PlanSemester): Pa
   }
   for (const [key, count] of seen) {
     if (count > 1) {
-      const sample = rows.find((row) => normalizeHeader(row.subject) === key)
-      warnings.push(`«${sample?.subject ?? key}» անունը ֆայլում հանդիպում է ${count} անգամ`)
+      const [semester, name] = key.split('::')
+      const sample = rows.find((row) => String(row.semester) === semester && normalizeHeader(row.subject) === name)
+      warnings.push(
+        `«${sample?.subject ?? name}» անունը ${semesterName(Number(semester) === 2 ? 2 : 1)}ում հանդիպում է ${count} անգամ`,
+      )
     }
   }
-  if (fileTotal !== null) {
-    const computed = sumOf(rows.map((row) => row.hours))
-    if (Math.round(fileTotal) !== computed) {
-      warnings.push(`Ֆայլի «Ընդամենը» տողում ${Math.round(fileTotal)} ժամ է, հաշվվեց ${computed}`)
+  for (const semester of [1, 2] as PlanSemester[]) {
+    const total = fileTotals[semester]
+    if (total === null) continue
+    const computed = sumOf(rows.filter((row) => row.semester === semester).map((row) => row.hours))
+    if (Math.round(total) !== computed) {
+      warnings.push(
+        `${semesterName(semester)}՝ ֆայլի «Ընդամենը» տողում ${Math.round(total)} ժամ է, հաշվվեց ${computed}`,
+      )
     }
   }
 
@@ -247,7 +290,7 @@ export const parsePlanMatrix = (matrix: unknown[][], semester: PlanSemester): Pa
     rows,
     problems,
     warnings,
-    fileTotal,
+    fileTotals,
     hasSemesterColumns,
     hasCohortColumns: columns.faculty !== null && columns.cohort !== null,
   }

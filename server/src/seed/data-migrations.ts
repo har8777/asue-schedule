@@ -89,4 +89,38 @@ export const DATA_MIGRATIONS: Migration[] = [
       console.log('[DB] «Ուսումնական բաժնի պետ» դաշտերը հանվեցին կարգավորումներից')
     },
   },
+  {
+    version: 14,
+    name: 'plan-subject-semester',
+    run: (db) => {
+      // Ուսումնական պլանն այսուհետ պահում է երկու կիսամյակն էլ. եղած բոլոր
+      // առարկաները վերագրվում են 1-ին կիսամյակին, որպեսզի ոչինչ չփոխվի։
+      const rows = db.all<{ cohort_id: string; draft: string; published: string | null }>(
+        'SELECT cohort_id, draft, published FROM cohort_plans',
+      )
+      let changed = 0
+      for (const row of rows) {
+        const next: Record<'draft' | 'published', string | null> = { draft: row.draft, published: row.published }
+        let touched = false
+        for (const field of ['draft', 'published'] as const) {
+          const raw = next[field]
+          if (!raw) continue
+          let content: { subjects?: { semester?: number }[] }
+          try {
+            content = JSON.parse(raw) as { subjects?: { semester?: number }[] }
+          } catch {
+            continue
+          }
+          if (!Array.isArray(content.subjects) || content.subjects.every((item) => item?.semester !== undefined)) continue
+          content.subjects = content.subjects.map((item) => ({ ...item, semester: item?.semester ?? 1 }))
+          next[field] = JSON.stringify(content)
+          touched = true
+        }
+        if (!touched) continue
+        db.run('UPDATE cohort_plans SET draft = ?, published = ? WHERE cohort_id = ?', next.draft, next.published, row.cohort_id)
+        changed += 1
+      }
+      if (changed > 0) console.log(`[DB] ${changed} կուրսի պլանի առարկաները վերագրվեցին 1-ին կիսամյակին`)
+    },
+  },
 ]

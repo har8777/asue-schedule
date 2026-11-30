@@ -20,13 +20,16 @@ import {
   type SlotTime,
 } from '../schedule-config/schedule-config.constants.ts'
 import {
+  DEFAULT_SEMESTER,
   entriesForHours,
   MAX_IMPORT_ROWS,
   MAX_PLAN_SUBJECTS,
   MAX_SUBJECT_HOURS,
   MIN_SUBJECT_HOURS,
   partWeight,
+  PLAN_SEMESTERS,
   roundEntries,
+  type PlanSemester,
 } from './curriculum.constants.ts'
 import { emptyPlanContent, type CurriculumRepository } from './curriculum.repository.ts'
 import {
@@ -54,11 +57,34 @@ const assertSuperAdmin = (user: AuthUser): void => {
 const sameContent = (a: PlanContent, b: PlanContent | null): boolean =>
   b !== null && JSON.stringify(a) === JSON.stringify(b)
 
-/** Կլորացնում է առարկաները՝ կրկնվող անունները միավորելով (վերջինը հաղթում է)։ */
+/**
+ * Առարկայի ինքնությունը պլանում՝ **կիսամյակ + անուն**։ Նույն անունը կարող է
+ * լինել երկու կիսամյակում էլ (օր.՝ տարեկան առարկա՝ բաժանված կիսամյակների)։
+ */
+const subjectKey = (semester: PlanSemester, subject: string): string => `${semester}::${normalizeName(subject)}`
+
+/** Միավորում է կրկնվող տողերը (վերջինը հաղթում է) և դասավորում՝ կիսամյակ, ապա անուն։ */
 const dedupeSubjects = (subjects: PlanSubject[]): PlanSubject[] => {
   const byKey = new Map<string, PlanSubject>()
-  for (const item of subjects) byKey.set(normalizeName(item.subject), item)
-  return [...byKey.values()].sort((a, b) => a.subject.localeCompare(b.subject, 'hy'))
+  for (const item of subjects) byKey.set(subjectKey(item.semester, item.subject), item)
+  return [...byKey.values()].sort(
+    (a, b) => a.semester - b.semester || a.subject.localeCompare(b.subject, 'hy'),
+  )
+}
+
+/**
+ * Ժամաքանակի սահմանաչափը ըստ անվան։ Դասը կիսամյակ չի պահում, ուստի երկու
+ * կիսամյակում հանդիպող անվան համար վերցվում է **մեծագույն** ժամաքանակը՝
+ * որպեսզի ստուգումը սխալմամբ չարգելափակի արդեն կազմված դասացուցակը։
+ */
+const hoursByName = (subjects: PlanSubject[]): Map<string, PlanSubject> => {
+  const limits = new Map<string, PlanSubject>()
+  for (const item of subjects) {
+    const key = normalizeName(item.subject)
+    const current = limits.get(key)
+    if (current === undefined || item.hours > current.hours) limits.set(key, item)
+  }
+  return limits
 }
 
 export class CurriculumService {
@@ -144,6 +170,7 @@ export class CurriculumService {
     const lessons = this.lessons.findByCohort(cohort.id)
     return subjects.map((item) => ({
       subject: item.subject,
+      semester: item.semester,
       hours: item.hours,
       entries: entriesForHours(item.hours),
       usedByStream: Object.fromEntries(
@@ -178,19 +205,27 @@ export class CurriculumService {
     const body = asRecord(input)
     const subject = requireString(body.subject, 'Առարկա', { max: 200 })
     const hours = this.parseHours(body.hours)
+    const semester = this.parseSemester(body.semester)
+    const key = subjectKey(semester, subject)
     const subjects = dedupeSubjects([
-      ...plan.draft.subjects.filter((item) => normalizeName(item.subject) !== normalizeName(subject)),
-      { subject, hours },
+      ...plan.draft.subjects.filter((item) => subjectKey(item.semester, item.subject) !== key),
+      { subject, hours, semester },
     ])
     this.plans.save({ ...plan, draft: { ...plan.draft, subjects }, updatedAt: nowIso() })
     return this.getView(cohortId, user)
   }
 
-  removeSubject(user: AuthUser, cohortId: string, subject: string): CohortPlanView {
+  removeSubject(user: AuthUser, cohortId: string, subject: string, semester?: unknown): CohortPlanView {
     assertSuperAdmin(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
-    const subjects = plan.draft.subjects.filter((item) => normalizeName(item.subject) !== normalizeName(subject))
+    // Կիսամյակը չնշելու դեպքում (հին հաճախորդ) ջնջվում են երկուսն էլ
+    const target = semester === undefined ? null : subjectKey(this.parseSemester(semester), subject)
+    const subjects = plan.draft.subjects.filter((item) =>
+      target === null
+        ? normalizeName(item.subject) !== normalizeName(subject)
+        : subjectKey(item.semester, item.subject) !== target,
+    )
     this.plans.save({ ...plan, draft: { ...plan.draft, subjects }, updatedAt: nowIso() })
     return this.getView(cohortId, user)
   }
@@ -260,6 +295,14 @@ export class CurriculumService {
         return
       }
 
+      let semester: PlanSemester
+      try {
+        semester = this.parseSemester(row.semester)
+      } catch {
+        skipped.push({ row: line, reason: `«${subject}»՝ կիսամյակը պետք է լինի 1 կամ 2` })
+        return
+      }
+
       const cohortId = optionalString(row.cohortId, 'Կուրսի ID', 60)
       const facultyName = optionalString(row.facultyName, 'Ֆակուլտետ', 200) ?? ''
       const cohortName = optionalString(row.cohortName, 'Կուրս', 80) ?? ''
@@ -293,6 +336,7 @@ export class CurriculumService {
         cohortName: cohort.name,
         subject,
         hours: Math.round(hours),
+        semester,
       })
       groups.set(cohort.id, group)
     })
@@ -302,12 +346,18 @@ export class CurriculumService {
       for (const group of groups.values()) {
         const plan = this.getOrCreatePlan(group.cohort)
         const existing = mode === 'replace' ? [] : plan.draft.subjects
-        const previousByKey = new Map(plan.draft.subjects.map((item) => [normalizeName(item.subject), item.hours]))
+        const previousByKey = new Map(
+          plan.draft.subjects.map((item) => [subjectKey(item.semester, item.subject), item.hours]),
+        )
 
-        // Ֆայլում նույն դասընթացը մի քանի անգամ հանդիպելու դեպքում վերջինը հաղթում է
+        // Ֆայլում նույն դասընթացը նույն կիսամյակում մի քանի անգամ հանդիպելու դեպքում վերջինը հաղթում է
         const incoming = new Map<string, PlanSubject>()
         for (const item of group.rows) {
-          incoming.set(normalizeName(item.subject), { subject: item.subject, hours: item.hours })
+          incoming.set(subjectKey(item.semester, item.subject), {
+            subject: item.subject,
+            hours: item.hours,
+            semester: item.semester,
+          })
         }
 
         const subjects = dedupeSubjects([...existing, ...incoming.values()])
@@ -327,7 +377,9 @@ export class CurriculumService {
           else unchanged++
         }
         const removed =
-          mode === 'replace' ? plan.draft.subjects.filter((item) => !incoming.has(normalizeName(item.subject))).length : 0
+          mode === 'replace'
+            ? plan.draft.subjects.filter((item) => !incoming.has(subjectKey(item.semester, item.subject))).length
+            : 0
 
         this.plans.save({ ...plan, draft: { ...plan.draft, subjects }, updatedAt: nowIso() })
         this.changeLog.insert({
@@ -432,7 +484,7 @@ export class CurriculumService {
   assertWithinHours(cohort: Cohort, input: SaveLessonInput): void {
     const subjects = this.getPublishedSubjects(cohort.id)
     if (subjects.length === 0) return
-    const limits = new Map(subjects.map((item) => [normalizeName(item.subject), item]))
+    const limits = hoursByName(subjects)
 
     const others = this.lessons
       .findByCohort(cohort.id)
@@ -473,7 +525,7 @@ export class CurriculumService {
     const lessons = this.lessons.findByCohort(cohort.id)
     if (lessons.length === 0) return
 
-    for (const subject of draft.subjects) {
+    for (const subject of hoursByName(draft.subjects).values()) {
       const max = entriesForHours(subject.hours)
       for (const stream of cohort.settings.streams) {
         const used = countSubjectEntries(lessons, stream.id, subject.subject)
@@ -517,12 +569,24 @@ export class CurriculumService {
     return hours
   }
 
+  /** Կիսամյակը՝ 1 կամ 2։ Չնշվածը դառնում է 1-ին՝ հին հաճախորդների և տվյալների համար։ */
+  private parseSemester(value: unknown): PlanSemester {
+    if (value === undefined || value === null || value === '') return DEFAULT_SEMESTER
+    const semester = Number(value)
+    if (!PLAN_SEMESTERS.includes(semester as PlanSemester)) throw badRequest('Կիսամյակը պետք է լինի 1 կամ 2')
+    return semester as PlanSemester
+  }
+
   private parseSubjects(value: unknown): PlanSubject[] {
     const rows = requireArray(value, 'Առարկաներ', { max: MAX_PLAN_SUBJECTS })
     return dedupeSubjects(
       rows.map((raw) => {
         const row = asRecord(raw, 'Առարկան')
-        return { subject: requireString(row.subject, 'Առարկա', { max: 200 }), hours: this.parseHours(row.hours) }
+        return {
+          subject: requireString(row.subject, 'Առարկա', { max: 200 }),
+          hours: this.parseHours(row.hours),
+          semester: this.parseSemester(row.semester),
+        }
       }),
     )
   }

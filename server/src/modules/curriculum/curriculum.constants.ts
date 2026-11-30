@@ -20,7 +20,15 @@ export const HOURS_STEP = HOURS_PER_WEEKLY_ENTRY / 2
 /** 0-ն թույլատրելի է. ուսումնական պլանում կան առարկաներ առանց ժամերի (այլընտրանքային օտար լեզուները)։ */
 export const MIN_SUBJECT_HOURS = 0
 export const MAX_SUBJECT_HOURS = 320
-export const MAX_PLAN_SUBJECTS = 80
+/** Երկու կիսամյակի առարկաները մեկ պլանում են, ուստի սահմանը կրկնապատկված է։ */
+export const MAX_PLAN_SUBJECTS = 160
+/** Ուսումնական պլանը պահվում է երկու կիսամյակի համար՝ 1-ին և 2-րդ։ */
+export const PLAN_SEMESTERS = [1, 2] as const
+export type PlanSemester = (typeof PLAN_SEMESTERS)[number]
+export const DEFAULT_SEMESTER: PlanSemester = 1
+/** Անծանոթ կամ բացակայող արժեքը դառնում է 1-ին կիսամյակ (հին տվյալները)։ */
+export const toPlanSemester = (value: unknown): PlanSemester => (Number(value) === 2 ? 2 : 1)
+
 
 /** Առաջարկվող ժամաքանակները (16, 32, 48 … 160)։ */
 export const SUGGESTED_HOURS: number[] = Array.from({ length: 10 }, (_, index) => (index + 1) * HOURS_STEP)
