@@ -151,6 +151,15 @@ export const isTotalsRow = (subject: string): boolean => {
   return TOTAL_WORDS.some((word) => text.includes(word))
 }
 
+/**
+ * Ընտրովի առարկաների խմբի կոդը՝ «/կ5», «/կ10»։ Նույն կոդով առարկաները նույն
+ * ընտրության տարբերակներն են, ուստի նույն կիսամյակում են։
+ */
+export const groupCode = (subject: string): string | null => {
+  const match = subject.match(/\/\s*կ\s*(\d+)/i)
+  return match ? `կ${match[1]}` : null
+}
+
 const sumOf = (values: (number | null)[]): number =>
   values.reduce((total: number, value) => total + (value ?? 0), 0)
 
@@ -184,7 +193,18 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
   const warnings: string[] = []
   const seen = new Map<string, number>()
   const fileTotals: ParsedPlanSheet['fileTotals'] = { 1: null, 2: null }
-  let lastSemester: PlanSemester = 1
+
+  type RowBase = Omit<ParsedPlanRow, 'hours' | 'semester' | 'status'>
+  type Entry =
+    | { kind: 'resolved'; base: RowBase; semester: PlanSemester; hours: number }
+    | { kind: 'deferred'; base: RowBase }
+  const entries: Entry[] = []
+
+  const pushRow = (base: RowBase, semester: PlanSemester, hours: number, status: PlanRowStatus): void => {
+    rows.push({ ...base, semester, hours, status })
+    const key = `${semester}::${normalizeHeader(base.subject)}`
+    seen.set(key, (seen.get(key) ?? 0) + 1)
+  }
 
   for (let index = headerIndex + 1; index < matrix.length; index += 1) {
     const cells = matrix[index] ?? []
@@ -228,25 +248,58 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
       continue
     }
 
-    const filled: PlanSemester[] = []
-    if (hoursSem1 !== null && hoursSem1 > 0) filled.push(1)
-    if (hoursSem2 !== null && hoursSem2 > 0) filled.push(2)
+    /**
+     * Ո՞ր կիսամյակինն է տողը։ Առաջնահերթ՝ որտեղ ժամ կա (> 0)։ Եթե ժամ չկա, բայց
+     * բջիջում **գրված է 0** (օր.՝ «Ավարտական աշխատանք»՝ 2-րդ կիսամյակում 0 ժամ),
+     * այդ սյունակն է որոշում կիսամյակը։ Լրիվ դատարկ տողը որոշվում է հետո։
+     */
+    const positive: PlanSemester[] = []
+    if (hoursSem1 !== null && hoursSem1 > 0) positive.push(1)
+    if (hoursSem2 !== null && hoursSem2 > 0) positive.push(2)
+    const explicit: PlanSemester[] = []
+    if (hoursSem1 !== null) explicit.push(1)
+    if (hoursSem2 !== null) explicit.push(2)
+    const target = positive.length > 0 ? positive : explicit
 
-    if (filled.length === 0) {
-      // Ժամ չունեցող տող — մնում է վերջին հանդիպած կիսամյակում
-      rows.push({ ...base, hours: 0, semester: lastSemester, status: 'zero' })
-      seen.set(`${lastSemester}::${normalizeHeader(subject)}`, (seen.get(`${lastSemester}::${normalizeHeader(subject)}`) ?? 0) + 1)
+    if (target.length === 0) {
+      entries.push({ base, kind: 'deferred' })
       continue
     }
 
-    for (const semester of filled) {
+    for (const semester of target) {
       const hours = Math.round((semester === 1 ? hoursSem1 : hoursSem2) ?? 0)
-      rows.push({ ...base, hours, semester, status: 'ready' })
-      const key = `${semester}::${normalizeHeader(subject)}`
-      seen.set(key, (seen.get(key) ?? 0) + 1)
+      entries.push({ base, kind: 'resolved', semester, hours })
     }
-    lastSemester = filled[filled.length - 1]
   }
+
+  /**
+   * Ժամ չունեցող տողերի կիսամյակը։ Նախ՝ նույն ընտրովի խմբի («/կ5») առարկայի
+   * կիսամյակը, ապա՝ ամենամոտ վերևի, ապա՝ ամենամոտ ներքևի լուծված տողի։
+   */
+  const byGroup = new Map<string, PlanSemester>()
+  for (const entry of entries) {
+    if (entry.kind !== 'resolved') continue
+    const code = groupCode(entry.base.subject)
+    if (code && !byGroup.has(code)) byGroup.set(code, entry.semester)
+  }
+  const semesterAt = (index: number, step: number): PlanSemester | null => {
+    for (let i = index + step; i >= 0 && i < entries.length; i += step) {
+      const entry = entries[i]
+      if (entry.kind === 'resolved') return entry.semester
+    }
+    return null
+  }
+
+  entries.forEach((entry, index) => {
+    if (entry.kind === 'resolved') {
+      pushRow(entry.base, entry.semester, entry.hours, 'ready')
+      return
+    }
+    const code = groupCode(entry.base.subject)
+    const semester =
+      (code ? byGroup.get(code) : undefined) ?? semesterAt(index, -1) ?? semesterAt(index, 1) ?? 1
+    pushRow(entry.base, semester, 0, 'zero')
+  })
 
   // Զգուշացումներ — ներմուծմանը չեն խանգարում, բայց օգտատերը պետք է տեսնի
   const checked = new Set<number>()
