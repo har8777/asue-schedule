@@ -1,0 +1,18 @@
+[Unit]
+Description=ՀՊՏՀ դասացուցակ — բազայի պահուստավորում
+After=asue-schedule.service
+
+[Service]
+Type=oneshot
+User=asue
+Group=asue
+WorkingDirectory=/opt/asue-schedule
+# բազա, պահուստների թղթապանակ, քանի օր պահել
+ExecStart=/usr/bin/node deploy/backup.mjs /opt/asue-schedule/server/data/schedule.db /opt/asue-schedule/server/data/backups 14
+SyslogIdentifier=asue-backup
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/asue-schedule/server/data
