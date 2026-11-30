@@ -131,7 +131,7 @@ export const CatalogPage = () => {
         plan.setData(await curriculumRequests.updateDraft(cohort.id, { subjects: [] }))
         toast.success(`Ջնջվեց ${planContent?.subjects.length ?? 0} դասընթաց։ Փոփոխությունը սևագրում է՝ սեղմեք «Հաստատել»։`)
       } else {
-        const result = await catalogRequests.removeMany(items.map((item) => item.id))
+        const result = await catalogRequests.removeMany(items.map((item) => item.id), facultyId)
         catalog.setData(result.catalog)
         toast.success(`Ջնջվեց ${result.removed} տարր`)
       }
@@ -293,6 +293,12 @@ export const CatalogPage = () => {
         </>
       ) : (
         <>
+      {type === 'lecturer' && (
+        <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+          Դասախոսների ցանկը ընդհանուր է բոլոր ֆակուլտետների համար — մեկ անգամ ներմուծելուց հետո երևում է ամենուր։
+        </p>
+      )}
+
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <TextInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Զտել ցուցակը..." aria-label="Զտել" />
         {canBulkDelete && (

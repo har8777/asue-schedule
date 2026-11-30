@@ -210,3 +210,45 @@ describe('Տեղեկատուի խմբային ներմուծում', () => {
     assert.ok(names(body.catalog.rooms).includes('Լսարան 2000'))
   })
 })
+
+/**
+ * Դասախոսները համալսարանական են. ՀՊՏՀ-ի ակադեմիական կազմը ներմուծվում է մեկ
+ * անգամ և երևում է բոլոր ֆակուլտետների տեղեկատուում։ Առարկաներն ու լսարանները
+ * մնում են ֆակուլտետինը։
+ */
+describe('Դասախոսների ընդհանուր ցանկը', () => {
+  it('մեկ ֆակուլտետ ներմուծված դասախոսը երևում է մյուսներում', async () => {
+    const { status } = await importCatalog('management', 'lecturer', [
+      { name: 'Խալաթյան Անի Սարգսի' },
+      { name: 'Փարսյան Աստղիկ Գենադիի' },
+    ])
+    assert.equal(status, 200)
+
+    for (const facultyId of ['finance', 'economics']) {
+      const catalog = (await api<FacultyCatalog>('GET', `/faculties/${facultyId}/catalog`, { token: superToken })).body
+      assert.ok(names(catalog.lecturers).includes('Խալաթյան Անի Սարգսի'), `${facultyId}-ում դասախոսը չկա`)
+      assert.ok(names(catalog.lecturers).includes('Փարսյան Աստղիկ Գենադիի'))
+    }
+  })
+
+  it('ուրիշ ֆակուլտետում ներմուծելիս կրկնօրինակ չի ստեղծվում', async () => {
+    const { body } = await importCatalog('finance', 'lecturer', [
+      { name: 'Խալաթյան Անի Սարգսի' },
+      { name: 'Նոր Դասախոս Նորի' },
+    ])
+    assert.equal(body.added, 1)
+    assert.equal(body.skipped, 1)
+
+    const catalog = (await api<FacultyCatalog>('GET', '/faculties/management/catalog', { token: superToken })).body
+    const copies = catalog.lecturers.filter((item) => item.name === 'Խալաթյան Անի Սարգսի')
+    assert.equal(copies.length, 1)
+    // Նոր անունը նույնպես երևում է այլ ֆակուլտետում
+    assert.ok(names(catalog.lecturers).includes('Նոր Դասախոս Նորի'))
+  })
+
+  it('առարկաներն ու լսարանները մնում են ֆակուլտետինը', async () => {
+    await importCatalog('management', 'subject', [{ name: 'Միայն Կառավարման առարկա' }])
+    const other = (await api<FacultyCatalog>('GET', '/faculties/finance/catalog', { token: superToken })).body
+    assert.ok(!names(other.subjects).includes('Միայն Կառավարման առարկա'))
+  })
+})

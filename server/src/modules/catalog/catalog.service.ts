@@ -49,12 +49,33 @@ export class CatalogService {
     return this.getForFaculty(facultyId)
   }
 
+  /**
+   * **Դասախոսները համալսարանական են**, ոչ թե ֆակուլտետի։ Նույն դասախոսը կարդում է
+   * մի քանի ֆակուլտետում, իսկ ակադեմիական կազմի ցուցակը ներմուծվում է մեկ անգամ,
+   * ուստի ցանկը ցուցադրվում է բոլոր ֆակուլտետներում՝ անունով միավորված։
+   * Տարրը պահվում է այն ֆակուլտետում, որտեղից ավելացվել է (ջնջելու իրավունքի համար)։
+   */
+  private sharedLecturers(): CatalogItem[] {
+    const byKey = new Map<string, CatalogItem>()
+    for (const item of this.catalog.findAllByType('lecturer')) {
+      const key = catalogNameKey(item.name)
+      if (!byKey.has(key)) byKey.set(key, item)
+    }
+    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'hy'))
+  }
+
+  /** Բոլոր ֆակուլտետների դասախոսների անունների բանալիները՝ կրկնություն թույլ չտալու համար։ */
+  private lecturerKeys(): Set<string> {
+    return new Set(this.catalog.findAllByType('lecturer').map((item) => catalogNameKey(item.name)))
+  }
+
   getForFaculty(facultyId: string): FacultyCatalog {
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
     const items = this.catalog.findByFaculty(facultyId)
     return {
       subjects: items.filter((item) => item.type === 'subject'),
-      lecturers: items.filter((item) => item.type === 'lecturer'),
+      // Առարկաներն ու լսարանները ֆակուլտետինն են, դասախոսները՝ ընդհանուր
+      lecturers: this.sharedLecturers(),
       rooms: items.filter((item) => item.type === 'room'),
     }
   }
@@ -67,7 +88,11 @@ export class CatalogService {
   add(user: AuthUser, facultyId: string, type: CatalogType, name: string, floor: string): FacultyCatalog {
     assertFacultyAccess(user, facultyId)
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
-    this.catalog.insertIfMissing(facultyId, type, name, type === 'room' ? floor || guessFloor(name) : '')
+    // Արդեն ուրիշ ֆակուլտետում եղած դասախոսը կրկնօրինակ չի ստեղծում՝ ցանկն ընդհանուր է
+    const isKnownLecturer = type === 'lecturer' && this.lecturerKeys().has(catalogNameKey(name))
+    if (!isKnownLecturer) {
+      this.catalog.insertIfMissing(facultyId, type, name, type === 'room' ? floor || guessFloor(name) : '')
+    }
     return this.getForFaculty(facultyId)
   }
 
@@ -89,12 +114,16 @@ export class CatalogService {
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
 
     const result = this.db.transaction(() => {
-      const existing = new Set(
-        this.catalog
-          .findByFaculty(facultyId)
-          .filter((item) => item.type === type)
-          .map((item) => catalogNameKey(item.name)),
-      )
+      // Դասախոսների ցանկն ընդհանուր է, ուստի կրկնությունը ստուգվում է բոլոր ֆակուլտետներում
+      const existing =
+        type === 'lecturer'
+          ? this.lecturerKeys()
+          : new Set(
+              this.catalog
+                .findByFaculty(facultyId)
+                .filter((item) => item.type === type)
+                .map((item) => catalogNameKey(item.name)),
+            )
       const seen = new Set<string>()
       let added = 0
       let skipped = 0
@@ -145,14 +174,17 @@ export class CatalogService {
    * Բոլոր տարրերը պետք է նույն ֆակուլտետից լինեն. խառը ցուցակը մերժվում է, որպեսզի
    * մեկ ֆակուլտետի իրավունքով մյուսինը չջնջվի։ Արդեն բացակայող id-ները լուռ անտեսվում են։
    */
-  removeMany(user: AuthUser, itemIds: string[]): { removed: number; catalog: FacultyCatalog } {
+  removeMany(user: AuthUser, itemIds: string[], viewFacultyId?: string): { removed: number; catalog: FacultyCatalog } {
     const items = itemIds.map((id) => this.catalog.findById(id)).filter((item): item is CatalogItem => item !== null)
     if (items.length === 0) throw notFound('Ջնջելու տարրեր չգտնվեցին')
 
-    const facultyIds = new Set(items.map((item) => item.facultyId))
-    if (facultyIds.size > 1) throw badRequest('Բոլոր տարրերը պետք է լինեն նույն ֆակուլտետից')
+    // Իրավունքը ստուգվում է **ամեն տարրի** ֆակուլտետով. դասախոսների ընդհանուր
+    // ցանկում տարրերը կարող են տարբեր ֆակուլտետներից լինել
+    for (const facultyId of new Set(items.map((item) => item.facultyId))) {
+      assertFacultyAccess(user, facultyId)
+    }
 
-    const facultyId = items[0].facultyId
+    const facultyId = viewFacultyId ?? items[0].facultyId
     assertFacultyAccess(user, facultyId)
 
     return this.db.transaction(() => {
@@ -167,9 +199,16 @@ export class CatalogService {
    * Լսարանների ցուցակը կառավարվում է միայն «Տեղեկատու» էջից։
    */
   learnFromParts(facultyId: string, parts: LessonPart[]): void {
+    const known = this.lecturerKeys()
     for (const part of parts) {
       if (part.subject) this.catalog.insertIfMissing(facultyId, 'subject', part.subject)
-      part.lecturers.forEach((name) => this.catalog.insertIfMissing(facultyId, 'lecturer', name))
+      part.lecturers.forEach((name) => {
+        // Ուրիշ ֆակուլտետում արդեն եղած դասախոսը կրկին չի ավելացվում
+        const key = catalogNameKey(name)
+        if (known.has(key)) return
+        this.catalog.insertIfMissing(facultyId, 'lecturer', name)
+        known.add(key)
+      })
     }
   }
 
