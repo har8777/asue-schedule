@@ -1,0 +1,12 @@
+[Unit]
+Description=Ամեն գիշեր պահուստավորում է դասացուցակի բազան
+
+[Timer]
+# Ամեն օր 03:30-ին։ Եթե համակարգիչը այդ պահին անջատված է եղել,
+# Persistent=true-ն ապահովում է, որ միանալուց հետո անպայման կատարվի
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
