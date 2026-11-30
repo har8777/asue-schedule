@@ -195,7 +195,7 @@ export const CatalogImportPanel = ({ faculty, type, onImported }: CatalogImportP
       {!result && (
         <FormField
           label="Excel ֆայլ"
-          hint={`Առաջին տողը վերնագրերն են, մյուսները՝ տվյալները։ Կրկնությունները և դատարկ տողերը բաց կթողնվեն։${
+          hint={`Սյունակը գտնվում է վերնագրի բառով — վերնագրի տողը պարտադիր չէ առաջինը լինի, ավելորդ սյունակները անտեսվում են։ Կրկնությունները և դատարկ տողերը բաց կթողնվեն։${
             isLoadingCatalog ? ' Տեղեկատուն բեռնվում է…' : ''
           }`}
         >
@@ -225,6 +225,9 @@ export const CatalogImportPanel = ({ faculty, type, onImported }: CatalogImportP
         <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
           <p className="font-semibold">
             Կարդացվեց {parsed.totalRows} տող · կներմուծվի {importableRows.length}
+          </p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Ճանաչվեց սյունակը՝ «{parsed.nameHeader}» ({parsed.headerLine}-րդ տողի վերնագիր)
           </p>
           <ul className="space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
             <li>Կրկնություն հենց ֆայլում՝ {parsed.duplicates.length}</li>
