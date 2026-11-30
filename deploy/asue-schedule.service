@@ -1,0 +1,54 @@
+[Unit]
+Description=ՀՊՏՀ դասացուցակ (asue-schedule)
+Documentation=https://github.com/har8777/asue-schedule
+After=network-online.target
+Wants=network-online.target
+# Եթե սխալը մշտական է (օր.՝ կոտրված .env), չփորձի անվերջ բարձրանալ
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=asue
+Group=asue
+WorkingDirectory=/opt/asue-schedule/server
+
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=4000
+# Գաղտնիքները՝ JWT_SECRET, SUPER_ADMIN_PASSWORD, TRUST_PROXY=true
+EnvironmentFile=/opt/asue-schedule/server/.env
+
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/main.ts
+
+# Ընկնելու դեպքում ինքնաբերաբար բարձրանում է
+Restart=always
+RestartSec=3
+
+# 4 ԳԲ օպերատիվ հիշողությամբ նոութբուքի համար. եթե հիշողությունը արտահոսի,
+# կկանգնի միայն այս ծառայությունը, ոչ թե ամբողջ համակարգը
+MemoryMax=900M
+MemoryHigh=700M
+
+# Մատյանում ամեն տող ունենա պիտակ՝ journalctl -u asue-schedule
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=asue-schedule
+
+# --- Անվտանգության սահմանափակումներ ---
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+# Գրելու իրավունք ունի միայն բազայի թղթապանակը
+ReadWritePaths=/opt/asue-schedule/server/data
+
+[Install]
+WantedBy=multi-user.target
