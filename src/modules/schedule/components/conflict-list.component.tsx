@@ -40,7 +40,7 @@ export const ConflictList = ({ conflicts, current, showTime = false }: ConflictL
           </div>
           <p className="mt-1 text-xs text-red-800 dark:text-red-300">
             {conflict.isInternal
-              ? 'Կրկնվում է նույն վանդակի մի քանի մասում։ Եթե երկու մասում էլ նույն դասն է, ընտրեք «Սովորական դաս»։'
+              ? 'Կրկնվում է նույն վանդակի մի քանի մասում։ Եթե երկու մասում էլ նույն դասն է, ընտրեք «Հիմնական»։'
               : `${conflict.kind === 'room' ? 'Լսարանը' : 'Դասախոսը'} այս ժամին արդեն զբաղված է՝`}
           </p>
           {!conflict.isInternal && (

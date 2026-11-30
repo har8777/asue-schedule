@@ -401,8 +401,9 @@ describe('Տեղեկատուի և հաշվետվությունների հասա�
     const other = await api(app.baseUrl, 'GET', '/faculties/management/catalog', { token: financeToken })
     assert.equal(other.status, 403)
 
-    // Դասախոսների անունները մնում են հանրային (դասախոսի դասացուցակի էջի համար)
-    const lecturers = await api(app.baseUrl, 'GET', '/catalog/lecturers')
+    // Դասախոսների անունները փակ են անանունին (էջը մուտք է պահանջում)
+    assert.equal((await api(app.baseUrl, 'GET', '/catalog/lecturers')).status, 401)
+    const lecturers = await api(app.baseUrl, 'GET', '/catalog/lecturers', { token: financeToken })
     assert.equal(lecturers.status, 200)
     assert.ok(Array.isArray(lecturers.body))
   })

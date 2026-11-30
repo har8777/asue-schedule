@@ -105,6 +105,29 @@ describe('Ստորագրողների տվյալները նմուշից', () => {
     const { body } = await api('GET', '/settings')
     assert.equal(body.showSignatures, false, 'Չհաստատված դասացուցակը չպետք է կնիքով դուրս գա')
   })
+
+  it('լոգոն նախնականով անջատված է, նույնիսկ վերբեռնելուց հետո', async () => {
+    const { body } = await api('GET', '/settings')
+    assert.equal(body.showLogo, false, 'Լոգոն չպետք է ինքնաշխատ երևա փաստաթղթում')
+
+    const saved = await api('PUT', '/settings', { token: superToken, body: { logo: PNG } })
+    assert.equal(saved.status, 200)
+    assert.equal(saved.body.logo, PNG, 'Պատկերը պահվում է')
+    assert.equal(saved.body.showLogo, false, 'Միացնելը պետք է լինի գիտակցված')
+  })
+
+  it('լոգոյի ցուցադրումը միացվում և անջատվում է', async () => {
+    const on = await api('PUT', '/settings', { token: superToken, body: { showLogo: true } })
+    assert.equal(on.status, 200)
+    assert.equal(on.body.showLogo, true)
+    assert.equal((await api('GET', '/settings')).body.showLogo, true, 'Կարգավորումը պահպանվում է')
+
+    const off = await api('PUT', '/settings', { token: superToken, body: { showLogo: false } })
+    assert.equal(off.body.showLogo, false)
+
+    const invalid = await api('PUT', '/settings', { token: superToken, body: { showLogo: 'այո' } })
+    assert.equal(invalid.status, 400, 'Ոչ տրամաբանական արժեքը մերժվում է')
+  })
 })
 
 describe('Պատկերների ստուգում', () => {

@@ -29,9 +29,13 @@ export const partForWeek = (week: number, partsCount: number): number =>
   partsCount <= 1 ? 0 : (week - 1) % partsCount
 
 /** Կուրսի բոլոր օրերի դասաժամերի միավորումը՝ սյունակների համար։ */
-export const collectSlots = (cohort: Cohort): SlotKey[] => {
+export const collectSlots = (cohort: Cohort, lessons?: Map<string, Lesson>): SlotKey[] => {
   const used = new Set<SlotKey>()
   cohort.settings.days.forEach((day) => getDaySlots(cohort.settings, day).forEach((slot) => used.add(slot)))
+  // Հեռակա (նստաշրջանային) կուրսերում շաբաթվա օրեր նշված չեն. դասաժամերը վերցնում ենք դասերից
+  if (used.size === 0 && lessons) {
+    for (const lesson of lessons.values()) used.add(lesson.slot as SlotKey)
+  }
   return SLOT_KEYS.filter((slot) => used.has(slot))
 }
 
@@ -44,7 +48,7 @@ export interface OfficialRow {
   week: number
   /** Շաբաթվա առաջին տողում՝ քանի՞ տող է զբաղեցնում (rowSpan)։ */
   weekRowSpan: number
-  day: DayKey
+  day: string
   date: Date | null
   cells: OfficialCell[]
 }
@@ -69,6 +73,33 @@ export const buildOfficialRows = ({
   const days = DAY_KEYS.filter((day) => cohort.settings.days.includes(day))
   const weeks = Math.max(1, Math.min(settings.weeksCount || 16, 52))
   const rows: OfficialRow[] = []
+
+  // Հեռակա (նստաշրջանային) կուրս. տողերը՝ ըստ դասերի ամսաթվերի
+  if (days.length === 0) {
+    const dates = [
+      ...new Set(
+        [...lessons.values()]
+          .filter((lesson) => lesson.streamId === streamId && /^\d{4}-\d{2}-\d{2}$/.test(lesson.day))
+          .map((lesson) => lesson.day),
+      ),
+    ].sort()
+
+    for (const [index, day] of dates.entries()) {
+      rows.push({
+        week: index + 1,
+        weekRowSpan: 1,
+        day,
+        date: new Date(`${day}T00:00:00`),
+        cells: slots.map((slot) => {
+          const lesson = lessons.get(lessonKeyId({ day: day as DayKey, slot, streamId }))
+          if (!lesson || lesson.parts.length === 0) return { slot, part: null }
+          const part = lesson.parts[0]
+          return { slot, part: part?.subject ? part : null }
+        }),
+      })
+    }
+    return rows
+  }
 
   for (let week = 1; week <= weeks; week += 1) {
     days.forEach((day, dayIndex) => {

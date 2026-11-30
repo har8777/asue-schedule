@@ -24,3 +24,16 @@ export interface CatalogImportRow {
   name: string
   floor?: string
 }
+
+/** Ֆակուլտետի տեղեկատուի խմբային ներմուծման մեկ տող (առանց ֆակուլտետի՝ այն վերցվում է URL-ից)։ */
+export interface CatalogItemImportRow {
+  name: string
+  floor?: string
+}
+
+/** Խմբային ներմուծման արձագանքը՝ քանի տող ավելացավ, քանիսը բաց թողնվեց և թարմ տեղեկատուն։ */
+export interface CatalogImportOutcome {
+  added: number
+  skipped: number
+  catalog: FacultyCatalog
+}

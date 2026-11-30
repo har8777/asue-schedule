@@ -5,6 +5,8 @@ interface SignatureLine {
   name: string
   /** Ստորագրության պատկերը՝ data URL։ Դատարկի դեպքում մնում է միայն գիծը։ */
   signature?: string
+  /** Այս տողի ստորագրության առանձին անջատիչը (նախնականը՝ միացված)։ */
+  show?: boolean
 }
 
 interface ScheduleSignaturesProps {
@@ -34,7 +36,7 @@ export const ScheduleSignatures = ({ lines, showSignatures = false }: ScheduleSi
           <Fragment key={line.label}>
             <span className="font-semibold whitespace-nowrap">{line.label}՝</span>
             <span className="relative w-44 border-b border-slate-400">
-              {showSignatures && line.signature && (
+              {showSignatures && line.show !== false && line.signature && (
                 <img
                   src={line.signature}
                   alt=""

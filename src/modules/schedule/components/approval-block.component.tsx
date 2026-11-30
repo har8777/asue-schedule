@@ -9,16 +9,17 @@ import { useSettings } from '../../settings/settings.context'
  *
  * Կնիքը դրվում է աջ կողմում՝ անվան աջ մասի վրայով, ինչպես թղթային տարբերակում.
  * մեծ է, բայց անունը երևում է նրա օղակների միջից (ֆոնը թափանցիկ է)։
- * Ստորագրությունն ու կնիքը երևում են միայն «Ցուցադրել ստորագրությունները»
- * նշումը միացնելուց հետո։
+ *
+ * Երևելու կանոնները (երկու անկախ կարգավորում).
+ *  - «Ցուցադրել ստորագրությունները» → հաստատողի ստորագրությունը,
+ *  - «Ցուցադրել լոգոն և կնիքը» → կնիքը։
  */
 export const ApprovalBlock = () => {
   const { settings } = useSettings()
   if (!settings.approverTitle && !settings.approverName) return null
 
-  const isStamped = settings.showSignatures
-  const signature = isStamped ? settings.approverSignature : ''
-  const seal = isStamped ? settings.seal : ''
+  const signature = settings.showSignatures && settings.showApproverSignature ? settings.approverSignature : ''
+  const seal = settings.showLogo ? settings.seal : ''
 
   return (
     <div className="relative mr-32 min-w-[250px] text-[10px] leading-relaxed">

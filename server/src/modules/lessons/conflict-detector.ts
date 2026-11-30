@@ -84,6 +84,9 @@ const detectInGroup = (lessons: LessonWithContext[]): ScheduleConflict[] => {
     if (external.size > 0) {
       conflicts.push({ kind, name: displayName, day, slot, isInternal: false, locations: [...external].map((u) => u.location) })
     }
+    // Նույն լսարանը համարիչում և հայտարարում թույլատրվում է. դրանք տարբեր շաբաթներ
+    // են, ուստի նույն սենյակը կրկնելը բախում չէ (նույնը չի վերաբերում դասախոսին)։
+    if (kind === 'room') continue
     for (const set of internalByLesson.values()) {
       conflicts.push({ kind, name: displayName, day, slot, isInternal: true, locations: [...set].map((u) => u.location) })
     }

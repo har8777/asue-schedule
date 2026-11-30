@@ -71,7 +71,14 @@ export const ScheduleTable = ({ cohort, lessons, isEditable = false, onCellClick
                         const lesson = lessons.get(lessonKeyId(key))
                         const content = lesson ? <LessonContent parts={lesson.parts} /> : null
                         return (
-                          <td key={stream.id} className="border-l border-slate-100 p-0 align-top dark:border-slate-800">
+                          <td
+                            key={stream.id}
+                            className={cn(
+                              'border-l border-slate-100 p-0 align-top dark:border-slate-800',
+                              // Դատարկ վանդակը՝ մոխրագույն, դաս նշանակելուց՝ սպիտակ
+                              lesson ? 'bg-white dark:bg-slate-900' : 'bg-[#c2c1c7]',
+                            )}
+                          >
                             {isEditable ? (
                               <button
                                 type="button"

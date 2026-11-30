@@ -26,7 +26,7 @@ import { CurriculumService } from './modules/curriculum/curriculum.service.ts'
 import { createDivisionsController } from './modules/divisions/divisions.controller.ts'
 import { DivisionsRepository } from './modules/divisions/divisions.repository.ts'
 import { DivisionsService } from './modules/divisions/divisions.service.ts'
-import { createExamsController } from './modules/exams/exams.controller.ts'
+import { createExamsController, createExamsSummaryController } from './modules/exams/exams.controller.ts'
 import { ExamsRepository } from './modules/exams/exams.repository.ts'
 import { ExamsService } from './modules/exams/exams.service.ts'
 import { createFacultiesController } from './modules/faculties/faculties.controller.ts'
@@ -150,6 +150,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     .use(createFacultiesController(facultiesService, guards))
     .use(createDivisionsController(divisionsService, guards))
     .use(createExamsController(examsService, guards))
+    .use(createExamsSummaryController(examsService, guards))
     .use(createCohortsController(cohortsService, guards))
     .use(createLessonsController(lessonsService, guards))
     .use(createCurriculumController(curriculumService, guards))

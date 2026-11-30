@@ -1,14 +1,19 @@
 /** Հավելվածի բոլոր ճանապարհները մեկ տեղում (կոդում հարդկոդ ճանապարհներ չլինելու համար)։ */
 export const APP_ROUTES = {
   home: '/',
+  /** Ուսանողների համար. ֆակուլտետների և կուրսերի ցանկը (առանց մուտքի)։ */
+  schedules: '/schedule',
   schedule: (cohortId: string) => `/schedule/${cohortId}`,
-  exams: (cohortId: string) => `/schedule/${cohortId}/exams`,
+  /** Քննագրաֆիկը առանձին բաժին է, ոչ թե դասացուցակի ներդիր։ */
+  examsList: '/exams',
+  exams: (cohortId: string) => `/exams/${cohortId}`,
   lecturers: '/lecturers',
   login: '/login',
   forbidden: '/403',
   admin: {
     dashboard: '/admin',
     editor: (cohortId: string) => `/admin/schedule/${cohortId}`,
+    exams: '/admin/exams',
     examsEditor: (cohortId: string) => `/admin/schedule/${cohortId}/exams`,
     curriculum: '/admin/curriculum',
     conflicts: '/admin/conflicts',

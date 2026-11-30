@@ -5,7 +5,14 @@ import { assertFacultyAccess } from '../auth/auth.guards.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { LessonPart } from '../lessons/lessons.types.ts'
 import type { CatalogRepository } from './catalog.repository.ts'
-import type { CatalogImportRow, CatalogItem, CatalogType, FacultyCatalog } from './catalog.types.ts'
+import type {
+  CatalogImportOutcome,
+  CatalogImportRow,
+  CatalogItem,
+  CatalogItemImportRow,
+  CatalogType,
+  FacultyCatalog,
+} from './catalog.types.ts'
 
 /** Լսարանի համարից գուշակում է հարկը (օր.՝ «305» → «3-րդ հարկ»)։ */
 export const guessFloor = (room: string): string => {
@@ -14,6 +21,13 @@ export const guessFloor = (room: string): string => {
   const floor = Number(match[1])
   return `${floor === 1 ? '1-ին' : `${floor}-րդ`} հարկ`
 }
+
+/**
+ * Անունների համեմատման բանալին. ֆայլում և բազայում եղած կրկնությունները
+ * հայտնաբերվում են առանց մեծատառ/փոքրատառի և ավելորդ բացատների տարբերության։
+ */
+export const catalogNameKey = (name: string): string =>
+  name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
 
 export class CatalogService {
   private readonly db: Database
@@ -55,6 +69,66 @@ export class CatalogService {
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
     this.catalog.insertIfMissing(facultyId, type, name, type === 'room' ? floor || guessFloor(name) : '')
     return this.getForFaculty(facultyId)
+  }
+
+  /**
+   * Ֆակուլտետի տեղեկատուի խմբային ներմուծում Excel-ից։ Ֆակուլտետի ադմինը կարող է
+   * լրացնել միայն իր ֆակուլտետը, գլխավոր ադմինը՝ ցանկացածը։
+   *
+   * Անունները մաքրվում են, դատարկ տողերը բաց են թողնվում, իսկ կրկնությունները
+   * (և՛ մուտքային ցուցակում, և՛ արդեն բազայում) չեն ավելացվում։ Բոլոր ներդրումները
+   * կատարվում են մեկ գործարքով, որպեսզի կիսատ ներմուծում չմնա։
+   */
+  importForFaculty(
+    user: AuthUser,
+    facultyId: string,
+    type: CatalogType,
+    rows: CatalogItemImportRow[],
+  ): CatalogImportOutcome {
+    assertFacultyAccess(user, facultyId)
+    if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
+
+    const result = this.db.transaction(() => {
+      const existing = new Set(
+        this.catalog
+          .findByFaculty(facultyId)
+          .filter((item) => item.type === type)
+          .map((item) => catalogNameKey(item.name)),
+      )
+      const seen = new Set<string>()
+      let added = 0
+      let skipped = 0
+
+      for (const row of rows) {
+        const name = row.name.trim().replace(/\s+/g, ' ')
+        if (!name) {
+          skipped++
+          continue
+        }
+        if (name.length > 200) throw badRequest('«Անվանում» դաշտը չի կարող գերազանցել 200 նիշը')
+
+        const key = catalogNameKey(name)
+        if (seen.has(key) || existing.has(key)) {
+          skipped++
+          continue
+        }
+
+        // insertIfMissing-ը նաև պաշտպանում է նույն գործարքի ընթացքում եղած բախումներից
+        const isAdded = this.catalog.insertIfMissing(
+          facultyId,
+          type,
+          name,
+          type === 'room' ? row.floor?.trim() || guessFloor(name) : '',
+        )
+        if (isAdded) added++
+        else skipped++
+        seen.add(key)
+      }
+
+      return { added, skipped }
+    })
+
+    return { ...result, catalog: this.getForFaculty(facultyId) }
   }
 
   remove(user: AuthUser, itemId: string): void {

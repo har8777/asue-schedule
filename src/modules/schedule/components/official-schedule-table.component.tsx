@@ -3,8 +3,7 @@ import { useSettings } from '../../settings/settings.context'
 import { AsueLetterhead } from './asue-letterhead.component'
 import { ScheduleSignatures } from './schedule-signatures.component'
 import { cn } from '../../common/utils/classnames'
-import { DAY_LABELS } from '../schedule.constants'
-import { buildDocumentSubtitle, buildOfficialSheet } from '../schedule.official'
+import { buildDocumentSubtitle, buildOfficialSheet, formatSheetDay } from '../schedule.official'
 import { lessonKeyId } from '../schedule.utils'
 import type { Cohort, Lesson, LessonKey } from '../schedule.types'
 
@@ -22,13 +21,33 @@ interface OfficialScheduleTableProps {
   onCellClick?: (key: LessonKey, lesson: Lesson | undefined) => void
 }
 
-const cell = 'border border-slate-400 px-1.5 py-1 align-middle dark:border-slate-500'
-const head = 'border border-slate-400 px-1.5 py-1 text-center align-middle font-bold dark:border-slate-500'
+const cell = 'border border-slate-400 px-1 py-0.5 align-middle dark:border-slate-500'
+const head =
+  'overflow-hidden border border-slate-400 px-0.5 py-1 text-center align-middle text-[9px] leading-tight font-bold break-words dark:border-slate-500'
+/** Դատարկ վանդակի ֆոնը (նշանակված դասը՝ սպիտակ)։ */
+const EMPTY_CELL_BG = 'bg-[#c2c1c7]'
+const FILLED_CELL_BG = 'bg-white dark:bg-slate-950'
+/**
+ * Բոլոր վանդակների բովանդակությունը դրվում է **ֆիքսված բարձրության** տուփի մեջ,
+ * ուստի տողերը միշտ նույն չափի են՝ անկախ նրանից՝ վանդակը դատարկ է, թե լցված։
+ */
+const CELL_BOX = 'h-10 overflow-hidden leading-[1.3]'
+
+/** Սյունակների լայնությունները՝ տոկոսներով։ Հոսքերը միշտ հավասար են իրար։ */
+const DAY_COLUMN_WIDTH = 3.5
+const SLOT_SHARE = 0.12
+const SUBJECT_SHARE = 0.42
+const LECTURER_SHARE = 0.3
+const ROOM_SHARE = 0.16
 
 /**
  * Պաշտոնական դասացուցակ՝ թղթային ձևաչափով. վերնագիր, հաստատման դաշտ, օրերը
  * ուղղահայաց ձախ սյունակում, հոսքերը՝ «Ժամ / Առարկա / Դասախոսներ / Լսարան»
  * սյունակներով, և ներքևում՝ ստորագրությունների տողերը։
+ *
+ * Աղյուսակը `table-fixed` է՝ ֆիքսված սյուներով, որպեսզի բոլոր հոսքերի սյուները
+ * նույն լայնության լինեն (բովանդակությունը չի լայնացնում սյունը), իսկ վանդակների
+ * բարձրությունը նույնն է բոլոր տողերում։
  */
 export const OfficialScheduleTable = ({
   cohort,
@@ -45,13 +64,25 @@ export const OfficialScheduleTable = ({
   const lessonAt = (key: LessonKey) => lessons.get(lessonKeyId(key))
   const streams = cohort.settings.streams
   const subtitle = buildDocumentSubtitle({ facultyName, settings, cohort })
+  const streamWidth = (100 - DAY_COLUMN_WIDTH) / Math.max(streams.length, 1)
 
   return (
     <div className="flex flex-col gap-3 text-slate-900 dark:text-slate-100">
       <AsueLetterhead subtitle={subtitle} />
 
       <div className="print-table-wrapper overflow-x-auto">
-        <table className="w-full border-collapse text-[11px]">
+        <table className="w-full table-fixed border-collapse text-[10px]">
+          <colgroup>
+            <col style={{ width: `${DAY_COLUMN_WIDTH}%` }} />
+            {streams.map((stream) => (
+              <Fragment key={stream.id}>
+                <col style={{ width: `${streamWidth * SLOT_SHARE}%` }} />
+                <col style={{ width: `${streamWidth * SUBJECT_SHARE}%` }} />
+                <col style={{ width: `${streamWidth * LECTURER_SHARE}%` }} />
+                <col style={{ width: `${streamWidth * ROOM_SHARE}%` }} />
+              </Fragment>
+            ))}
+          </colgroup>
           <thead>
             <tr>
               <th rowSpan={2} className={cn(head, 'bg-brand-600 text-white')}>
@@ -81,51 +112,57 @@ export const OfficialScheduleTable = ({
                   {rowIndex === 0 && (
                     <td
                       rowSpan={block.rows.length}
-                      className={cn(cell, 'w-7 bg-slate-50 p-0 text-center dark:bg-slate-900')}
+                      className={cn(cell, 'bg-slate-50 p-0 text-center dark:bg-slate-900')}
                     >
-                      <span className="inline-block text-[10px] font-bold whitespace-nowrap [writing-mode:vertical-rl] [transform:rotate(180deg)]">
-                        {DAY_LABELS[block.day]}
+                      <span className="inline-block text-[9px] font-bold whitespace-nowrap [writing-mode:vertical-rl] [transform:rotate(180deg)]">
+                        {formatSheetDay(block.day)}
                       </span>
                     </td>
                   )}
                   {row.cells.map((slotCell, streamIndex) => {
                     const stream = streams[streamIndex]
-                    const key: LessonKey = { day: block.day, slot: row.slot, streamId: stream.id }
+                    const key: LessonKey = { day: block.day as LessonKey['day'], slot: row.slot, streamId: stream.id }
                     const lesson = lessonAt(key)
                     const clickable = isEditable && onCellClick
                     const open = () => onCellClick?.(key, lesson)
+                    const isFilled = Boolean(slotCell?.part)
                     const cellProps = clickable
                       ? {
                           onClick: open,
-                          className: cn(cell, 'cursor-pointer hover:bg-brand-50 dark:hover:bg-slate-800'),
+                          className: cn(
+                            cell,
+                            isFilled ? FILLED_CELL_BG : EMPTY_CELL_BG,
+                            'cursor-pointer hover:bg-brand-50 dark:hover:bg-slate-800',
+                          ),
                         }
-                      : { className: cell }
+                      : { className: cn(cell, isFilled ? FILLED_CELL_BG : EMPTY_CELL_BG) }
                     return (
                       <Fragment key={stream.id}>
                         {row.partIndex === 0 && (
-                          <td rowSpan={row.partCount} className={cn(cell, 'w-10 text-center font-semibold')}>
-                            {row.slot}
+                          <td rowSpan={row.partCount} className={cn(cell, 'text-center font-semibold')}>
+                            <div className={CELL_BOX}>{row.slot}</div>
                           </td>
                         )}
                         {slotCell && (
                           <>
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>
-                              {slotCell.part?.subject ??
-                                (clickable ? <span className="print-hidden text-slate-300">+</span> : '')}
+                              <div className={CELL_BOX}>
+                                {slotCell.part?.subject ?? (clickable ? <span className="print-hidden text-slate-300">+</span> : '')}
+                              </div>
                             </td>
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>
-                              {slotCell.part?.lecturers.map((name) => (
-                                <div key={name}>{name}</div>
-                              ))}
+                              <div className={CELL_BOX}>
+                                {slotCell.part?.lecturers.map((name) => (
+                                  <div key={name}>{name}</div>
+                                ))}
+                              </div>
                             </td>
-                            <td
-                              rowSpan={slotCell.rowSpan}
-                              {...cellProps}
-                              className={cn(cellProps.className, 'w-12 text-center')}
-                            >
-                              {slotCell.part?.rooms.map((name) => (
-                                <div key={name}>{name}</div>
-                              ))}
+                            <td rowSpan={slotCell.rowSpan} {...cellProps} className={cn(cellProps.className, 'text-center')}>
+                              <div className={CELL_BOX}>
+                                {slotCell.part?.rooms.map((name) => (
+                                  <div key={name}>{name}</div>
+                                ))}
+                              </div>
                             </td>
                           </>
                         )}
@@ -146,8 +183,14 @@ export const OfficialScheduleTable = ({
             label: settings.partTimeHeadLabel,
             name: settings.partTimeHeadName,
             signature: settings.partTimeHeadSignature,
+            show: settings.showPartTimeHeadSignature,
           },
-          { label: `${facultyName}ի դեկան`, name: deanName ?? '', signature: deanSignature },
+          {
+            label: `${facultyName}ի դեկան`,
+            name: deanName ?? '',
+            signature: deanSignature,
+            show: settings.showDeanSignature,
+          },
         ]}
       />
     </div>

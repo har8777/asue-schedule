@@ -1,11 +1,12 @@
 import { Eye, EyeOff, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
 import { catalogRequests } from '../../catalog/catalog.requests'
 import { EMPTY_CATALOG } from '../../catalog/catalog.types'
 import { Button, ButtonLink } from '../../common/components/button.component'
+import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { ErrorState, PageLoader } from '../../common/components/feedback.component'
 import { useToast } from '../../common/components/toast.context'
 import { useAsyncData } from '../../common/hooks/use-async-data'
@@ -14,13 +15,14 @@ import { useHotkeys } from '../../common/hooks/use-hotkeys'
 import { getErrorMessage } from '../../common/http/http-error'
 import { ForbiddenPage } from '../../common/pages/status.page'
 import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
-import { useFaculty } from '../../faculties/hooks/use-faculties'
+import { useAdminHeaderLabel } from '../../common/layouts/admin-layout.component'
+import { facultiesRequests } from '../../faculties/faculties.requests'
+import { useFaculties, useFaculty } from '../../faculties/hooks/use-faculties'
 import { CohortSettingsModal } from '../components/cohort-settings-modal.component'
 import { LessonEditorModal, type LessonEditTarget } from '../components/lesson-editor-modal.component'
 import { ScheduleBoard, type ScheduleView } from '../components/schedule-board.component'
 import { ScheduleExportMenu } from '../components/schedule-export-menu.component'
 import { ScheduleHeader } from '../components/schedule-header.component'
-import { ScheduleSectionTabs } from '../components/schedule-section-tabs.component'
 import { useCohortSchedule } from '../hooks/use-cohort-schedule'
 import { useScheduleHistory } from '../hooks/use-schedule-history'
 import { scheduleRequests } from '../schedule.requests'
@@ -33,6 +35,8 @@ export const ScheduleEditorPage = () => {
   const toast = useToast()
   const { canEditFaculty, isSuperAdmin } = useAuth()
   const { schedule, lessonMap, error, isLoading, reload, applyLesson, applyCohort } = useCohortSchedule(cohortId)
+  // Վերևի վերնագրում ցուցադրվում է ընթացիկ ֆակուլտետի անունը
+  useAdminHeaderLabel(schedule?.faculty.name ?? null)
   const facultyId = schedule?.faculty.id
   const { data: faculty, reload: reloadFaculty } = useFaculty(facultyId)
   const { data: catalog, reload: reloadCatalog } = useAsyncData(
@@ -44,6 +48,37 @@ export const ScheduleEditorPage = () => {
   const [isPublishing, setIsPublishing] = useState(false)
   // Ընթացիկ տեսքը. «Օրերով»-ում PDF-ը չի համապատասխանի էկրանին
   const [activeView, setActiveView] = useState<ScheduleView | null>(null)
+
+  // Դեկանի ընտրություն հենց էջում (օր.՝ «Երեկոյան մագիստրատուրա»-ի համար)
+  const { data: allFaculties } = useFaculties()
+  const [deanDraft, setDeanDraft] = useState('')
+  const [isSavingDean, setIsSavingDean] = useState(false)
+  useEffect(() => {
+    setDeanDraft(faculty?.dean ?? '')
+  }, [faculty?.dean, faculty?.id])
+  const deanOptions = useMemo(
+    () => [...new Set((allFaculties ?? []).map((item) => item.dean.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'hy')),
+    [allFaculties],
+  )
+  const saveDean = async () => {
+    if (!faculty || deanDraft.trim() === faculty.dean) return
+    setIsSavingDean(true)
+    try {
+      await facultiesRequests.update(faculty.id, {
+        name: faculty.name,
+        shortName: faculty.shortName,
+        building: faculty.building,
+        dean: deanDraft.trim(),
+        deanSignature: faculty.deanSignature,
+      })
+      await reloadFaculty()
+      toast.success('Դեկանի անունը պահպանվեց')
+    } catch (deanError) {
+      toast.error(getErrorMessage(deanError))
+    } finally {
+      setIsSavingDean(false)
+    }
+  }
 
   /** Սևագիր կուրսը հրապարակելուց հետո այն երևում է ուսանողներին։ */
   const publishCohort = async () => {
@@ -106,11 +141,6 @@ export const ScheduleEditorPage = () => {
 
   return (
     <>
-      <ScheduleSectionTabs
-        className="print-hidden"
-        scheduleTo={APP_ROUTES.admin.editor(schedule.cohort.id)}
-        examsTo={APP_ROUTES.admin.examsEditor(schedule.cohort.id)}
-      />
       <ScheduleHeader
         facultyName={schedule.faculty.name}
         cohortName={schedule.cohort.name}
@@ -136,6 +166,30 @@ export const ScheduleEditorPage = () => {
           </>
         }
       />
+
+      {/* Դեկանի ընտրություն՝ հենց էջում (օր.՝ «Երեկոյան մագիստրատուրա»-ի համար) */}
+      <div className="print-hidden mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex min-w-56 flex-1 flex-col gap-1">
+          <label htmlFor="editor-dean" className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+            Ֆակուլտետի դեկան
+          </label>
+          <ComboboxInput
+            id="editor-dean"
+            className="max-w-sm"
+            value={deanDraft}
+            onChange={setDeanDraft}
+            onBlur={saveDean}
+            options={deanOptions}
+            placeholder="Օր.՝ Մ. Մովսիսյան"
+          />
+        </div>
+        <Button variant="secondary" size="sm" isLoading={isSavingDean} onClick={saveDean}>
+          Պահպանել դեկանին
+        </Button>
+        <p className="w-full text-[11px] text-slate-400 sm:w-auto sm:flex-1">
+          Անունը երևում է դասացուցակի ներքևի ստորագրության տողում։
+        </p>
+      </div>
 
       {!schedule.cohort.isPublished && (
         <div className="print-hidden mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm dark:bg-amber-950/40">

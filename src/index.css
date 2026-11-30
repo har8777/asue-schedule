@@ -5,17 +5,17 @@
 
 @theme {
   --font-sans: 'Noto Sans Armenian', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  /* ՀՊՏՀ-ի դասացուցակների գույնը (պաշտոնական փաստաթղթի աղյուսակի գույնը՝ #7b3e31) */
-  --color-brand-50: #f9f1f0;
-  --color-brand-100: #f0deda;
-  --color-brand-200: #e1bdb6;
-  --color-brand-300: #cd9083;
-  --color-brand-400: #b86250;
-  --color-brand-500: #984d3d;
-  --color-brand-600: #7b3e31;
-  --color-brand-700: #623127;
-  --color-brand-800: #502820;
-  --color-brand-900: #3d1f18;
+  /* ՀՊՏՀ-ի լոգոյի գույնը՝ #82181A (նախկին #7b3e31) */
+  --color-brand-50: #fbf0f0;
+  --color-brand-100: #f6dcdc;
+  --color-brand-200: #ecb9ba;
+  --color-brand-300: #dd8b8d;
+  --color-brand-400: #c85a5d;
+  --color-brand-500: #a83235;
+  --color-brand-600: #82181a;
+  --color-brand-700: #6b1315;
+  --color-brand-800: #571012;
+  --color-brand-900: #430c0e;
 }
 
 @layer base {
@@ -84,5 +84,12 @@
 
   .print-table-wrapper {
     overflow: visible !important;
+  }
+
+  /* Տպելիս պահպանվում են վանդակների ֆոները (դատարկ վանդակները՝ մոխրագույն) */
+  .print-table-wrapper,
+  .print-table-wrapper * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

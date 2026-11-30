@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict'
+import type { AddressInfo } from 'node:net'
+import { after, before, describe, it } from 'node:test'
+import { createApp } from '../src/app.ts'
+import { APP_CONFIG } from '../src/config/app.config.ts'
+import type { CatalogItem, FacultyCatalog } from '../src/modules/catalog/catalog.types.ts'
+
+/**
+ * Ֆակուլտետի տեղեկատուի խմբային ներմուծման ինտեգրացիոն թեստեր՝
+ * իրավունքներ, դերեր, կրկնությունների զտում, վալիդացիա և 2000 տողի սահման։
+ */
+const SUPER_PASSWORD = 'SuperSecret123'
+const ADMIN_PASSWORD = 'AdminPass123'
+
+let baseUrl = ''
+let closeApp: () => Promise<void>
+let superToken = ''
+let financeToken = ''
+
+const api = async <T = any>(
+  method: string,
+  path: string,
+  options: { token?: string; body?: unknown } = {},
+): Promise<{ status: number; body: T }> => {
+  const response = await fetch(`${baseUrl}/api/v1${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+    },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  })
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : (undefined as T) }
+}
+
+const login = async (username: string, password: string): Promise<string> => {
+  const { status, body } = await api('POST', '/auth/login', { body: { username, password } })
+  assert.equal(status, 200, `Մուտքը ձախողվեց ${username}-ի համար`)
+  return body.token
+}
+
+const importCatalog = (
+  facultyId: string,
+  type: string,
+  rows: unknown[],
+  token = superToken,
+): Promise<{ status: number; body: any }> =>
+  api('POST', `/faculties/${facultyId}/catalog/import`, { token, body: { type, rows } })
+
+const getCatalog = async (facultyId: string, token = financeToken): Promise<FacultyCatalog> => {
+  const { status, body } = await api<FacultyCatalog>('GET', `/faculties/${facultyId}/catalog`, { token })
+  assert.equal(status, 200)
+  return body
+}
+
+const names = (items: CatalogItem[]): string[] => items.map((item) => item.name)
+
+before(async () => {
+  const originalLog = console.log
+  const originalTable = console.table
+  console.log = () => {}
+  console.table = () => {}
+  const { server, db } = await createApp({
+    ...APP_CONFIG,
+    databaseFile: ':memory:',
+    jwtSecret: 'test-secret',
+    clientDistDir: '/nonexistent',
+    superAdmin: { username: 'superadmin', password: SUPER_PASSWORD },
+  })
+  console.log = originalLog
+  console.table = originalTable
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  closeApp = () => new Promise((resolve) => server.close(() => (db.close(), resolve())))
+
+  superToken = await login('superadmin', SUPER_PASSWORD)
+  for (const [username, facultyId] of [
+    ['finance.import', 'finance'],
+    ['management.import', 'management'],
+  ]) {
+    const created = await api('POST', '/users', {
+      token: superToken,
+      body: { username, displayName: username, password: ADMIN_PASSWORD, role: 'ADMIN', facultyId },
+    })
+    assert.equal(created.status, 201)
+  }
+  financeToken = await login('finance.import', ADMIN_PASSWORD)
+})
+
+after(async () => {
+  await closeApp()
+})
+
+describe('Տեղեկատուի խմբային ներմուծում', () => {
+  it('առանց մուտքի մերժվում է', async () => {
+    const { status } = await importCatalog('finance', 'subject', [{ name: 'Անանուն' }], '')
+    assert.equal(status, 401)
+  })
+
+  it('ֆակուլտետի ադմինը ներմուծում է իր ֆակուլտետը և տեսնում արդյունքը ցուցակում', async () => {
+    const { status, body } = await importCatalog(
+      'finance',
+      'subject',
+      [{ name: 'Թեստային առարկա' }, { name: '  Երկրորդ առարկա  ' }],
+      financeToken,
+    )
+    assert.equal(status, 200)
+    assert.equal(body.added, 2)
+    assert.equal(body.skipped, 0)
+    assert.ok(names(body.catalog.subjects).includes('Թեստային առարկա'))
+
+    const catalog = await getCatalog('finance', financeToken)
+    assert.ok(names(catalog.subjects).includes('Թեստային առարկա'))
+    assert.ok(names(catalog.subjects).includes('Երկրորդ առարկա'), 'Անվանումը պետք է մաքրվի բացատներից')
+  })
+
+  it('ֆակուլտետի ադմինը չի կարող ներմուծել այլ ֆակուլտետ', async () => {
+    const { status } = await importCatalog('management', 'subject', [{ name: 'Օտար առարկա' }], financeToken)
+    assert.equal(status, 403)
+
+    const management = await getCatalog('management', superToken)
+    assert.ok(!names(management.subjects).includes('Օտար առարկա'), 'Մերժված ներմուծումը չպետք է գրվի')
+  })
+
+  it('գլխավոր ադմինը կարող է ներմուծել ցանկացած ֆակուլտետ', async () => {
+    const { status, body } = await importCatalog('management', 'lecturer', [{ name: 'Նոր Դասախոս' }])
+    assert.equal(status, 200)
+    assert.equal(body.added, 1)
+    assert.ok(names(body.catalog.lecturers).includes('Նոր Դասախոս'))
+  })
+
+  it('լսարանի հարկը գուշակվում է համարից կամ վերցվում է «Հարկ» սյունակից', async () => {
+    const { status, body } = await importCatalog('finance', 'room', [
+      { name: '901' },
+      { name: '902', floor: '9-րդ հարկ' },
+      { name: 'Նոր լաբորատորիա' },
+    ], financeToken)
+    assert.equal(status, 200)
+    assert.equal(body.added, 3)
+
+    const byName = new Map<string, CatalogItem>(body.catalog.rooms.map((item: CatalogItem) => [item.name, item]))
+    assert.equal(byName.get('901')?.floor, '9-րդ հարկ')
+    assert.equal(byName.get('902')?.floor, '9-րդ հարկ')
+    assert.equal(byName.get('Նոր լաբորատորիա')?.floor, 'Այլ')
+  })
+
+  it('կրկնությունները բաց են թողնվում և՛ ցուցակում, և՛ արդեն բազայում', async () => {
+    const catalog = await getCatalog('finance', financeToken)
+    const existing = catalog.lecturers[0]?.name
+    assert.ok(existing, 'Ֆակուլտետում դասախոսներ պետք է լինեն')
+
+    const { status, body } = await importCatalog(
+      'finance',
+      'lecturer',
+      [
+        // Արդեն բազայում եղածը՝ այլ մեծատառերով
+        { name: existing.toLocaleUpperCase('hy') },
+        { name: 'Կրկնվող Դասախոս' },
+        { name: 'կրկնվող դասախոս' },
+        { name: '  ԿՐԿՆՎՈՂ ԴԱՍԱԽՈՍ  ' },
+      ],
+      financeToken,
+    )
+    assert.equal(status, 200)
+    assert.equal(body.added, 1, 'Միայն մեկ նոր անուն պետք է ավելանա')
+    assert.equal(body.skipped, 3)
+    assert.equal(names(body.catalog.lecturers).filter((name: string) => name === 'Կրկնվող Դասախոս').length, 1)
+
+    const again = await importCatalog('finance', 'lecturer', [{ name: 'կրկնվող դասախոս' }], financeToken)
+    assert.equal(again.status, 200)
+    assert.equal(again.body.added, 0)
+    assert.equal(again.body.skipped, 1)
+  })
+
+  it('դատարկ տողերը լուռ բաց են թողնվում, մնացածը ներմուծվում է', async () => {
+    const { status, body } = await importCatalog(
+      'finance',
+      'subject',
+      [{ name: '' }, { name: '   ', floor: '1-ին հարկ' }, {}, { name: 'Վերջին առարկա' }],
+      financeToken,
+    )
+    assert.equal(status, 200)
+    assert.equal(body.added, 1)
+    assert.equal(body.skipped, 3)
+    assert.ok(names(body.catalog.subjects).includes('Վերջին առարկա'))
+  })
+
+  it('մերժում է անվավեր տեսակը, դատարկ ցուցակը և 200 նիշից երկար անունը', async () => {
+    assert.equal((await importCatalog('finance', 'student', [{ name: 'Ա' }], financeToken)).status, 400)
+    assert.equal((await importCatalog('finance', 'subject', [], financeToken)).status, 400)
+    assert.equal((await api('POST', '/faculties/finance/catalog/import', {
+      token: financeToken,
+      body: { rows: [{ name: 'Առանց տեսակի' }] },
+    })).status, 400)
+    assert.equal((await importCatalog('finance', 'subject', [{ name: 'Ա'.repeat(201) }], financeToken)).status, 400)
+  })
+
+  it('պահում է 2000 տողի սահմանը և մերժում ավելին', async () => {
+    const many = Array.from({ length: 2001 }, (_, index) => ({ name: `Լսարան ${index + 1}` }))
+    assert.equal((await importCatalog('management', 'room', many)).status, 400)
+
+    const allowed = many.slice(0, 2000)
+    const { status, body } = await importCatalog('management', 'room', allowed)
+    assert.equal(status, 200)
+    assert.equal(body.added, 2000)
+    assert.equal(body.skipped, 0)
+    assert.ok(names(body.catalog.rooms).includes('Լսարան 1'))
+    assert.ok(names(body.catalog.rooms).includes('Լսարան 2000'))
+  })
+})

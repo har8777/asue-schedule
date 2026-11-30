@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
 import { FormField, TextInput } from '../../common/components/form-controls.component'
 import { ImageUploadField } from '../../common/components/image-upload-field.component'
@@ -23,6 +23,9 @@ export const SettingsPage = () => {
   const toast = useToast()
   const { settings, setSettings, error: settingsError, reload: reloadSettings } = useSettings()
   const { register, control, handleSubmit, reset, formState } = useForm<SettingsForm>()
+  // Ստորագրությունների բլոկի անունները՝ առանձին վանդակների պիտակների համար
+  const approverName = useWatch({ control, name: 'approverName' })
+  const partTimeHeadName = useWatch({ control, name: 'partTimeHeadName' })
 
   useEffect(() => {
     reset({ ...settings, semesterStartDate: settings.semesterStartDate ?? '' })
@@ -120,7 +123,7 @@ export const SettingsPage = () => {
               render={({ field }) => (
                 <ImageUploadField
                   label="ՀՊՏՀ-ի լոգոն"
-                  hint="Ձևաթղթի ձախ անկյունում։ Առանց դրա գրվում է «ՀՊՏՀ» տեքստով"
+                  hint="Պահվում է, բայց փաստաթղթում չի երևում, քանի դեռ միացված չէ ներքևի «Ցուցադրել լոգոն» վանդակը"
                   value={field.value ?? ''}
                   onChange={field.onChange}
                 />
@@ -164,15 +167,57 @@ export const SettingsPage = () => {
             />
           </div>
 
-          <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl bg-amber-50 p-3 text-xs dark:bg-amber-950/40">
-            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" {...register('showSignatures')} />
-            <span className="text-amber-900 dark:text-amber-200">
-              <b>Ցուցադրել ստորագրություններն ու կնիքը փաստաթղթում</b>
+          <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-800/60">
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" {...register('showLogo')} />
+            <span className="text-slate-700 dark:text-slate-200">
+              <b>Ցուցադրել լոգոն և կնիքը փաստաթղթում</b>
               <br />
-              Անջատված վիճակում պատկերները պահվում են, բայց ոչ մի տեղ չեն երևում — որպեսզի դեռ չհաստատված դասացուցակը
-              պատահաբար կնիքով դուրս չգա։ Միացնելուց հետո դրանք կերևան նաև <b>հանրային էջում</b> և ներբեռնվող ֆայլերում։
+              Անջատված վիճակում լոգոն ու կնիքը պահվում են, բայց ոչ մի տեղ չեն երևում։ Միացնելուց հետո լոգոն կհայտնվի
+              փաստաթղթի վերևի ձախ անկյունում, իսկ կնիքը՝ «ՀԱՍՏԱՏՈՒՄ ԵՄ» դաշտի աջ կողմում՝ <b>հանրային էջում</b> և
+              ներբեռնվող ֆայլերում։
             </span>
           </label>
+
+          <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl bg-amber-50 p-3 text-xs dark:bg-amber-950/40">
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-600" {...register('showSignatures')} />
+            <span className="text-amber-900 dark:text-amber-200">
+              <b>Ցուցադրել ստորագրությունները փաստաթղթում</b>
+              <br />
+              Անջատված վիճակում ստորագրությունները պահվում են, բայց ոչ մի տեղ չեն երևում — որպեսզի դեռ չհաստատված
+              դասացուցակը պատահաբար ստորագրված չդուրս գա։ Միացնելուց հետո դրանք կերևան նաև <b>հանրային էջում</b> և
+              ներբեռնվող ֆայլերում։
+            </span>
+          </label>
+
+          <div className="mt-2 rounded-xl border border-amber-200 bg-white p-3 text-xs dark:border-amber-900/60 dark:bg-slate-900">
+            <p className="mb-2 font-bold text-amber-900 dark:text-amber-200">Առանձին ստորագրություններ՝ ըստ անվան</p>
+            <div className="flex flex-col gap-2">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" className="size-4 accent-brand-600" {...register('showApproverSignature')} />
+                <span>
+                  Հաստատողի ստորագրությունը
+                  <span className="text-slate-500"> — {approverName || 'անունը դատարկ է'}</span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" className="size-4 accent-brand-600" {...register('showPartTimeHeadSignature')} />
+                <span>
+                  Ակադեմիական կազմի բաժնի պետի ստորագրությունը
+                  <span className="text-slate-500"> — {partTimeHeadName || 'անունը դատարկ է'}</span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" className="size-4 accent-brand-600" {...register('showDeanSignature')} />
+                <span>
+                  Ֆակուլտետի դեկանի ստորագրությունը
+                  <span className="text-slate-500"> — դեկանը փոխվում է «Ֆակուլտետներ» բաժնում կամ դասացուցակի էջում</span>
+                </span>
+              </label>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">
+              Այս վանդակները գործում են միայն վերևի «Ցուցադրել ստորագրությունները» միացված լինելու դեպքում։
+            </p>
+          </div>
         </Card>
 
         <Card className="p-5">

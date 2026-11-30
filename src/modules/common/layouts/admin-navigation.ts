@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Database,
   DoorOpen,
+  FileCheck2,
   History,
   LayoutDashboard,
   Settings,
@@ -33,6 +34,7 @@ export const ADMIN_NAVIGATION: AdminNavSection[] = [
     title: 'Դասացուցակ',
     items: [
       { to: APP_ROUTES.admin.dashboard, label: 'Վահանակ', icon: LayoutDashboard, roles: ADMIN_ROLES, end: true },
+      { to: APP_ROUTES.admin.exams, label: 'Քննագրաֆիկ', icon: FileCheck2, roles: ADMIN_ROLES },
       { to: APP_ROUTES.admin.conflicts, label: 'Խաչվող դասեր', icon: TriangleAlert, roles: ADMIN_ROLES },
       { to: APP_ROUTES.admin.freeRooms, label: 'Ազատ լսարաններ', icon: DoorOpen, roles: ADMIN_ROLES },
       { to: APP_ROUTES.admin.changeLog, label: 'Փոփոխություններ', icon: History, roles: ADMIN_ROLES },

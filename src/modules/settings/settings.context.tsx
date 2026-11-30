@@ -19,7 +19,11 @@ const DEFAULT_SETTINGS: PublicSettings = {
   approverSignature: '',
   partTimeHeadSignature: '',
   seal: '',
+  showLogo: false,
   showSignatures: false,
+  showApproverSignature: false,
+  showPartTimeHeadSignature: false,
+  showDeanSignature: false,
   slotTimes: DEFAULT_SLOT_TIMES,
 }
 

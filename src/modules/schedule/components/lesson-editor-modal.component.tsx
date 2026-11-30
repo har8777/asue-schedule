@@ -194,7 +194,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
           onChange={changeMode}
           className="w-full"
           options={[
-            { value: 'single', label: 'Սովորական դաս' },
+            { value: 'single', label: 'Հիմնական' },
             { value: 'split', label: 'Համարիչ / Հայտարար' },
           ]}
         />

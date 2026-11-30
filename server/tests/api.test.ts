@@ -223,19 +223,38 @@ describe('Դասեր և բախումներ', () => {
     assert.equal(check.body.length, 1)
   })
 
-  it('նույն վանդակի համարիչում և հայտարարում նույն դասախոսը կամ լսարանը արգելվում է', async () => {
-    const body = {
+  it('նույն լսարանը համարիչում և հայտարարում թույլատրվում է, դասախոսը՝ ոչ', async () => {
+    // Նույն լսարանը երկու կեսերում տարբեր շաբաթներ են, ուստի սա բախում չէ
+    const sameRoom = {
       day: 'wednesday',
       slot: '1-2',
       streamId: 'stream-1',
-      parts: [lesson('Աուդիտ', ['Գրիգորյան Լիլիթ'], ['101']), lesson('Աուդիտ', ['Գրիգորյան Լիլիթ'], ['101'])],
+      parts: [lesson('Աուդիտ', ['Գրիգորյան Լիլիթ'], ['101']), lesson('Աուդիտ 2', ['Մանուկյան Անի'], ['101'])],
     }
-    const check = await api('POST', `/cohorts/${financeCohortId}/lessons/check`, { token: financeToken, body })
-    assert.equal(check.body.length, 2)
-    assert.ok(check.body.every((conflict: any) => conflict.isInternal))
+    const roomCheck = await api('POST', `/cohorts/${financeCohortId}/lessons/check`, { token: financeToken, body: sameRoom })
+    assert.deepEqual(roomCheck.body, [], 'Նույն լսարանը համարիչ/հայտարարում չպետք է արգելվի')
+    const roomSaved = await api('PUT', `/cohorts/${financeCohortId}/lessons`, { token: financeToken, body: sameRoom })
+    assert.equal(roomSaved.status, 200)
 
-    const saved = await api('PUT', `/cohorts/${financeCohortId}/lessons`, { token: financeToken, body: { ...body, force: true } })
-    assert.equal(saved.status, 409)
+    // Նույն դասախոսը երկու կեսերում դեռ համարվում է կրկնություն
+    const sameLecturer = {
+      day: 'wednesday',
+      slot: '3-4',
+      streamId: 'stream-1',
+      parts: [lesson('Աուդիտ', ['Գրիգորյան Լիլիթ'], ['101']), lesson('Աուդիտ', ['Գրիգորյան Լիլիթ'], ['102'])],
+    }
+    const lecturerCheck = await api('POST', `/cohorts/${financeCohortId}/lessons/check`, {
+      token: financeToken,
+      body: sameLecturer,
+    })
+    assert.equal(lecturerCheck.body.length, 1)
+    assert.ok(lecturerCheck.body.every((conflict: any) => conflict.isInternal))
+
+    const lecturerSaved = await api('PUT', `/cohorts/${financeCohortId}/lessons`, {
+      token: financeToken,
+      body: { ...sameLecturer, force: true },
+    })
+    assert.equal(lecturerSaved.status, 409)
   })
 
   it('մերժում է աղյուսակից դուրս վանդակը', async () => {
@@ -318,7 +337,9 @@ describe('Կուրսի կարգավորումներ', () => {
 
 describe('Հաշվետվություններ', () => {
   it('կազմում է դասախոսի անհատական դասացուցակը', async () => {
-    const { body } = await api('GET', `/reports/lecturer-schedule?name=${encodeURIComponent('Սարգսյան Արամ')}`)
+    const { body } = await api('GET', `/reports/lecturer-schedule?name=${encodeURIComponent('Սարգսյան Արամ')}`, {
+      token: financeToken,
+    })
     assert.equal(body.length, 2)
     assert.equal(body[0].day, 'monday')
   })

@@ -1,0 +1,33 @@
+# Կայքի գործարկում Docker-ով՝
+#   1) պատճենեք .env.example-ը .env և լրացրեք JWT_SECRET-ը
+#   2) docker compose up -d --build
+#   3) բացեք http://localhost:4000
+#
+# Տվյալների բազան պահվում է `asue-data` volume-ում, ուստի container-ը
+# վերակառուցելիս տվյալները չեն կորչում։
+
+services:
+  app:
+    build: .
+    image: asue-schedule:latest
+    container_name: asue-schedule
+    restart: unless-stopped
+    ports:
+      - '${PORT:-4000}:4000'
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      HOST: 0.0.0.0
+      DATABASE_FILE: /data/schedule.db
+      # Պարտադիր է՝ առնվազն 32 նիշ պատահական տող
+      JWT_SECRET: ${JWT_SECRET:?Սահմանեք JWT_SECRET .env ֆայլում}
+      # Միայն առաջին գործարկման համար (եթե բազան նոր է)
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+      # true՝ միայն nginx-ի/Cloudflare-ի հետևում
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-43200}
+    volumes:
+      - asue-data:/data
+
+volumes:
+  asue-data:

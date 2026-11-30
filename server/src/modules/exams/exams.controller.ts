@@ -3,9 +3,10 @@ import { Router } from '../../core/http/router.ts'
 import { requireUser, type AuthGuards } from '../auth/auth.guards.ts'
 import type { ExamsService } from './exams.service.ts'
 
+/** Քննագրաֆիկը փակ է. տեսնում են միայն մուտք գործած օգտատերերը։ */
 export const createExamsController = (examsService: ExamsService, guards: AuthGuards): Router =>
   new Router('/cohorts/:cohortId')
-    .get('/exams', guards.identify, (ctx) => examsService.getSchedule(ctx.params.cohortId, ctx.user))
+    .get('/exams', guards.authenticate, (ctx) => examsService.getSchedule(ctx.params.cohortId, requireUser(ctx)))
     .post('/exams', guards.authenticate, (ctx) =>
       HttpResult.created(examsService.create(requireUser(ctx), ctx.params.cohortId, ctx.body)),
     )
@@ -15,3 +16,7 @@ export const createExamsController = (examsService: ExamsService, guards: AuthGu
     .delete('/exams/:examId', guards.authenticate, (ctx) => {
       examsService.remove(requireUser(ctx), ctx.params.cohortId, ctx.params.examId)
     })
+
+/** «Քննագրաֆիկ» բաժնի ցանկը. քանի քննություն կա յուրաքանչյուր կուրսում։ */
+export const createExamsSummaryController = (examsService: ExamsService, guards: AuthGuards): Router =>
+  new Router('/exams').get('/summary', guards.authenticate, (ctx) => examsService.summary(requireUser(ctx)))

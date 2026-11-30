@@ -5,6 +5,7 @@ import { useToast } from '../../common/components/toast.context'
 import { useSettings } from '../../settings/settings.context'
 import { cn } from '../../common/utils/classnames'
 import type { CohortSchedule } from '../schedule.types'
+import { indexLessons } from '../schedule.utils'
 import { downloadIcsCalendar, type CalendarLesson } from '../services/ics-export.service'
 import { downloadOfficialExcel } from '../services/official-excel.service'
 import { exportElementToPdf } from '../services/pdf-export.service'
@@ -58,17 +59,25 @@ export const ScheduleExportMenu = ({ schedule, pdfDisabled = false }: ScheduleEx
     }
   }
 
-  /** Պաշտոնական ձևաչափով Excel՝ յուրաքանչյուր հոսքի համար առանձին թերթ։ */
-  const exportOfficialExcel = async () => {
+  /**
+   * Պաշտոնական ձևաչափով Excel՝ յուրաքանչյուր հոսքի համար առանձին թերթ։ Երբ տրված է
+   * `streamId`, գրվում է միայն այդ հոսքի թերթը։
+   */
+  const exportOfficialExcel = async (streamId?: string, streamName?: string) => {
     setIsOpen(false)
+    if (streamId && !lessons.some((lesson) => lesson.streamId === streamId)) {
+      toast.info(`«${streamName ?? ''}» հոսքում դեռ դասեր չկան`)
+      return
+    }
     setIsExporting(true)
     try {
       await downloadOfficialExcel({
         cohort,
-        lessons: new Map(lessons.map((item) => [`${item.day}|${item.slot}|${item.streamId}`, item])),
+        lessons: indexLessons(lessons),
         settings,
         facultyName: faculty.name,
         deanName: faculty.dean,
+        streamId,
       })
     } catch {
       toast.error('Excel ֆայլը ստեղծել չհաջողվեց')
@@ -125,9 +134,19 @@ export const ScheduleExportMenu = ({ schedule, pdfDisabled = false }: ScheduleEx
           >
             <FileDown className="size-4 text-red-500" /> Ներբեռնել PDF
           </button>
-          <button type="button" className={menuItemClass} onClick={exportOfficialExcel}>
+          <button type="button" className={menuItemClass} onClick={() => exportOfficialExcel()}>
             <FileSpreadsheet className="size-4 text-emerald-600" /> Excel (շաբաթներով, ամսաթվերով)
           </button>
+          {cohort.settings.streams.map((stream) => (
+            <button
+              key={`excel-${stream.id}`}
+              type="button"
+              className={cn(menuItemClass, 'pl-8')}
+              onClick={() => exportOfficialExcel(stream.id, stream.name)}
+            >
+              <FileSpreadsheet className="size-4 text-emerald-500" /> Excel — {stream.name}
+            </button>
+          ))}
           <button
             type="button"
             className={menuItemClass}

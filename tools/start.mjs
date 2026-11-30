@@ -11,6 +11,7 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -62,6 +63,23 @@ console.log('')
 
 if (shouldOpenBrowser) {
   spawn('cmd', ['/c', 'start', '', `http://localhost:${port}`], { stdio: 'ignore', windowsHide: true }).unref()
+}
+
+// Եթե պորտը զբաղված է (օր.՝ կայքն արդեն միացված է), ցույց ենք տալիս հասկանալի
+// հաղորդագրություն՝ Node-ի «EADDRINUSE» stack trace-ի փոխարեն։
+const isPortFree = (value) =>
+  new Promise((resolve) => {
+    const probe = createServer()
+    probe.once('error', () => resolve(false))
+    probe.once('listening', () => probe.close(() => resolve(true)))
+    probe.listen(Number(value), process.env.HOST ?? '0.0.0.0')
+  })
+
+if (!(await isPortFree(port))) {
+  console.error(`  Պորտ ${port}-ը զբաղված է։`)
+  console.error(`  Երևի կայքն արդեն միացված է՝ բացեք http://localhost:${port}`)
+  console.error('  Կամ փոխեք PORT-ը server\\.env ֆայլում և նորից միացրեք։')
+  process.exit(1)
 }
 
 // Սերվերն աշխատում է server/ պանակից, որովհետև բազայի ճանապարհը հարաբերական է։

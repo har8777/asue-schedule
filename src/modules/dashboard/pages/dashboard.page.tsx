@@ -1,4 +1,4 @@
-import { Building2, DoorOpen, Eye, EyeOff, Pencil, Plus, TriangleAlert } from 'lucide-react'
+import { Building2, DoorOpen, Eye, EyeOff, FileSpreadsheet, Pencil, Plus, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
@@ -19,6 +19,12 @@ import { facultiesRequests } from '../../faculties/faculties.requests'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
 import { PublishBanner } from '../../faculties/components/publish-banner.component'
 import { scheduleRequests } from '../../schedule/schedule.requests'
+import {
+  downloadAllFacultiesExcel,
+  downloadFacultyExcel,
+  type BulkExcelResult,
+} from '../../schedule/services/bulk-excel.service'
+import { useSettings } from '../../settings/settings.context'
 import { groupCohorts } from '../../faculties/faculties.utils'
 
 const quickLinkClass =
@@ -90,9 +96,13 @@ export const DashboardPage = () => {
   useDocumentTitle('Վահանակ')
   const { user, isSuperAdmin, canEditFaculty } = useAuth()
   const { data, error, isLoading, reload } = useFaculties()
+  const { settings } = useSettings()
   const toast = useToast()
   const [newCohortFaculty, setNewCohortFaculty] = useState<FacultyWithCohorts | null>(null)
   const [publishingId, setPublishingId] = useState('')
+  const [exportingFacultyId, setExportingFacultyId] = useState('')
+  const [isExportingAll, setIsExportingAll] = useState(false)
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
   const editable = data?.filter((faculty) => canEditFaculty(faculty.id)) ?? []
   const draftCohorts = editable.flatMap((faculty) =>
     faculty.isPublished ? faculty.cohorts.filter((cohort) => !cohort.isPublished) : [],
@@ -139,11 +149,71 @@ export const DashboardPage = () => {
     }
   }
 
+  /** Ընդհանուր հաղորդագրություններ զանգվածային Excel արտահանման արդյունքի համար։ */
+  const notifyBulkExcelResult = (result: BulkExcelResult, successPrefix: string) => {
+    if (result.failed > 0) {
+      const reason = result.firstError ? ` (${result.firstError})` : ''
+      toast.error(`${result.failed} կուրսի դասացուցակը չհաջողվեց ներբեռնել${reason}։`)
+    }
+    if (result.sheets > 0) {
+      toast.success(`${successPrefix} ${result.sheets} թերթ։`)
+    } else if (result.failed === 0) {
+      toast.info('Դասեր դեռ չկան՝ արտահանելու համար։')
+    }
+  }
+
+  /** Մեկ ֆակուլտետի բոլոր կուրսերի դասացուցակները՝ մեկ Excel ֆայլով։ */
+  const exportFacultyExcel = async (faculty: FacultyWithCohorts) => {
+    setExportingFacultyId(faculty.id)
+    try {
+      const result = await downloadFacultyExcel(faculty.id, { settings })
+      notifyBulkExcelResult(result, `«${faculty.name}» ֆակուլտետի դասացուցակները ներբեռնվեցին՝`)
+    } catch (exportError) {
+      toast.error(getErrorMessage(exportError, 'Excel ֆայլը ստեղծել չհաջողվեց։'))
+    } finally {
+      setExportingFacultyId('')
+    }
+  }
+
+  /** Վահանակում երևացող բոլոր ֆակուլտետների դասացուցակները՝ մեկ Excel ֆայլով։ */
+  const exportAllFacultiesExcel = async () => {
+    setIsExportingAll(true)
+    setExportProgress(null)
+    try {
+      const result = await downloadAllFacultiesExcel(editable, {
+        settings,
+        onProgress: (done, total) => setExportProgress({ done, total }),
+      })
+      notifyBulkExcelResult(result, 'Ամբողջ դասացուցակը ներբեռնվեց՝')
+    } catch (exportError) {
+      toast.error(getErrorMessage(exportError, 'Excel ֆայլը ստեղծել չհաջողվեց։'))
+    } finally {
+      setIsExportingAll(false)
+      setExportProgress(null)
+    }
+  }
+
   return (
     <>
       <PageHeader
         title={`Բարի գալուստ, ${user?.displayName ?? ''}`}
         description={user ? <Badge className="mt-1">{ROLE_LABELS[user.role]}</Badge> : null}
+        actions={
+          <Button
+            variant="secondary"
+            icon={<FileSpreadsheet className="size-4" />}
+            isLoading={isExportingAll}
+            disabled={editable.length === 0 || exportingFacultyId !== ''}
+            onClick={exportAllFacultiesExcel}
+            title={editable.length === 0 ? 'Արտահանելու ֆակուլտետներ չկան' : undefined}
+          >
+            {isExportingAll
+              ? exportProgress && exportProgress.total > 0
+                ? `Ներբեռնվում է… (${exportProgress.done}/${exportProgress.total})`
+                : 'Ներբեռնվում է…'
+              : 'Ներբեռնել ամբողջ դասացուցակը (Excel)'}
+          </Button>
+        }
       />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2">
@@ -192,6 +262,17 @@ export const DashboardPage = () => {
                   Հրապարակել
                 </Button>
               )}
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<FileSpreadsheet className="size-4" />}
+                isLoading={exportingFacultyId === faculty.id}
+                disabled={isExportingAll || (exportingFacultyId !== '' && exportingFacultyId !== faculty.id)}
+                onClick={() => exportFacultyExcel(faculty)}
+                title="Ներբեռնել ֆակուլտետի դասացուցակները"
+              >
+                Excel
+              </Button>
               {isSuperAdmin && (
                 <Button variant="ghost" size="sm" icon={<Plus className="size-4" />} onClick={() => setNewCohortFaculty(faculty)}>
                   Կուրս

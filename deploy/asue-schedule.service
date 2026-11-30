@@ -1,0 +1,27 @@
+[Unit]
+Description=ASUE schedule site (asue-schedule)
+After=network.target
+
+[Service]
+Type=simple
+# Ծրագիրը դրեք /opt/asue-schedule և կառուցեք՝ npm install && npm run build
+WorkingDirectory=/opt/asue-schedule/server
+Environment=NODE_ENV=production
+Environment=PORT=4000
+Environment=HOST=127.0.0.1
+# Գաղտնիքները՝ /opt/asue-schedule/server/.env (JWT_SECRET, SUPER_ADMIN_PASSWORD…)
+EnvironmentFile=-/opt/asue-schedule/server/.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/main.ts
+Restart=always
+RestartSec=3
+User=www-data
+Group=www-data
+
+# Անվտանգության նվազագույն սահմանափակումներ
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/asue-schedule/server/data
+
+[Install]
+WantedBy=multi-user.target

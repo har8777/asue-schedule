@@ -7,10 +7,11 @@ import type { ReportsService } from './reports.service.ts'
 
 export const createReportsController = (reportsService: ReportsService, guards: AuthGuards): Router =>
   new Router('/reports')
-    .get('/lecturer-schedule', guards.identify, (ctx) => {
+    // Դասախոսի դասացուցակը փակ է. տեսնում են միայն մուտք գործած օգտատերերը
+    .get('/lecturer-schedule', guards.authenticate, (ctx) => {
       const name = ctx.query.get('name')?.trim()
       if (!name) throw badRequest('Նշեք դասախոսի անունը')
-      return reportsService.lecturerSchedule(name, isSuperAdmin(ctx.user))
+      return reportsService.lecturerSchedule(name, isSuperAdmin(requireUser(ctx)))
     })
     .get('/free-rooms', guards.authenticate, (ctx) => {
       const user = requireUser(ctx)

@@ -77,13 +77,29 @@ export class ExamsService {
     return { cohort, faculty }
   }
 
-  /** Սևագիր կուրսի (կամ ֆակուլտետի) քննագրաֆիկը տեսնում է միայն գլխավոր ադմինը։ */
-  getSchedule(cohortId: string, user: AuthUser | null = null): CohortExams {
+  /**
+   * Քննագրաֆիկը տեսնում են միայն մուտք գործած օգտատերերը։ Սևագիր կուրսը (կամ
+   * սևագիր ֆակուլտետը) տեսնում է գլխավոր ադմինը և տվյալ ֆակուլտետի ադմինը,
+   * մնացած մուտք գործած օգտատերերը՝ միայն հրապարակվածը։
+   */
+  getSchedule(cohortId: string, user: AuthUser): CohortExams {
     const { cohort, faculty } = this.getContext(cohortId)
-    if (!isSuperAdmin(user) && (!cohort.isPublished || !faculty.isPublished)) {
+    const isOwner = user.facultyId === faculty.id
+    if (!isSuperAdmin(user) && !isOwner && (!cohort.isPublished || !faculty.isPublished)) {
       throw notFound('Կուրսը չի գտնվել')
     }
     return { faculty, cohort, exams: this.exams.findByCohort(cohortId) }
+  }
+
+  /**
+   * Կուրսերի քննությունների քանակները՝ «Քննագրաֆիկ» բաժնի ցանկի համար։
+   * Գլխավոր ադմինը տեսնում է ամբողջ համալսարանը, ֆակուլտետի ադմինը՝ իր
+   * ֆակուլտետը (ներառյալ սևագրերը), մյուս օգտատերերը՝ միայն հրապարակվածը։
+   */
+  summary(user: AuthUser): { cohortId: string; count: number }[] {
+    if (isSuperAdmin(user)) return this.exams.countsByCohort()
+    if (user.facultyId) return this.exams.countsByCohort({ facultyId: user.facultyId })
+    return this.exams.countsByCohort({ publishedOnly: true })
   }
 
   create(user: AuthUser, cohortId: string, input: unknown): Exam {

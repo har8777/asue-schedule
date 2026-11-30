@@ -147,7 +147,7 @@ describe('Ֆակուլտետի և կուրսի հրապարակում', () => {
     assert.equal(saved.status, 200)
 
     const asGuest = await api('GET', '/reports/lecturer-schedule?name=' + encodeURIComponent('Սևագիր Դասախոս'))
-    assert.equal(asGuest.body.length, 0, 'Ուսանողը չպետք է տեսնի սևագիր կուրսի դասը')
+    assert.equal(asGuest.status, 401, 'Առանց մուտքի դասախոսի դասացուցակը փակ է')
 
     const asSuper = await api('GET', '/reports/lecturer-schedule?name=' + encodeURIComponent('Սևագիր Դասախոս'), {
       token: superToken,
@@ -168,8 +168,11 @@ describe('Ֆակուլտետի և կուրսի հրապարակում', () => {
     assert.ok(publicCohorts.includes(draftCohortId))
     assert.equal((await api('GET', `/cohorts/${draftCohortId}/schedule`)).status, 200)
 
-    const asGuest = await api('GET', '/reports/lecturer-schedule?name=' + encodeURIComponent('Սևագիր Դասախոս'))
-    assert.equal(asGuest.body.length, 1)
+    const asAdmin = await api('GET', '/reports/lecturer-schedule?name=' + encodeURIComponent('Սևագիր Դասախոս'), {
+      token: adminToken,
+    })
+    assert.equal(asAdmin.status, 200)
+    assert.equal(asAdmin.body.length, 1, 'Մուտք գործած օգտատերը տեսնում է հրապարակված դասը')
   })
 
   it('հրապարակվածը կարելի է հետ բերել սևագրի', async () => {

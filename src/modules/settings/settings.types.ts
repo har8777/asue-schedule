@@ -23,7 +23,13 @@ export interface PublicSettings {
   approverSignature: string
   partTimeHeadSignature: string
   seal: string
+  /** Ցուցադրե՞լ լոգոն փաստաթղթում։ Նախնականը՝ ոչ (նույնիսկ վերբեռնելուց հետո)։ */
+  showLogo: boolean
   /** Ցուցադրե՞լ ստորագրություններն ու կնիքը։ Նախնականը՝ ոչ։ */
   showSignatures: boolean
+  /** Առանձին ստորագրությունների ցուցադրումը (երբ ընդհանուրը միացված է)։ */
+  showApproverSignature: boolean
+  showPartTimeHeadSignature: boolean
+  showDeanSignature: boolean
   slotTimes: Record<SlotKey, SlotTime>
 }

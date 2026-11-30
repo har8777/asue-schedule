@@ -9,7 +9,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
-const BASE = process.argv[2] ?? 'http://127.0.0.1:4100'
+const BASE = process.argv[2] ?? 'http://127.0.0.1:4000'
 const OUT = new URL('../.ui/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 mkdirSync(OUT, { recursive: true })
 
@@ -34,12 +34,12 @@ const cohortId = faculties?.[0]?.cohorts?.[0]?.id
 
 const targets = [
   ['home-desktop', '/'],
+  ['schedules-index', '/schedule'],
+  ['exams-index', '/exams'],
   ['login', '/login'],
   ['lecturers', '/lecturers'],
   ['schedule-official', `/schedule/${cohortId}`],
-  ['schedule-weekly', `/schedule/${cohortId}?view=week`],
-  ['schedule-days', `/schedule/${cohortId}?view=days`],
-  ['exams', `/schedule/${cohortId}/exams`],
+  ['exams-detail', `/exams/${cohortId}`],
   ['not-found', '/no-such-page'],
 ]
 
@@ -48,7 +48,7 @@ for (const [name, path] of targets) {
   await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(400)
   const title = await page.title()
-  const text = (await page.locator('body').innerText()).slice(0, 120).replace(/\s+/g, ' ')
+  const text = (await page.locator('body').innerText()).slice(0, 110).replace(/\s+/g, ' ')
   await page.screenshot({ path: `${OUT}${name}.png`, fullPage: false })
   console.log(`\n== ${name} ${path}\n   title="${title}" text="${text}"`)
   if (problems.length) console.log('   ' + problems.join('\n   '))
@@ -57,13 +57,14 @@ for (const [name, path] of targets) {
 // Բջջային տեսք
 await page.setViewportSize({ width: 390, height: 844 })
 problems = []
-await page.goto(`${BASE}/${`schedule/${cohortId}`}`, { waitUntil: 'networkidle' })
-await page.waitForTimeout(400)
-await page.screenshot({ path: `${OUT}mobile-schedule.png`, fullPage: false })
-console.log(`\n== mobile-schedule ${problems.length ? problems.join(' | ') : 'ok'}`)
-
 await page.goto(`${BASE}/`, { waitUntil: 'networkidle' })
+await page.waitForTimeout(300)
 await page.screenshot({ path: `${OUT}mobile-home.png`, fullPage: false })
+console.log(`\n== mobile-home${problems.length ? ' ' + problems.join(' | ') : ' ok'}`)
+
+await page.goto(`${BASE}/exams`, { waitUntil: 'networkidle' })
+await page.waitForTimeout(300)
+await page.screenshot({ path: `${OUT}mobile-exams.png`, fullPage: false })
 
 writeFileSync(`${OUT}summary.json`, JSON.stringify({ base: BASE, cohortId, at: new Date().toISOString() }, null, 2))
 await browser.close()

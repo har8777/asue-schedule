@@ -7,30 +7,21 @@ interface AsueLetterheadProps {
 }
 
 /**
- * Պաշտոնական դասացուցակի վերնագիրը՝ ՀՊՏՀ-ի ձևաթղթի տեսքով։ Ձախում՝ համալսարանի
- * անվանումը, աջում՝ «ՀԱՍՏԱՏՈՒՄ ԵՄ» դաշտը, կենտրոնում՝ «ԴԱՍԱՑՈՒՑԱԿ»։
+ * Պաշտոնական դասացուցակի վերնագիրը՝ ՀՊՏՀ-ի ձևաթղթի տեսքով։ Ձախում՝ լոգոն (եթե
+ * միացված է), աջում՝ «ՀԱՍՏԱՏՈՒՄ ԵՄ» դաշտը, կենտրոնում՝ «ԴԱՍԱՑՈՒՑԱԿ»։
+ *
+ * Ձախ անկյունում տեքստ չկա. այնտեղ լոգոն է, որը գլխավոր ադմինը վերբեռնում է
+ * «Կարգավորումներ»-ից և միացնում «Ցուցադրել լոգոն» վանդակով։
  */
 export const AsueLetterhead = ({ subtitle }: AsueLetterheadProps) => {
   const { settings } = useSettings()
+  const showLogo = settings.showLogo && Boolean(settings.logo)
 
   return (
     <header className="mb-2">
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-2.5">
-          {settings.logo ? (
-            <img src={settings.logo} alt="" aria-hidden className="h-10 object-contain" />
-          ) : (
-            <span className="flex items-center rounded-sm border-2 border-brand-600 px-1.5 py-0.5 text-[15px] leading-none font-black tracking-[0.12em] text-brand-600">
-              ՀՊՏՀ
-            </span>
-          )}
-          <span className="text-[8px] leading-[1.35] font-bold tracking-wide text-brand-600 uppercase">
-            Հայաստանի պետական
-            <br />
-            տնտեսագիտական
-            <br />
-            համալսարան
-          </span>
+        <div className="flex h-12 min-w-24 items-center">
+          {showLogo && <img src={settings.logo} alt="Լոգո" className="h-12 w-auto object-contain" />}
         </div>
 
         <ApprovalBlock />

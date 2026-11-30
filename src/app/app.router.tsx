@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useParams } from 'react-router-dom'
 import { USER_ROLES } from '../modules/auth/auth.constants'
+import { APP_ROUTES } from './app.routes'
 import { GuestOnlyGuard } from '../modules/auth/guards/guest-only.guard'
 import { RequireAuthGuard } from '../modules/auth/guards/require-auth.guard'
 import { RequireRoleGuard } from '../modules/auth/guards/require-role.guard'
@@ -10,6 +11,7 @@ import { AdminLayout } from '../modules/common/layouts/admin-layout.component'
 import { PublicLayout } from '../modules/common/layouts/public-layout.component'
 import { ForbiddenPage, NotFoundPage } from '../modules/common/pages/status.page'
 import { FacultiesPage } from '../modules/faculties/pages/faculties.page'
+import { HomePage } from '../modules/home/pages/home.page'
 import { LecturerSchedulePage } from '../modules/reports/pages/lecturer-schedule.page'
 import { ScheduleViewPage } from '../modules/schedule/pages/schedule-view.page'
 
@@ -23,18 +25,36 @@ const lazyPage = <TModule,>(loader: () => Promise<TModule>, pick: (module: TModu
   )
 }
 
+/** Հին հղումները (`/schedule/<կուրս>/exams`) տանում են նոր բաժին։ */
+const LegacyExamsRedirect = () => {
+  const { cohortId } = useParams<{ cohortId: string }>()
+  return <Navigate to={APP_ROUTES.exams(cohortId ?? '')} replace />
+}
+
 export const appRouter = createBrowserRouter(
   [
     {
       element: <PublicLayout />,
       children: [
-        { index: true, element: <FacultiesPage /> },
+        { index: true, element: <HomePage /> },
+        { path: 'schedule', element: <FacultiesPage /> },
         { path: 'schedule/:cohortId', element: <ScheduleViewPage /> },
+        { path: 'schedule/:cohortId/exams', element: <LegacyExamsRedirect /> },
         {
-          path: 'schedule/:cohortId/exams',
-          element: lazyPage(() => import('../modules/exams/pages/exam-schedule.page'), (m) => m.ExamSchedulePage),
+          // Քննագրաֆիկը և դասախոսների դասացուցակը բաց են միայն մուտքից հետո։
+          element: <RequireAuthGuard />,
+          children: [
+            {
+              path: 'exams',
+              element: lazyPage(() => import('../modules/exams/pages/exams-index.page'), (m) => m.ExamsIndexPage),
+            },
+            {
+              path: 'exams/:cohortId',
+              element: lazyPage(() => import('../modules/exams/pages/exam-schedule.page'), (m) => m.ExamSchedulePage),
+            },
+            { path: 'lecturers', element: <LecturerSchedulePage /> },
+          ],
         },
-        { path: 'lecturers', element: <LecturerSchedulePage /> },
         { path: '403', element: <ForbiddenPage /> },
         {
           element: <GuestOnlyGuard />,
@@ -53,6 +73,10 @@ export const appRouter = createBrowserRouter(
             {
               path: 'schedule/:cohortId',
               element: lazyPage(() => import('../modules/schedule/pages/schedule-editor.page'), (m) => m.ScheduleEditorPage),
+            },
+            {
+              path: 'exams',
+              element: lazyPage(() => import('../modules/exams/pages/admin-exams.page'), (m) => m.AdminExamsPage),
             },
             {
               path: 'schedule/:cohortId/exams',

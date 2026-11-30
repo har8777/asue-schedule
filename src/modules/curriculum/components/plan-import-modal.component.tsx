@@ -4,10 +4,28 @@ import { Button } from '../../common/components/button.component'
 import { FormField, SegmentedControl } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
 import { getErrorMessage } from '../../common/http/http-error'
+import { CatalogImportPanel } from '../../catalog/components/catalog-import-panel.component'
+import type { CatalogType } from '../../catalog/catalog.types'
 import { curriculumRequests } from '../curriculum.requests'
 import { describeHours } from '../curriculum.constants'
 import type { PlanImportMode, PlanImportResult } from '../curriculum.types'
 import { downloadPlanTemplate, parsePlanWorkbook, type ParsedPlanFile } from '../services/plan-excel.service'
+
+/** Ներմուծման պատուհանի բաժինները՝ ուսումնական պլանը միշտ առաջինն է։ */
+type ImportCategory = 'plan' | CatalogType
+
+const IMPORT_CATEGORIES: { value: ImportCategory; label: string }[] = [
+  { value: 'plan', label: 'Ուսումնական պլան' },
+  { value: 'lecturer', label: 'Դասախոսներ' },
+  { value: 'subject', label: 'Դասընթացներ' },
+  { value: 'room', label: 'Լսարաններ' },
+]
+
+const CATALOG_TITLES: Record<CatalogType, string> = {
+  lecturer: 'Ներմուծել դասախոսներին Excel-ից',
+  subject: 'Ներմուծել դասընթացների ցանկը Excel-ից',
+  room: 'Ներմուծել լսարանները Excel-ից',
+}
 
 interface PlanImportModalProps {
   isOpen: boolean
@@ -17,6 +35,8 @@ interface PlanImportModalProps {
   templateDefaults: { facultyName: string; cohortNames: string[]; subjects: string[] }
   /** «ֆակուլտետ::կուրս» → կուրսի id՝ ֆայլի կուրսերը նախապես ստուգելու համար։ */
   knownCohortKeys: Map<string, string>
+  /** Կատեգորիաների ներմուծման թիրախ ֆակուլտետը (տես «Դասախոսներ», «Դասընթացներ», «Լսարաններ»)։ */
+  faculty: { id: string; name: string }
   onImported: () => Promise<void> | void
 }
 
@@ -28,9 +48,10 @@ export const cohortKey = (facultyName: string, cohortName: string): string =>
     .toLocaleLowerCase('hy')}`
 
 /**
- * Դասընթացների ներմուծում Excel-ից։ Ֆայլը նախ կարդացվում է բրաուզերում և ցուցադրվում
- * որպես նախադիտում (քանի տող, որ կուրսերի, ինչ սխալներ), և միայն հաստատելուց հետո
- * ուղարկվում սերվեր։ Ներմուծվածը մնում է **սևագրում**։
+ * Excel-ից ներմուծման պատուհան՝ չորս բաժինով. ուսումնական պլան (առաջինը, գործում է
+ * ինչպես նախկինում), դասախոսներ, դասընթացներ և լսարաններ։ Վերջին երեքը լրացնում են
+ * ֆակուլտետի տեղեկատուն և ֆայլը նախ ցույց են տալիս նախադիտմամբ։ Պլանի ներմուծվածը
+ * մնում է **սևագրում**, տեղեկատուինը՝ անմիջապես հասանելի է։
  */
 export const PlanImportModal = ({
   isOpen,
@@ -38,9 +59,11 @@ export const PlanImportModal = ({
   fallback,
   templateDefaults,
   knownCohortKeys,
+  faculty,
   onImported,
 }: PlanImportModalProps) => {
   const inputRef = useRef<HTMLInputElement>(null)
+  const [category, setCategory] = useState<ImportCategory>('plan')
   const [fileName, setFileName] = useState('')
   const [parsed, setParsed] = useState<ParsedPlanFile | null>(null)
   const [mode, setMode] = useState<PlanImportMode>('merge')
@@ -49,6 +72,7 @@ export const PlanImportModal = ({
   const [isBusy, setIsBusy] = useState(false)
 
   const reset = () => {
+    setCategory('plan')
     setFileName('')
     setParsed(null)
     setError('')
@@ -137,10 +161,18 @@ export const PlanImportModal = ({
       isOpen={isOpen}
       onClose={close}
       size="lg"
-      title="Ներմուծել դասընթացները Excel-ից"
-      description="Ներմուծվածը մնում է սևագրում՝ մինչև «Հաստատել» սեղմելը ոչ ոք չի տեսնում։"
+      title={category === 'plan' ? 'Ներմուծել դասընթացները Excel-ից' : CATALOG_TITLES[category]}
+      description={
+        category === 'plan'
+          ? 'Ներմուծվածը մնում է սևագրում՝ մինչև «Հաստատել» սեղմելը ոչ ոք չի տեսնում։'
+          : 'Ֆակուլտետի տեղեկատուն՝ Excel ֆայլից։ Ներմուծված անուններն անմիջապես հայտնվում են խմբագրիչների ցուցակներում։'
+      }
       footer={
-        result ? (
+        category !== 'plan' ? (
+          <Button variant="secondary" onClick={close}>
+            Փակել
+          </Button>
+        ) : result ? (
           <Button onClick={close}>Փակել</Button>
         ) : (
           <>
@@ -160,6 +192,17 @@ export const PlanImportModal = ({
       }
     >
       <div className="space-y-4">
+        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+          <SegmentedControl<ImportCategory>
+            value={category}
+            onChange={setCategory}
+            className="min-w-max"
+            options={IMPORT_CATEGORIES}
+          />
+        </div>
+
+        {category === 'plan' ? (
+          <>
         {!result && (
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -317,6 +360,10 @@ export const PlanImportModal = ({
               Դասընթացները գրվեցին սևագրում։ Տեսանելի դարձնելու համար սեղմեք «Հաստատել»։
             </p>
           </div>
+        )}
+          </>
+        ) : (
+          <CatalogImportPanel key={category} faculty={faculty} type={category} onImported={onImported} />
         )}
       </div>
     </Modal>

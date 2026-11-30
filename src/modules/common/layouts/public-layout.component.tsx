@@ -1,4 +1,4 @@
-import { CalendarDays, GraduationCap, LayoutDashboard, LogIn, UserRound } from 'lucide-react'
+import { CalendarDays, GraduationCap, LayoutDashboard, LogIn } from 'lucide-react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
@@ -33,14 +33,12 @@ export const PublicLayout = () => {
           </Link>
 
           <nav className="flex items-center gap-1">
-            <NavLink to={APP_ROUTES.home} end className={navLinkClass} title="Ֆակուլտետներ" aria-label="Ֆակուլտետներ">
+            <NavLink to={APP_ROUTES.schedules} className={navLinkClass} title="Դասացուցակներ" aria-label="Դասացուցակներ">
               <CalendarDays className="size-4" />
-              <span className="hidden sm:inline">Ֆակուլտետներ</span>
+              <span className="hidden sm:inline">Դասացուցակներ</span>
             </NavLink>
-            <NavLink to={APP_ROUTES.lecturers} className={navLinkClass} title="Դասախոսներ" aria-label="Դասախոսներ">
-              <UserRound className="size-4" />
-              <span className="hidden sm:inline">Դասախոսներ</span>
-            </NavLink>
+            {/* Քննագրաֆիկը և դասախոսների դասացուցակը մուտքի ենթակա են.
+                դրանք բացվում են գլխավոր էջի քարտերից՝ մուտք գործելուց հետո։ */}
           </nav>
 
           <ThemeToggle />

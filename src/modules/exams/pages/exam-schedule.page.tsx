@@ -1,6 +1,6 @@
 import { Eye, EyeOff, FileCheck2, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
 import { Button, ButtonLink } from '../../common/components/button.component'
@@ -12,13 +12,14 @@ import { getErrorMessage } from '../../common/http/http-error'
 import { ForbiddenPage } from '../../common/pages/status.page'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { ScheduleHeader } from '../../schedule/components/schedule-header.component'
-import { ScheduleSectionTabs } from '../../schedule/components/schedule-section-tabs.component'
 import { ExamFormModal } from '../components/exam-form-modal.component'
 import { ExamScheduleList } from '../components/exam-schedule-list.component'
 import { ExamExportMenu } from '../components/exam-schedule-export-menu.component'
 import { examsRequests } from '../exams.requests'
 import type { Exam } from '../exams.types'
+import { useAdminHeaderLabel } from '../../common/layouts/admin-layout.component'
 import { useCohortExams } from '../hooks/use-cohort-exams'
+
 
 interface ExamSchedulePageProps {
   /** Ադմինի բաժնում ներդիրները տանում են խմբագրման էջերին։ */
@@ -40,6 +41,8 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   const toast = useToast()
   const { schedule, error, isLoading, reload, applyExam, removeExam } = useCohortExams(cohortId)
   const { data: faculty } = useFaculty(schedule?.faculty.id)
+  // Ադմինի բաժնում վերնագիրը ցույց է տալիս ընթացիկ ֆակուլտետի անունը
+  useAdminHeaderLabel(isAdmin ? (schedule?.faculty.name ?? null) : undefined)
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Exam | null>(null)
 
@@ -76,11 +79,11 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
 
   return (
     <>
-      <ScheduleSectionTabs
-        className="print-hidden"
-        scheduleTo={isAdmin ? APP_ROUTES.admin.editor(cohort.id) : APP_ROUTES.schedule(cohort.id)}
-        examsTo={buildLink(cohort.id)}
-      />
+      <nav className="print-hidden mb-3 text-sm">
+        <Link to={APP_ROUTES.examsList} className="font-semibold text-brand-600 hover:underline">
+          ← Քննագրաֆիկ
+        </Link>
+      </nav>
       <ScheduleHeader
         facultyName={examFaculty.name}
         cohortName={cohort.name}

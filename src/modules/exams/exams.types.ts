@@ -27,6 +27,12 @@ export interface CohortExams {
   exams: Exam[]
 }
 
+/** Քննագրաֆիկի ցանկի համար. քանի քննություն ունի կուրսը։ */
+export interface ExamCohortSummary {
+  cohortId: string
+  count: number
+}
+
 export interface ExamPayload {
   streamId: string | null
   subject: string

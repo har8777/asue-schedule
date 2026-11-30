@@ -24,7 +24,11 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   approverSignature: '',
   partTimeHeadSignature: '',
   seal: '',
+  showLogo: false,
   showSignatures: false,
+  showApproverSignature: false,
+  showPartTimeHeadSignature: false,
+  showDeanSignature: false,
   slotTimes: DEFAULT_SLOT_TIMES,
 }
 
@@ -68,8 +72,21 @@ export class SettingsService {
         'Ստորագրողի ստորագրությունը',
       ),
       seal: this.readImage(body.seal, current.seal, 'Կնիքը'),
+      showLogo: body.showLogo === undefined ? current.showLogo : this.readFlag(body.showLogo, 'Լոգոյի ցուցադրումը'),
       showSignatures:
         body.showSignatures === undefined ? current.showSignatures : this.readFlag(body.showSignatures, 'Ստորագրությունների ցուցադրումը'),
+      showApproverSignature:
+        body.showApproverSignature === undefined
+          ? current.showApproverSignature
+          : this.readFlag(body.showApproverSignature, 'Հաստատողի ստորագրության ցուցադրումը'),
+      showPartTimeHeadSignature:
+        body.showPartTimeHeadSignature === undefined
+          ? current.showPartTimeHeadSignature
+          : this.readFlag(body.showPartTimeHeadSignature, 'Ստորագրողի ստորագրության ցուցադրումը'),
+      showDeanSignature:
+        body.showDeanSignature === undefined
+          ? current.showDeanSignature
+          : this.readFlag(body.showDeanSignature, 'Դեկանի ստորագրության ցուցադրումը'),
       slotTimes: body.slotTimes === undefined ? current.slotTimes : this.readSlotTimes(body.slotTimes),
     }
     this.repository.set(PUBLIC_SETTINGS_KEY, next)

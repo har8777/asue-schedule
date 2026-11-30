@@ -55,6 +55,7 @@ const faculty = faculties?.[0]
 const cohortId = faculty?.cohorts?.[0]?.id
 
 const pages = [
+  ['admin-exams-index', '/admin/exams'],
   ['admin-schedule-editor', `/admin/schedule/${cohortId}`],
   ['admin-exams', `/admin/schedule/${cohortId}/exams`],
   ['admin-curriculum', '/admin/curriculum'],

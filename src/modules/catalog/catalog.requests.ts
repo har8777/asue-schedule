@@ -1,5 +1,11 @@
 import { httpClient } from '../common/http/http-client'
-import type { CatalogImportRow, CatalogType, FacultyCatalog } from './catalog.types'
+import type {
+  CatalogImportItemRow,
+  CatalogImportOutcome,
+  CatalogImportRow,
+  CatalogType,
+  FacultyCatalog,
+} from './catalog.types'
 
 export const catalogRequests = {
   getForFaculty: async (facultyId: string): Promise<FacultyCatalog> =>
@@ -20,4 +26,11 @@ export const catalogRequests = {
 
   import: async (rows: CatalogImportRow[]): Promise<{ added: number; skipped: number }> =>
     (await httpClient.post<{ added: number; skipped: number }>('/catalog/import', { rows })).data,
+
+  /** Ֆակուլտետի տեղեկատուի խմբային ներմուծում (ֆակուլտետի ադմին կամ գլխավոր ադմին)։ */
+  importForFaculty: async (
+    facultyId: string,
+    payload: { type: CatalogType; rows: CatalogImportItemRow[] },
+  ): Promise<CatalogImportOutcome> =>
+    (await httpClient.post<CatalogImportOutcome>(`/faculties/${facultyId}/catalog/import`, payload)).data,
 }

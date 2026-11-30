@@ -29,9 +29,20 @@ export interface PublicSettings {
   partTimeHeadSignature: string
   seal: string
   /**
+   * Ցուցադրե՞լ լոգոն դասացուցակի փաստաթղթի վերևի ձախ անկյունում։ Նախնականը **ոչ** է.
+   * լոգոն պահվում է, բայց չի երևում, քանի դեռ գլխավոր ադմինը դիտմամբ չի միացրել։
+   */
+  showLogo: boolean
+  /**
    * Ցուցադրե՞լ ստորագրություններն ու կնիքը փաստաթղթում։ Նախնականը **ոչ** է,
    * որպեսզի դեռ չհաստատված դասացուցակը պատահաբար կնիքով դուրս չգա։
    */
   showSignatures: boolean
+  /** Ցուցադրե՞լ հաստատողի ստորագրությունը (երբ ընդհանուր ցուցադրումը միացված է)։ */
+  showApproverSignature: boolean
+  /** Ցուցադրե՞լ ակադեմիական կազմի բաժնի պետի ստորագրությունը։ */
+  showPartTimeHeadSignature: boolean
+  /** Ցուցադրե՞լ ֆակուլտետի դեկանի ստորագրությունը։ */
+  showDeanSignature: boolean
   slotTimes: Record<SlotKey, SlotTime>
 }

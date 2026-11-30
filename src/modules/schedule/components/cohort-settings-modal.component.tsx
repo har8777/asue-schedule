@@ -68,7 +68,7 @@ export const CohortSettingsModal = ({ isOpen, cohort, lessons, onClose, onSaved,
   const { control, register, handleSubmit, reset, getValues, formState } = useForm<CohortSettingsForm>({
     defaultValues: toFormValues(cohort),
   })
-  const { fields, append, remove } = useFieldArray({ control, name: 'streams' })
+  const { fields, append, remove } = useFieldArray({ control, name: 'streams', keyName: '_key' })
   const days = useWatch({ control, name: 'days' })
   const starts = useWatch({ control, name: 'daySlotStart' })
 
@@ -82,9 +82,29 @@ export const CohortSettingsModal = ({ isOpen, cohort, lessons, onClose, onSaved,
       toast.error('Ընտրեք առնվազն մեկ օր')
       return
     }
+    if (values.streams.some((stream) => !stream.name?.trim())) {
+      toast.error('Լրացրեք հոսքի անվանումը')
+      return
+    }
+
+    // Հոսքերի id-ները պարտադիր են սերվերի համար. բացակա կամ կրկնվող id-ի
+    // դեպքում ինքն ենք ստեղծում, որ «Հոսքի id» սխալով պահպանումը չկոտրվի։
+    const usedIds = new Set<string>()
+    const nextId = (): string => {
+      let number = 1
+      while (usedIds.has(`stream-${number}`)) number += 1
+      return `stream-${number}`
+    }
+    const streams = values.streams.map((stream) => {
+      let id = stream.id?.trim() ?? ''
+      if (!id || usedIds.has(id)) id = nextId()
+      usedIds.add(id)
+      return { id, name: stream.name.trim() }
+    })
+
     const settings: CohortSettings = {
       programName: values.programName.trim(),
-      streams: values.streams.map((stream) => ({ id: stream.id, name: stream.name.trim() })),
+      streams,
       days: selectedDays,
       daySlotStart: Object.fromEntries(
         selectedDays.filter((day) => values.daySlotStart[day] !== '1-2').map((day) => [day, values.daySlotStart[day]]),
@@ -203,7 +223,9 @@ export const CohortSettingsModal = ({ isOpen, cohort, lessons, onClose, onSaved,
           </div>
           <div className="flex flex-col gap-2">
             {fields.map((field, index) => (
-              <div key={field.id} className="flex items-center gap-2">
+              <div key={field._key} className="flex items-center gap-2">
+                {/* Հոսքի id-ն պահվում է ձևում, որ պահպանելիս այն չկորչի */}
+                <input type="hidden" {...register(`streams.${index}.id`)} />
                 <TextInput
                   aria-label={`Հոսք ${index + 1}`}
                   {...register(`streams.${index}.name`, { required: true, maxLength: 60 })}

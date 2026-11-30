@@ -34,4 +34,17 @@ export interface CatalogImportRow {
   floor?: string
 }
 
+/** Ֆակուլտետի տեղեկատուի խմբային ներմուծման մեկ տող։ */
+export interface CatalogImportItemRow {
+  name: string
+  floor?: string
+}
+
+/** Խմբային ներմուծման արդյունքը՝ քանի տող ավելացավ, քանիսը բաց թողնվեց։ */
+export interface CatalogImportOutcome {
+  added: number
+  skipped: number
+  catalog: FacultyCatalog
+}
+
 export const EMPTY_CATALOG: FacultyCatalog = { subjects: [], lecturers: [], rooms: [] }

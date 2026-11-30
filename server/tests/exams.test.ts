@@ -106,8 +106,13 @@ after(async () => {
 })
 
 describe('Քննագրաֆիկ', () => {
-  it('հրապարակված կուրսի քննագրաֆիկը հասանելի է առանց մուտքի', async () => {
-    const { status, body } = await api('GET', `/cohorts/${financeCohortId}/exams`)
+  it('քննագրաֆիկը փակ է անանունին և հասանելի է մուտքով', async () => {
+    assert.equal(
+      (await api('GET', `/cohorts/${financeCohortId}/exams`)).status,
+      401,
+      'Առանց մուտքի քննագրաֆիկը չի տրվում',
+    )
+    const { status, body } = await api('GET', `/cohorts/${financeCohortId}/exams`, { token: financeToken })
     assert.equal(status, 200)
     assert.equal(body.faculty.id, 'finance')
     assert.equal(body.cohort.id, financeCohortId)
@@ -124,9 +129,9 @@ describe('Քննագրաֆիկ', () => {
     assert.equal(created.body.kind, 'exam')
     assert.equal(created.body.streamId, null, 'Առանց հոսքի քննությունը ընդհանուր է կուրսի համար')
 
-    const publicAfterCreate = await api('GET', `/cohorts/${financeCohortId}/exams`)
-    assert.equal(publicAfterCreate.body.exams.length, 1)
-    assert.equal(publicAfterCreate.body.exams[0].id, created.body.id)
+    const afterCreate = await api('GET', `/cohorts/${financeCohortId}/exams`, { token: financeToken })
+    assert.equal(afterCreate.body.exams.length, 1)
+    assert.equal(afterCreate.body.exams[0].id, created.body.id)
 
     const updated = await api('PATCH', `/cohorts/${financeCohortId}/exams/${created.body.id}`, {
       token: financeToken,
@@ -147,7 +152,7 @@ describe('Քննագրաֆիկ', () => {
 
     const removed = await api('DELETE', `/cohorts/${financeCohortId}/exams/${created.body.id}`, { token: financeToken })
     assert.equal(removed.status, 204)
-    assert.equal((await api('GET', `/cohorts/${financeCohortId}/exams`)).body.exams.length, 0)
+    assert.equal((await api('GET', `/cohorts/${financeCohortId}/exams`, { token: financeToken })).body.exams.length, 0)
   })
 
   it('պահպանում է կուրսի ընտրված հոսքը', async () => {
@@ -158,8 +163,8 @@ describe('Քննագրաֆիկ', () => {
     assert.equal(created.status, 201)
     assert.equal(created.body.streamId, 'stream-1')
 
-    const publicExams = (await api('GET', `/cohorts/${financeCohortId}/exams`)).body.exams
-    assert.equal(publicExams.find((item: any) => item.id === created.body.id)?.streamId, 'stream-1')
+    const savedExams = (await api('GET', `/cohorts/${financeCohortId}/exams`, { token: financeToken })).body.exams
+    assert.equal(savedExams.find((item: any) => item.id === created.body.id)?.streamId, 'stream-1')
 
     assert.equal(
       (await api('DELETE', `/cohorts/${financeCohortId}/exams/${created.body.id}`, { token: financeToken })).status,
@@ -343,17 +348,31 @@ describe('Քննագրաֆիկ', () => {
     })
     assert.equal(saved.status, 201, 'Գլխավոր ադմինը կարող է լրացնել սևագիր կուրսը')
 
-    assert.equal((await api('GET', `/cohorts/${draftCohortId}/exams`)).status, 404, 'Սևագիրը չի երևում հանրությանը')
+    assert.equal(
+      (await api('GET', `/cohorts/${draftCohortId}/exams`)).status,
+      401,
+      'Առանց մուտքի սևագիրը չի տրվում',
+    )
     assert.equal(
       (await api('GET', `/cohorts/${draftCohortId}/exams`, { token: superToken })).status,
       200,
       'Գլխավոր ադմինը տեսնում է սևագիրը',
     )
+    assert.equal(
+      (await api('GET', `/cohorts/${draftCohortId}/exams`, { token: financeToken })).status,
+      200,
+      'Ֆակուլտետի ադմինը տեսնում է իր ֆակուլտետի սևագիրը',
+    )
+    assert.equal(
+      (await api('GET', `/cohorts/${draftCohortId}/exams`, { token: managementToken })).status,
+      404,
+      'Այլ ֆակուլտետի ադմինը սևագիրը չի տեսնում',
+    )
 
     assert.equal((await api('POST', `/cohorts/${draftCohortId}/publish`, { token: superToken })).status, 200)
-    const publicAfterPublish = await api('GET', `/cohorts/${draftCohortId}/exams`)
-    assert.equal(publicAfterPublish.status, 200)
-    assert.equal(publicAfterPublish.body.exams.length, 1)
+    const afterPublish = await api('GET', `/cohorts/${draftCohortId}/exams`, { token: managementToken })
+    assert.equal(afterPublish.status, 200, 'Հրապարակումից հետո տեսնում են բոլոր մուտք գործածները')
+    assert.equal(afterPublish.body.exams.length, 1)
   })
 
   it('քննության ստեղծումը, խմբագրումը և ջնջումը գրանցվում են պատմության մեջ', async () => {
@@ -435,5 +454,50 @@ describe('Քննագրաֆիկ', () => {
       MAX_EXAMS_PER_COHORT,
       'Սահմանաչափից ավել գրառում չի պահվում',
     )
+  })
+})
+
+describe('Քննագրաֆիկի ցանկը (summary)', () => {
+  const toCounts = (entries: { cohortId: string; count: number }[]): Map<string, number> =>
+    new Map(entries.map((entry) => [entry.cohortId, entry.count]))
+
+  it('ցանկը փակ է անանունին և ցույց է տալիս միայն թույլատրված կուրսերը', async () => {
+    const publicCohortId = financeSecondCohortId
+    db.run('DELETE FROM cohort_exams WHERE cohort_id = ?', publicCohortId)
+    for (const [date, room, lecturer] of [
+      ['2027-03-01', '501', 'Լ. Լազարյան'],
+      ['2027-03-02', '502', 'Լ. Լազարյան'],
+    ] as const) {
+      const saved = await api('POST', `/cohorts/${publicCohortId}/exams`, {
+        token: financeToken,
+        body: exam({ date, room, lecturer, subject: `Ցանկի առարկա ${room}` }),
+      })
+      assert.equal(saved.status, 201)
+    }
+
+    const draft = await api('POST', '/faculties/finance/cohorts', {
+      token: superToken,
+      body: { name: 'Ցանկի սևագիր կուրս', kind: 'year' },
+    })
+    assert.equal(draft.status, 201)
+    const draftCohortId = draft.body.id
+    const draftExam = await api('POST', `/cohorts/${draftCohortId}/exams`, {
+      token: superToken,
+      body: exam({ date: '2027-03-05', room: '503', lecturer: 'Ս. Սահակյան', subject: 'Սևագիր առարկա' }),
+    })
+    assert.equal(draftExam.status, 201)
+
+    assert.equal((await api('GET', '/exams/summary')).status, 401, 'Առանց մուտքի ցանկը փակ է')
+
+    const facultyAdmin = toCounts((await api('GET', '/exams/summary', { token: financeToken })).body)
+    assert.equal(facultyAdmin.get(publicCohortId), 2, 'Ֆակուլտետի ադմինը տեսնում է իր կուրսերը')
+    assert.equal(facultyAdmin.get(draftCohortId), 1, 'Ֆակուլտետի ադմինը տեսնում է իր սևագիրը')
+
+    const superAdmin = toCounts((await api('GET', '/exams/summary', { token: superToken })).body)
+    assert.equal(superAdmin.get(draftCohortId), 1, 'Գլխավոր ադմինը տեսնում է բոլորը')
+
+    const otherFacultyAdmin = toCounts((await api('GET', '/exams/summary', { token: managementToken })).body)
+    assert.equal(otherFacultyAdmin.has(publicCohortId), false, 'Ուրիշ ֆակուլտետի տվյալները չեն երևում')
+    assert.equal(otherFacultyAdmin.has(draftCohortId), false)
   })
 })

@@ -91,6 +91,31 @@ export class ExamsRepository {
     return this.db.get<{ value: number }>('SELECT COUNT(*) AS value FROM cohort_exams WHERE cohort_id = ?', cohortId)?.value ?? 0
   }
 
+  /**
+   * Քննությունների քանակը՝ ըստ կուրսի։ Օգտագործվում է «Քննագրաֆիկ» բաժնի ցանկում,
+   * որ երևա, թե որ կուրսերն արդեն ունեն գրաֆիկ։
+   */
+  countsByCohort(filter: { facultyId?: string; publishedOnly?: boolean } = {}): { cohortId: string; count: number }[] {
+    const conditions: string[] = []
+    const params: SqlParam[] = []
+    if (filter.publishedOnly) {
+      conditions.push('c.is_published = 1', 'f.is_published = 1')
+    }
+    if (filter.facultyId) {
+      conditions.push('c.faculty_id = ?')
+      params.push(filter.facultyId)
+    }
+    const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : ''
+    return this.db.all<{ cohortId: string; count: number }>(
+      `SELECT e.cohort_id AS cohortId, COUNT(*) AS count
+       FROM cohort_exams e
+       JOIN cohorts c ON c.id = e.cohort_id
+       JOIN faculties f ON f.id = c.faculty_id${where}
+       GROUP BY e.cohort_id`,
+      ...params,
+    )
+  }
+
   /** Գրառումները՝ ֆակուլտետի/կուրսի համատեքստով։ Բախումները ստուգվում են մեկ ֆակուլտետի և մեկ օրվա շրջանակում։ */
   findWithContext(filter: ConflictFilter = {}): ExamWithContext[] {
     const conditions: string[] = []
