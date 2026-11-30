@@ -6,10 +6,24 @@ import { Modal } from '../../common/components/modal.component'
 import { getErrorMessage } from '../../common/http/http-error'
 import { CatalogImportPanel } from '../../catalog/components/catalog-import-panel.component'
 import type { CatalogType } from '../../catalog/catalog.types'
+import { useSettings } from '../../settings/settings.context'
 import { curriculumRequests } from '../curriculum.requests'
 import { describeHours } from '../curriculum.constants'
 import type { PlanImportMode, PlanImportResult } from '../curriculum.types'
-import { downloadPlanTemplate, parsePlanWorkbook, type ParsedPlanFile } from '../services/plan-excel.service'
+import {
+  downloadPlanTemplate,
+  parsePlanWorkbook,
+  type ParsedPlanFile,
+  type PlanSemester,
+} from '../services/plan-excel.service'
+
+const SEMESTER_OPTIONS: { value: PlanSemester; label: string }[] = [
+  { value: 'first', label: '1-ին կիսամյակ' },
+  { value: 'second', label: '2-րդ կիսամյակ' },
+]
+
+/** «2-րդ կիսամյակ» գրված կարգավորումից ենթադրվում է, որ բեռնվում է 2-րդը։ */
+const guessSemester = (label: string): PlanSemester => (/2|երկրորդ|ii/i.test(label) ? 'second' : 'first')
 
 /** Ներմուծման պատուհանի բաժինները՝ ուսումնական պլանը միշտ առաջինն է։ */
 type ImportCategory = 'plan' | CatalogType
@@ -62,9 +76,12 @@ export const PlanImportModal = ({
   faculty,
   onImported,
 }: PlanImportModalProps) => {
+  const { settings } = useSettings()
   const inputRef = useRef<HTMLInputElement>(null)
   const [category, setCategory] = useState<ImportCategory>('plan')
   const [fileName, setFileName] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [semester, setSemester] = useState<PlanSemester>(() => guessSemester(settings.semesterLabel))
   const [parsed, setParsed] = useState<ParsedPlanFile | null>(null)
   const [mode, setMode] = useState<PlanImportMode>('merge')
   const [error, setError] = useState('')
@@ -74,6 +91,7 @@ export const PlanImportModal = ({
   const reset = () => {
     setCategory('plan')
     setFileName('')
+    setFile(null)
     setParsed(null)
     setError('')
     setResult(null)
@@ -86,20 +104,18 @@ export const PlanImportModal = ({
     onClose()
   }
 
-  const onPickFile = async (file: File | undefined) => {
-    if (!file) return
-    setFileName(file.name)
+  const readFile = async (next: File, nextSemester: PlanSemester) => {
     setError('')
     setResult(null)
     setParsed(null)
     setIsBusy(true)
     try {
-      const next = await parsePlanWorkbook(file, fallback)
-      if (next.rows.length === 0 && next.problems.length === 0) {
+      const sheet = await parsePlanWorkbook(next, nextSemester, fallback)
+      if (sheet.rows.length === 0 && sheet.problems.length === 0) {
         setError('Ֆայլում լրացված տողեր չկան։')
         return
       }
-      setParsed(next)
+      setParsed(sheet)
     } catch (parseError) {
       setError(parseError instanceof Error ? parseError.message : 'Ֆայլը կարդալ չհաջողվեց')
     } finally {
@@ -107,12 +123,25 @@ export const PlanImportModal = ({
     }
   }
 
+  const onPickFile = async (next: File | undefined) => {
+    if (!next) return
+    setFileName(next.name)
+    setFile(next)
+    await readFile(next, semester)
+  }
+
+  /** Կիսամյակը փոխելիս ֆայլը կարդացվում է նորից՝ ուրիշ ժամերի սյունակով։ */
+  const onSemester = async (next: PlanSemester) => {
+    setSemester(next)
+    if (file) await readFile(file, next)
+  }
+
   const onApply = async () => {
-    if (!parsed || parsed.rows.length === 0) return
+    if (!parsed || parsed.rowsForImport.length === 0) return
     setIsBusy(true)
     setError('')
     try {
-      const next = await curriculumRequests.import(parsed.rows, mode)
+      const next = await curriculumRequests.import(parsed.rowsForImport, mode)
       setResult(next)
       await onImported()
     } catch (requestError) {
@@ -135,7 +164,7 @@ export const PlanImportModal = ({
   const recognizedByKey = new Map<string, string>()
   const unknown: string[] = []
   if (parsed?.hasCohortColumns) {
-    for (const row of parsed.rows) {
+    for (const row of parsed.rowsForImport) {
       const key = cohortKey(row.facultyName ?? '', row.cohortName ?? '')
       const label = `${row.facultyName} — ${row.cohortName}`
       if (!knownCohortKeys.has(key)) {
@@ -151,10 +180,15 @@ export const PlanImportModal = ({
   }
   const recognized = [...recognizedByKey.values()]
   const importableCount = parsed
-    ? parsed.rows.filter(
+    ? parsed.rowsForImport.filter(
         (row) => !parsed.hasCohortColumns || knownCohortKeys.has(cohortKey(row.facultyName ?? '', row.cohortName ?? '')),
       ).length
     : 0
+  // Նախադիտման երեք խումբը՝ ժամերով, առանց ժամերի և չկարդացված
+  const readyCount = parsed?.rows.filter((row) => row.status === 'ready').length ?? 0
+  const zeroCount = parsed?.rows.filter((row) => row.status === 'zero').length ?? 0
+  const totalHours = parsed?.rows.reduce((sum, row) => sum + row.hours, 0) ?? 0
+  const warnings = parsed?.warnings ?? []
 
   return (
     <Modal
@@ -183,7 +217,7 @@ export const PlanImportModal = ({
               icon={<Upload className="size-4" />}
               onClick={onApply}
               isLoading={isBusy}
-              disabled={!parsed || parsed.rows.length === 0}
+              disabled={!parsed || parsed.rowsForImport.length === 0}
             >
               Ներմուծել{importableCount > 0 ? ` (${importableCount})` : ''}
             </Button>
@@ -210,15 +244,26 @@ export const PlanImportModal = ({
                 Ներբեռնել ձևանմուշը
               </Button>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Սյունակները՝ Ֆակուլտետ · Կուրս · Դասընթաց · Ժամաքանակ
+                Սյունակները ճանաչվում են վերնագրով՝ «Առարկաների անվանումը» և ժամերի սյունակները
               </span>
             </div>
+
+            <FormField
+              label="Կիսամյակ"
+              hint="Ընտրված կիսամյակի ժամերի սյունակն է դառնում առարկայի ժամաքանակը։"
+            >
+              <SegmentedControl<PlanSemester>
+                value={semester}
+                onChange={(next) => void onSemester(next)}
+                options={SEMESTER_OPTIONS}
+              />
+            </FormField>
 
             <FormField
               label="Excel ֆայլ"
               hint={
                 fallback
-                  ? `Եթե ֆայլում «Ֆակուլտետ» և «Կուրս» սյունակները չկան, տողերը կգրվեն «${fallback.label}»-ին։`
+                  ? `Ֆակուլտետն ու կուրսը ֆայլից չեն կարդացվում — տողերը կգրվեն «${fallback.label}»-ին։`
                   : 'Ֆայլը պետք է ունենա «Ֆակուլտետ» և «Կուրս» սյունակները։'
               }
             >
@@ -235,7 +280,7 @@ export const PlanImportModal = ({
               </label>
             </FormField>
 
-            {parsed && parsed.rows.length > 0 && (
+            {parsed && parsed.rowsForImport.length > 0 && (
               <FormField
                 label="Ռեժիմ"
                 hint={
@@ -267,8 +312,13 @@ export const PlanImportModal = ({
         {parsed && !result && (
           <div className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
             <p className="font-semibold">
-              Կարդացվեց {parsed.rows.length} դասընթաց
+              Կարդացվեց {parsed.rows.length} դասընթաց · {totalHours} ժամ
               {recognized.length > 0 && ` · ${recognized.length} կուրս`}
+            </p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              {readyCount} ժամերով
+              {zeroCount > 0 && ` · ${zeroCount} առանց ժամերի (0 ժամով կներմուծվեն)`}
+              {problems.length > 0 && ` · ${problems.length} չկարդացված`}
             </p>
             {recognized.length > 0 && (
               <ul className="mt-2 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
@@ -278,12 +328,27 @@ export const PlanImportModal = ({
                 {recognized.length > 8 && <li>• … և ևս {recognized.length - 8}</li>}
               </ul>
             )}
-            <ul className="mt-2 max-h-32 space-y-0.5 overflow-y-auto text-xs text-slate-500 dark:text-slate-400">
-              {parsed.rows.slice(0, 6).map((row) => (
-                <li key={`${row.line}-${row.subject}`}>
-                  {row.subject} — {row.hours} ժամ ({describeHours(row.hours)})
+            <ul className="mt-2 max-h-40 space-y-0.5 overflow-y-auto text-xs text-slate-500 dark:text-slate-400">
+              {parsed.rows.slice(0, 10).map((row) => (
+                <li key={`${row.line}-${row.subject}`} className={row.status === 'zero' ? 'text-amber-600 dark:text-amber-400' : undefined}>
+                  {row.subject} — {row.hours} ժամ{row.hours > 0 ? ` (${describeHours(row.hours)})` : ' (այլ կիսամյակի առարկա)'}
                 </li>
               ))}
+              {parsed.rows.length > 10 && <li>… և ևս {parsed.rows.length - 10}</li>}
+            </ul>
+          </div>
+        )}
+
+        {warnings.length > 0 && !result && (
+          <div className="rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-900/60">
+            <p className="font-semibold text-slate-700 dark:text-slate-200">
+              {warnings.length} զգուշացում — ներմուծմանը չեն խանգարում
+            </p>
+            <ul className="mt-1 max-h-28 space-y-0.5 overflow-y-auto text-slate-600 dark:text-slate-300">
+              {warnings.slice(0, 8).map((text) => (
+                <li key={text}>• {text}</li>
+              ))}
+              {warnings.length > 8 && <li>• … և ևս {warnings.length - 8}</li>}
             </ul>
           </div>
         )}
