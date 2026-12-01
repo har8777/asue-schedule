@@ -1,13 +1,14 @@
 import { Building2, DoorOpen, Eye, EyeOff, FileSpreadsheet, Pencil, Plus, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { ROLE_LABELS } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { ErrorState, PageLoader } from '../../common/components/feedback.component'
-import { FormField, SelectInput, TextInput } from '../../common/components/form-controls.component'
+import { ComboboxInput } from '../../common/components/combobox-input.component'
+import { FormField, SelectInput } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
 import { Badge, Card, PageHeader } from '../../common/components/page-header.component'
 import { useToast } from '../../common/components/toast.context'
@@ -30,10 +31,21 @@ import { groupCohorts } from '../../faculties/faculties.utils'
 const quickLinkClass =
   'flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-semibold shadow-sm transition-colors hover:border-brand-300 dark:border-slate-800 dark:bg-slate-900'
 
-const NewCohortModal = ({ faculty, onClose, onCreated }: { faculty: FacultyWithCohorts | null; onClose: () => void; onCreated: () => void }) => {
+const NewCohortModal = ({
+  faculty,
+  suggestions,
+  onClose,
+  onCreated,
+}: {
+  faculty: FacultyWithCohorts | null
+  /** Մյուս ֆակուլտետների կուրսերի անունները՝ որպես հուշում։ */
+  suggestions: string[]
+  onClose: () => void
+  onCreated: () => void
+}) => {
   const toast = useToast()
   const [divisionId, setDivisionId] = useState('')
-  const { register, handleSubmit, reset, formState } = useForm<{ name: string }>({ defaultValues: { name: '' } })
+  const { control, handleSubmit, reset, formState } = useForm<{ name: string }>({ defaultValues: { name: '' } })
 
   const onSubmit = async ({ name }: { name: string }) => {
     if (!faculty) return
@@ -72,7 +84,21 @@ const NewCohortModal = ({ faculty, onClose, onCreated }: { faculty: FacultyWithC
     >
       <form id="new-cohort-form" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
         <FormField label="Անվանում" error={formState.errors.name?.message} hint="Օր.՝ «Զբոսաշրջություն» կամ «6-րդ կուրս»">
-          <TextInput {...register('name', { required: 'Մուտքագրեք անվանումը', maxLength: { value: 80, message: 'Առավելագույնը 80 նիշ' } })} />
+          <Controller
+            control={control}
+            name="name"
+            rules={{ required: 'Մուտքագրեք անվանումը', maxLength: { value: 80, message: 'Առավելագույնը 80 նիշ' } }}
+            render={({ field }) => (
+              <ComboboxInput
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                options={suggestions}
+                hasError={Boolean(formState.errors.name)}
+                placeholder="Օր.՝ 1-ին կուրս"
+              />
+            )}
+          />
         </FormField>
         {(faculty?.divisions.length ?? 0) > 0 && (
           <FormField label="Որտեղ ավելացնել" hint="Կցված բաժինն ունի իր առանձին խումբը">
@@ -338,6 +364,9 @@ export const DashboardPage = () => {
       </div>
 
       <NewCohortModal
+        suggestions={[...new Set((data ?? []).flatMap((item) => item.cohorts.map((cohort) => cohort.name)))].sort((a, b) =>
+          a.localeCompare(b, 'hy'),
+        )}
         key={newCohortFaculty?.id ?? 'closed'}
         faculty={newCohortFaculty}
         onClose={() => setNewCohortFaculty(null)}
