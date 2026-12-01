@@ -1,15 +1,21 @@
-import { useLayoutEffect, useState, type CSSProperties } from 'react'
+import { Check } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../utils/classnames'
+import type { ReactNode } from 'react'
 
 /** Ընտրության տարբերակ։ Եթե disabledReason կա, տարբերակը ցուցադրվում է ոչ ակտիվ՝ պատճառով։ */
 export interface DropdownOption {
   value: string
+  /** Ցուցադրվող տեքստը, եթե տարբերվում է արժեքից (ընտրացանկի համար)։ */
+  label?: string
   disabledReason?: string
 }
 
-const DROPDOWN_MAX_HEIGHT = 240
-const DROPDOWN_GAP = 4
+const DROPDOWN_MAX_HEIGHT = 320
+const DROPDOWN_GAP = 6
+/** Էկրանի եզրից նվազագույն հեռավորությունը, որ ցուցակը չկպչի։ */
+const SCREEN_PADDING = 12
 
 /**
  * Ցուցակի դիրքը էկրանի նկատմամբ (fixed)։ Ցուցակը ցուցադրվում է portal-ով՝ պատուհանի
@@ -33,11 +39,17 @@ export const useDropdownPosition = (anchor: HTMLElement | null, isOpen: boolean)
       const spaceBelow = boundaryBottom - rect.bottom - DROPDOWN_GAP * 2
       const spaceAbove = rect.top - boundaryTop - DROPDOWN_GAP * 2
       const opensUp = spaceBelow < Math.min(DROPDOWN_MAX_HEIGHT, 160) && spaceAbove > spaceBelow
+      // Ցուցակը դաշտից նեղ չի լինում, բայց կարող է լայնանալ՝ երկար անունն ամբողջությամբ
+      // ցույց տալու համար։ Եթե աջում տեղ չկա, հավասարեցվում է աջ եզրով։
+      const roomRight = window.innerWidth - rect.left - SCREEN_PADDING
+      const maxWidth = Math.max(rect.width, Math.min(640, Math.max(roomRight, rect.width)))
+      const left = Math.min(rect.left, Math.max(SCREEN_PADDING, window.innerWidth - maxWidth - SCREEN_PADDING))
       setStyle({
         position: 'fixed',
-        left: rect.left,
-        width: rect.width,
-        maxHeight: Math.max(Math.min(DROPDOWN_MAX_HEIGHT, opensUp ? spaceAbove : spaceBelow), 80),
+        left,
+        minWidth: rect.width,
+        maxWidth,
+        maxHeight: Math.max(Math.min(DROPDOWN_MAX_HEIGHT, opensUp ? spaceAbove : spaceBelow), 120),
         ...(opensUp ? { bottom: window.innerHeight - rect.top + DROPDOWN_GAP } : { top: rect.bottom + DROPDOWN_GAP }),
       })
     }
@@ -58,6 +70,11 @@ interface DropdownListProps {
   style: CSSProperties
   options: DropdownOption[]
   highlightedValue?: string
+  /** Ընթացիկ ընտրվածը՝ նշվում է ✓-ով (ընտրացանկի համար)։ */
+  selectedValue?: string
+  /** Ցուցակի վերևում ցուցադրվող տարր (օր.՝ որոնման դաշտ)։ */
+  header?: ReactNode
+  emptyText?: string
   onSelect: (value: string) => void
 }
 
@@ -66,42 +83,77 @@ interface DropdownListProps {
  * ոչ ակտիվ տարբերակներ և որոշ բրաուզերներում «կախվում» է էկրանին պատուհանը փակելուց հետո։
  * Այստեղ ցուցակը React-ի մաս է և անհետանում է դաշտի հետ միասին։
  */
-export const DropdownList = ({ id, style, options, highlightedValue, onSelect }: DropdownListProps) =>
-  createPortal(
-    <ul
-      id={id}
-      role="listbox"
+export const DropdownList = ({
+  id,
+  style,
+  options,
+  highlightedValue,
+  selectedValue,
+  header,
+  emptyText,
+  onSelect,
+}: DropdownListProps) => {
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  // Ստեղնաշարով տեղաշարժվելիս ակտիվ տողը միշտ երևում է
+  useEffect(() => {
+    if (!highlightedValue) return
+    listRef.current?.querySelector('[data-highlighted="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [highlightedValue])
+
+  return createPortal(
+    <div
+      ref={listRef}
       style={style}
-      className="scrollbar-thin z-[70] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+      data-dropdown-list=""
+      className="scrollbar-thin z-[70] flex flex-col overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xl ring-1 ring-black/5 dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10"
     >
-      {options.map((option) => {
-        const isDisabled = Boolean(option.disabledReason)
-        const isHighlighted = !isDisabled && option.value === highlightedValue
-        return (
-          <li
-            key={option.value}
-            role="option"
-            aria-selected={isHighlighted}
-            aria-disabled={isDisabled}
-            // mousedown-ը, որ դաշտը չկորցնի ֆոկուսը մինչև ընտրությունը
-            onMouseDown={(event) => {
-              event.preventDefault()
-              if (!isDisabled) onSelect(option.value)
-            }}
-            className={cn(
-              'flex flex-col rounded-lg px-3 py-1.5 text-sm',
-              isDisabled ? 'cursor-not-allowed text-slate-400 dark:text-slate-500' : 'cursor-pointer hover:bg-brand-50 dark:hover:bg-slate-800',
-              isHighlighted && 'bg-brand-50 dark:bg-slate-800',
-            )}
-          >
-            <span className={cn(isDisabled && 'line-through')}>{option.value}</span>
-            {isDisabled && <span className="text-[11px] leading-tight">{option.disabledReason}</span>}
-          </li>
-        )
-      })}
-    </ul>,
+      {header}
+      <ul id={id} role="listbox" className="flex flex-col gap-0.5">
+        {options.map((option) => {
+          const isDisabled = Boolean(option.disabledReason)
+          const isHighlighted = !isDisabled && option.value === highlightedValue
+          const isSelected = selectedValue !== undefined && option.value === selectedValue
+          return (
+            <li
+              key={option.value}
+              role="option"
+              aria-selected={isSelected || isHighlighted}
+              aria-disabled={isDisabled}
+              data-highlighted={isHighlighted}
+              // mousedown-ը, որ դաշտը չկորցնի ֆոկուսը մինչև ընտրությունը
+              onMouseDown={(event) => {
+                event.preventDefault()
+                if (!isDisabled) onSelect(option.value)
+              }}
+              className={cn(
+                'flex items-start gap-2 rounded-lg px-3 py-2 text-sm leading-snug transition-colors',
+                isDisabled
+                  ? 'cursor-not-allowed text-slate-400 dark:text-slate-500'
+                  : 'cursor-pointer hover:bg-brand-50 dark:hover:bg-slate-800',
+                isHighlighted && 'bg-brand-50 dark:bg-slate-800',
+                isSelected && 'font-semibold text-brand-800 dark:text-brand-200',
+              )}
+            >
+              {selectedValue !== undefined && (
+                <Check className={cn('mt-0.5 size-4 shrink-0', isSelected ? 'opacity-100' : 'opacity-0')} />
+              )}
+              <span className="flex min-w-0 flex-1 flex-col">
+                {/* Երկար անունը չի կտրվում — փաթաթվում է, որ ամբողջությամբ երևա */}
+                <span className={cn('break-words', isDisabled && 'line-through')}>{option.label ?? option.value}</span>
+                {isDisabled && <span className="text-[11px] leading-tight">{option.disabledReason}</span>}
+              </span>
+            </li>
+          )
+        })}
+        {options.length === 0 && (
+          <li className="px-3 py-3 text-center text-sm text-slate-400">{emptyText ?? 'Համընկնում չկա'}</li>
+        )}
+      </ul>
+    </div>,
     document.body,
   )
+}
 
 /** Ստեղնաշարով տեղաշարժ ակտիվ տարբերակների միջև։ */
 export const moveHighlight = (enabled: DropdownOption[], current: number, delta: number): number =>
