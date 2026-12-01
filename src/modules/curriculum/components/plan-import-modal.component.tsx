@@ -4,7 +4,9 @@ import { Button } from '../../common/components/button.component'
 import { FormField, SegmentedControl } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
 import { getErrorMessage } from '../../common/http/http-error'
-import { CatalogImportPanel } from '../../catalog/components/catalog-import-panel.component'
+import { Link } from 'react-router-dom'
+import { APP_ROUTES } from '../../../app/app.routes'
+import { CATALOG_TYPE_LABELS } from '../../catalog/catalog.types'
 import type { CatalogType } from '../../catalog/catalog.types'
 import { curriculumRequests } from '../curriculum.requests'
 import { describeHours, PLAN_SEMESTERS, semesterName } from '../curriculum.constants'
@@ -36,7 +38,6 @@ interface PlanImportModalProps {
   /** «ֆակուլտետ::կուրս» → կուրսի id՝ ֆայլի կուրսերը նախապես ստուգելու համար։ */
   knownCohortKeys: Map<string, string>
   /** Կատեգորիաների ներմուծման թիրախ ֆակուլտետը (տես «Դասախոսներ», «Դասընթացներ», «Լսարաններ»)։ */
-  faculty: { id: string; name: string }
   onImported: () => Promise<void> | void
 }
 
@@ -59,7 +60,6 @@ export const PlanImportModal = ({
   fallback,
   templateDefaults,
   knownCohortKeys,
-  faculty,
   onImported,
 }: PlanImportModalProps) => {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -181,7 +181,7 @@ export const PlanImportModal = ({
       description={
         category === 'plan'
           ? 'Ներմուծվածը մնում է սևագրում՝ մինչև «Հաստատել» սեղմելը ոչ ոք չի տեսնում։'
-          : 'Ֆակուլտետի տեղեկատուն՝ Excel ֆայլից։ Ներմուծված անուններն անմիջապես հայտնվում են խմբագրիչների ցուցակներում։'
+          : 'Տեղեկատուի ներմուծումն անցնում է հաստատման էջով՝ «Տեղեկատու» բաժնում։'
       }
       footer={
         category !== 'plan' ? (
@@ -401,7 +401,20 @@ export const PlanImportModal = ({
         )}
           </>
         ) : (
-          <CatalogImportPanel key={category} faculty={faculty} type={category} onImported={onImported} />
+          <div className="space-y-2 rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-800">
+            <p className="font-semibold">{CATALOG_TYPE_LABELS[category]}ի ներմուծումը տեղափոխվել է «Տեղեկատու» էջ</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Այնտեղ ֆայլը նախ բացվում է հաստատման էջով՝ կարող եք նշել, ջնջել ավելորդ տողերը և ավելացնել միայն
+              ընտրվածները։
+            </p>
+            <Link
+              to={APP_ROUTES.admin.catalog}
+              onClick={onClose}
+              className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300"
+            >
+              Անցնել «Տեղեկատու» էջ
+            </Link>
+          </div>
         )}
       </div>
     </Modal>

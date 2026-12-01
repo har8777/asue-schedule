@@ -278,7 +278,6 @@ export const CurriculumPage = () => {
             subjects: catalog.data?.subjects.map((item) => item.name) ?? [],
           }}
           knownCohortKeys={knownCohortKeys}
-          faculty={{ id: facultyId, name: faculty?.name ?? '' }}
           onImported={async () => {
             // Պլանի ներմուծումից հետո թարմանում է պլանը, տեղեկատուի ներմուծումից՝ նաև ցուցակները
             await Promise.all([plan.reload(), catalog.reload()])
