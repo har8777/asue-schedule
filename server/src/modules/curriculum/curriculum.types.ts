@@ -60,6 +60,30 @@ export interface CohortPlanView {
   usage: SubjectUsage[]
 }
 
+/** Մեկ կուրսի պլանի վիճակը՝ ցուցակում արագ տեսնելու համար։ */
+export interface PlanStatusRow {
+  cohortId: string
+  cohortName: string
+  /** Կուրսն ինքը հրապարակված է, թե՞ դեռ սևագիր։ */
+  isCohortPublished: boolean
+  /** Առարկաների քանակը հաստատված պլանում՝ ըստ կիսամյակների։ */
+  publishedCounts: Record<PlanSemester, number>
+  /** Նույնը՝ սևագրում (super admin)։ */
+  draftCounts: Record<PlanSemester, number>
+  /** Պլանը երբևէ հաստատվե՞լ է։ */
+  isPublished: boolean
+  hasPendingChanges: boolean
+  publishedAt: string | null
+  updatedAt: string
+}
+
+export interface FacultyPlanStatus {
+  facultyId: string
+  facultyName: string
+  isFacultyPublished: boolean
+  cohorts: PlanStatusRow[]
+}
+
 /** Excel-ից ներմուծվող մեկ տող՝ ֆակուլտետ, կուրս, դասընթաց և կիսամյակային ժամաքանակ։ */
 export interface PlanImportRow {
   facultyName: string

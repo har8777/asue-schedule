@@ -30,6 +30,10 @@ import {
   type ParsedCatalogFile,
 } from '../services/catalog-excel.service'
 import { CatalogImportReview, type CatalogImportSelection } from '../components/catalog-import-review.component'
+import { PlanStatusOverview } from '../../curriculum/components/plan-status-overview.component'
+
+/** «Պլանների վիճակ» ներդիրը տեղեկատուի տեսակ չէ՝ առանձին տեսք է։ */
+const PLAN_STATUS_VIEW = 'planStatus' as const
 
 interface AddItemForm {
   name: string
@@ -50,7 +54,10 @@ export const CatalogPage = () => {
   const [selectedFacultyId, setSelectedFacultyId] = useState(user?.facultyId ?? '')
   const facultyId = isSuperAdmin ? selectedFacultyId || faculties.data?.[0]?.id || '' : (user?.facultyId ?? '')
   const [cohortId, setCohortId] = useState('')
-  const [type, setType] = useState<CatalogType>('subject')
+  // Չորրորդ ներդիրը տեղեկատուի տեսակ չէ՝ պլանների վիճակի ամփոփումն է
+  const [view, setView] = useState<CatalogType | typeof PLAN_STATUS_VIEW>('subject')
+  const isStatusView = view === PLAN_STATUS_VIEW
+  const type: CatalogType = isStatusView ? 'subject' : view
   const [filter, setFilter] = useState('')
   const [isImporting, setIsImporting] = useState(false)
   // Excel-ից կարդացածը սպասում է հաստատման՝ ոչինչ չի գրվում, մինչև «Հաստատել» չսեղմվի
@@ -65,7 +72,7 @@ export const CatalogPage = () => {
   const cohort = cohorts.find((item) => item.id === cohortId) ?? null
   const plan = useCohortPlan(cohort?.id ?? '')
   const planContent = isSuperAdmin ? (plan.data?.draft ?? null) : (plan.data?.published ?? null)
-  const isPlanView = Boolean(cohort) && type === 'subject'
+  const isPlanView = !isStatusView && Boolean(cohort) && type === 'subject'
 
   useEffect(() => {
     if (cohortId && !cohorts.some((item) => item.id === cohortId)) setCohortId('')
@@ -199,6 +206,7 @@ export const CatalogPage = () => {
         description="Առարկաներ, դասախոսներ և լսարաններ, որոնք առաջարկվում են դաս լրացնելիս"
         actions={
           !isPlanView &&
+          !isStatusView &&
           !staged &&
           canEditFaculty(facultyId) && (
             <>
@@ -232,7 +240,7 @@ export const CatalogPage = () => {
       />
 
       <Card className="mb-4 flex flex-col gap-3 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           {isSuperAdmin ? (
             <SelectInput value={facultyId} onChange={(event) => setSelectedFacultyId(event.target.value)} className="sm:w-72" aria-label="Ֆակուլտետ">
               {faculties.data?.map((faculty) => (
@@ -252,14 +260,17 @@ export const CatalogPage = () => {
               </option>
             ))}
           </SelectInput>
-          <SegmentedControl<CatalogType>
-            value={type}
-            onChange={setType}
+          <SegmentedControl<CatalogType | typeof PLAN_STATUS_VIEW>
+            value={view}
+            onChange={setView}
             className="sm:ml-auto"
-            options={(Object.keys(CATALOG_TYPE_LABELS) as CatalogType[]).map((key) => ({
-              value: key,
-              label: `${CATALOG_TYPE_LABELS[key]} (${catalog.data?.[LIST_KEY[key]].length ?? 0})`,
-            }))}
+            options={[
+              ...(Object.keys(CATALOG_TYPE_LABELS) as CatalogType[]).map((key) => ({
+                value: key as CatalogType | typeof PLAN_STATUS_VIEW,
+                label: `${CATALOG_TYPE_LABELS[key]} (${catalog.data?.[LIST_KEY[key]].length ?? 0})`,
+              })),
+              { value: PLAN_STATUS_VIEW, label: 'Պլանների վիճակ' },
+            ]}
           />
         </div>
 
@@ -272,7 +283,7 @@ export const CatalogPage = () => {
           </p>
         )}
 
-        {!isPlanView && !staged && canEditFaculty(facultyId) && (
+        {!isPlanView && !isStatusView && !staged && canEditFaculty(facultyId) && (
           <form onSubmit={handleSubmit(onAdd)} className="flex flex-col gap-2 sm:flex-row" noValidate>
             <TextInput
               placeholder={`Նոր ${CATALOG_TYPE_SINGULAR[type].toLowerCase()}`}
@@ -287,7 +298,9 @@ export const CatalogPage = () => {
         )}
       </Card>
 
-      {isPlanView ? (
+      {isStatusView ? (
+        <PlanStatusOverview initialFacultyId={facultyId} />
+      ) : isPlanView ? (
         <>
           {plan.isLoading && !plan.data && <PageLoader />}
           {plan.error && <ErrorState message={plan.error} onRetry={plan.reload} />}

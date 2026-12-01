@@ -36,6 +36,7 @@ import {
   PLAN_IMPORT_MODES,
   type CohortPlan,
   type CohortPlanView,
+  type FacultyPlanStatus,
   type PlanContent,
   type PlanImportCohortResult,
   type PlanImportMode,
@@ -139,6 +140,46 @@ export class CurriculumService {
   /** Գործող (հաստատված) առարկաները։ Չհաստատվածը ոչ մի տեղ չի երևում։ */
   getPublishedSubjects(cohortId: string): PlanSubject[] {
     return this.plans.findByCohort(cohortId)?.published?.subjects ?? []
+  }
+
+  /**
+   * Բոլոր կուրսերի պլանների վիճակը՝ մեկ հարցումով։ Ցույց է տալիս, թե որ պլանն է
+   * հաստատված, որը՝ ոչ, և որտեղ կան չհաստատված փոփոխություններ։
+   * Ֆակուլտետի ադմինը տեսնում է միայն իր ֆակուլտետը, առանց սևագրի մանրամասների։
+   */
+  getStatusOverview(user: AuthUser): FacultyPlanStatus[] {
+    const canSeeDraft = isSuperAdmin(user)
+    const plansByCohort = new Map(this.plans.findAll().map((plan) => [plan.cohortId, plan]))
+
+    return this.faculties
+      .findAll()
+      .filter((faculty) => canSeeDraft || user.facultyId === faculty.id)
+      .map((faculty) => ({
+        facultyId: faculty.id,
+        facultyName: faculty.name,
+        isFacultyPublished: faculty.isPublished,
+        cohorts: this.cohorts
+          .findByFaculty(faculty.id)
+          .filter((cohort) => canSeeDraft || cohort.isPublished)
+          .map((cohort) => {
+            const plan = plansByCohort.get(cohort.id) ?? null
+            const countBySemester = (subjects: PlanSubject[]): Record<PlanSemester, number> => ({
+              1: subjects.filter((item) => item.semester === 1).length,
+              2: subjects.filter((item) => item.semester === 2).length,
+            })
+            return {
+              cohortId: cohort.id,
+              cohortName: cohort.name,
+              isCohortPublished: cohort.isPublished,
+              publishedCounts: countBySemester(plan?.published?.subjects ?? []),
+              draftCounts: countBySemester(canSeeDraft ? (plan?.draft.subjects ?? []) : []),
+              isPublished: (plan?.published?.subjects.length ?? 0) > 0,
+              hasPendingChanges: canSeeDraft && plan !== null && !sameContent(plan.draft, plan.published),
+              publishedAt: plan?.publishedAt ?? null,
+              updatedAt: plan?.updatedAt ?? cohort.id,
+            }
+          }),
+      }))
   }
 
   getView(cohortId: string, user: AuthUser | null): CohortPlanView {

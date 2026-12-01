@@ -29,6 +29,8 @@ export const createCurriculumController = (curriculum: CurriculumService, guards
   return (
     new Router()
       .use(perCohort)
+      // Բոլոր կուրսերի պլանների վիճակը՝ հաստատված / չհաստատված
+      .get('/curriculum/status', guards.authenticate, (ctx) => curriculum.getStatusOverview(requireUser(ctx)))
       // Excel-ից դասընթացների ներմուծում՝ մեկ կամ մի քանի կուրսի համար միանգամից
       .post('/curriculum/import', ...onlySuperAdmin, (ctx) => curriculum.importSubjects(requireUser(ctx), ctx.body))
   )

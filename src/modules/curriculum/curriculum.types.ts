@@ -91,3 +91,23 @@ export interface PlanImportResult {
   totalAdded: number
   totalUpdated: number
 }
+
+/** Մեկ կուրսի պլանի վիճակը՝ ցուցակում արագ տեսնելու համար։ */
+export interface PlanStatusRow {
+  cohortId: string
+  cohortName: string
+  isCohortPublished: boolean
+  publishedCounts: Record<PlanSemester, number>
+  draftCounts: Record<PlanSemester, number>
+  isPublished: boolean
+  hasPendingChanges: boolean
+  publishedAt: string | null
+  updatedAt: string
+}
+
+export interface FacultyPlanStatus {
+  facultyId: string
+  facultyName: string
+  isFacultyPublished: boolean
+  cohorts: PlanStatusRow[]
+}
