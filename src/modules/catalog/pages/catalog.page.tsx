@@ -24,7 +24,12 @@ import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
 import { sortCohorts } from '../../schedule/schedule.utils'
 import { catalogRequests } from '../catalog.requests'
 import { CATALOG_TYPE_LABELS, CATALOG_TYPE_SINGULAR, EMPTY_CATALOG, type CatalogItem, type CatalogType } from '../catalog.types'
-import { downloadCatalogTemplate, parseCatalogWorkbook } from '../services/catalog-excel.service'
+import {
+  downloadCatalogItemsTemplate,
+  parseCatalogItemsWorkbook,
+  type ParsedCatalogFile,
+} from '../services/catalog-excel.service'
+import { CatalogImportReview, type CatalogImportSelection } from '../components/catalog-import-review.component'
 
 interface AddItemForm {
   name: string
@@ -48,6 +53,8 @@ export const CatalogPage = () => {
   const [type, setType] = useState<CatalogType>('subject')
   const [filter, setFilter] = useState('')
   const [isImporting, setIsImporting] = useState(false)
+  // Excel-ից կարդացածը սպասում է հաստատման՝ ոչինչ չի գրվում, մինչև «Հաստատել» չսեղմվի
+  const [staged, setStaged] = useState<ParsedCatalogFile | null>(null)
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const catalog = useAsyncData(() => (facultyId ? catalogRequests.getForFaculty(facultyId) : Promise.resolve(EMPTY_CATALOG)), [facultyId])
@@ -141,22 +148,39 @@ export const CatalogPage = () => {
     }
   }
 
-  const onImport = async (file: File) => {
+  /** Ֆայլը միայն կարդացվում է. տողերը ցուցադրվում են հաստատման էջում։ */
+  const onPickImportFile = async (file: File) => {
     setIsImporting(true)
     try {
-      const rows = await parseCatalogWorkbook(file)
-      if (rows.length === 0) {
-        toast.error('Ֆայլում համապատասխան տողեր չգտնվեցին (սյունակներ՝ Ֆակուլտետ, Տեսակ, Անվանում)')
+      const sheet = await parseCatalogItemsWorkbook(file, type)
+      if (sheet.rows.length === 0) {
+        toast.error('Ֆայլում ներմուծելու տողեր չգտնվեցին')
         return
       }
-      const result = await catalogRequests.import(rows)
-      toast.success(`Ավելացվեց ${result.added} տարր, բաց թողնվեց ${result.skipped} (արդեն կա կամ ֆակուլտետը չի գտնվել)`)
-      void catalog.reload()
+      setStaged(sheet)
     } catch (error) {
       toast.error(getErrorMessage(error, 'Excel ֆայլը կարդալ չհաջողվեց'))
     } finally {
       setIsImporting(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  /** Գրվում են **միայն նշված** տողերը։ */
+  const onConfirmImport = async (rows: CatalogImportSelection[]) => {
+    if (!facultyId) return
+    setIsImporting(true)
+    try {
+      const result = await catalogRequests.importForFaculty(facultyId, { type, rows })
+      catalog.setData(result.catalog)
+      toast.success(
+        `Ավելացվեց ${result.added} ${CATALOG_TYPE_SINGULAR[type]}${result.skipped > 0 ? `, բաց թողնվեց ${result.skipped}` : ''}`,
+      )
+      setStaged(null)
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Ներմուծումը ձախողվեց'))
+    } finally {
+      setIsImporting(false)
     }
   }
 
@@ -174,20 +198,33 @@ export const CatalogPage = () => {
         title="Տեղեկատու"
         description="Առարկաներ, դասախոսներ և լսարաններ, որոնք առաջարկվում են դաս լրացնելիս"
         actions={
-          isSuperAdmin && (
+          !isPlanView &&
+          !staged &&
+          canEditFaculty(facultyId) && (
             <>
-              <Button variant="ghost" size="sm" icon={<Download className="size-4" />} onClick={() => downloadCatalogTemplate(faculties.data?.map((f) => f.name) ?? [])}>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Download className="size-4" />}
+                onClick={() => void downloadCatalogItemsTemplate(type)}
+              >
                 Excel ձևանմուշ
               </Button>
-              <Button variant="secondary" size="sm" isLoading={isImporting} icon={<FileSpreadsheet className="size-4" />} onClick={() => fileInputRef.current?.click()}>
-                Ներմուծել Excel
+              <Button
+                variant="secondary"
+                size="sm"
+                isLoading={isImporting}
+                icon={<FileSpreadsheet className="size-4" />}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Ներմուծել {CATALOG_TYPE_LABELS[type].toLocaleLowerCase('hy')}
               </Button>
               <input
                 ref={fileInputRef}
                 type="file"
                 accept=".xlsx,.xls"
                 className="hidden"
-                onChange={(event) => event.target.files?.[0] && onImport(event.target.files[0])}
+                onChange={(event) => event.target.files?.[0] && void onPickImportFile(event.target.files[0])}
               />
             </>
           )
@@ -235,7 +272,7 @@ export const CatalogPage = () => {
           </p>
         )}
 
-        {!isPlanView && canEditFaculty(facultyId) && (
+        {!isPlanView && !staged && canEditFaculty(facultyId) && (
           <form onSubmit={handleSubmit(onAdd)} className="flex flex-col gap-2 sm:flex-row" noValidate>
             <TextInput
               placeholder={`Նոր ${CATALOG_TYPE_SINGULAR[type].toLowerCase()}`}
@@ -293,6 +330,18 @@ export const CatalogPage = () => {
         </>
       ) : (
         <>
+      {staged ? (
+        <CatalogImportReview
+          type={type}
+          facultyName={facultyName}
+          sheet={staged}
+          existingNames={(catalog.data?.[LIST_KEY[type]] ?? []).map((item) => item.name)}
+          isBusy={isImporting}
+          onCancel={() => setStaged(null)}
+          onConfirm={(rows) => void onConfirmImport(rows)}
+        />
+      ) : (
+        <>
       {type === 'lecturer' && (
         <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
           Դասախոսների ցանկը ընդհանուր է բոլոր ֆակուլտետների համար — մեկ անգամ ներմուծելուց հետո երևում է ամենուր։
@@ -332,6 +381,8 @@ export const CatalogPage = () => {
           </li>
         ))}
       </ul>
+        </>
+      )}
         </>
       )}
 
