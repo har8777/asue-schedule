@@ -1,5 +1,6 @@
 import { httpClient } from '../common/http/http-client'
 import type { PlanSemester } from './curriculum.constants'
+import type { FacultyPlanStatus } from './curriculum.types'
 import type {
   CohortPlanView,
   PlanContent,
@@ -39,4 +40,8 @@ export const curriculumRequests = {
         rows: rows.map(({ line: _line, ...row }) => row),
       })
     ).data,
+
+  /** Բոլոր կուրսերի պլանների վիճակը՝ հաստատված / չհաստատված։ */
+  status: async (): Promise<FacultyPlanStatus[]> =>
+    (await httpClient.get<FacultyPlanStatus[]>('/curriculum/status')).data,
 }

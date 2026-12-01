@@ -1,5 +1,6 @@
 import { CalendarClock, CheckCircle2, ClipboardList, FileSpreadsheet, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { useConfirm } from '../../common/components/confirm.context'
@@ -36,8 +37,10 @@ export const CurriculumPage = () => {
   const toast = useToast()
   const confirm = useConfirm()
   const faculties = useFaculties()
+  // «Պլանների վիճակ» ցուցակից գալիս են ?cohortId=... հղումով
+  const [searchParams, setSearchParams] = useSearchParams()
   const [selectedFacultyId, setSelectedFacultyId] = useState(user?.facultyId ?? '')
-  const [cohortId, setCohortId] = useState('')
+  const [cohortId, setCohortId] = useState(searchParams.get('cohortId') ?? '')
   const [tab, setTab] = useState<PlanTab>('subjects')
   const [isSaving, setIsSaving] = useState(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
@@ -51,6 +54,19 @@ export const CurriculumPage = () => {
     () => (facultyId ? catalogRequests.getForFaculty(facultyId) : Promise.resolve(null)),
     [facultyId],
   )
+
+  // Հղումով եկած կուրսի ֆակուլտետը ընտրվում է ինքնաշխատ
+  useEffect(() => {
+    const linked = searchParams.get('cohortId')
+    if (!linked || !faculties.data) return
+    const owner = faculties.data.find((item) => item.cohorts.some((entry) => entry.id === linked))
+    if (owner) {
+      setSelectedFacultyId(owner.id)
+      setCohortId(linked)
+    }
+    searchParams.delete('cohortId')
+    setSearchParams(searchParams, { replace: true })
+  }, [faculties.data, searchParams, setSearchParams])
 
   useEffect(() => {
     if (cohorts.length > 0 && !cohorts.some((item) => item.id === cohortId)) setCohortId(cohorts[0].id)

@@ -286,4 +286,36 @@ describe('Ուսումնական պլան', () => {
     assert.equal(discarded.body.hasPendingChanges, false)
     assert.ok(!discarded.body.draft.subjects.some((item: any) => item.subject === 'Ժամանակավոր'))
   })
+
+  /** «Պլանների վիճակ» ցուցակը՝ որ կուրսի պլանն է հաստատված, որը՝ ոչ։ */
+  describe('Պլանների վիճակը', () => {
+    const findRow = (body: any[], id: string): any =>
+      body.flatMap((faculty) => faculty.cohorts).find((row: any) => row.cohortId === id)
+
+    it('ցույց է տալիս հաստատված պլանը և դրա առարկաների քանակը', async () => {
+      const { status, body } = await api('GET', '/curriculum/status', { token: superToken })
+      assert.equal(status, 200)
+      const row = findRow(body, cohortId)
+      assert.equal(row.isPublished, true)
+      assert.equal(row.hasPendingChanges, false)
+      assert.ok(row.publishedCounts['1'] + row.publishedCounts['2'] > 0)
+    })
+
+    it('սևագրի փոփոխությունից հետո դառնում է «չհաստատված»', async () => {
+      await api('POST', `/cohorts/${cohortId}/plan/subjects`, {
+        token: superToken,
+        body: { subject: 'Վիճակի ստուգում', hours: 32, semester: 2 },
+      })
+      const { body } = await api('GET', '/curriculum/status', { token: superToken })
+      const row = findRow(body, cohortId)
+      assert.equal(row.hasPendingChanges, true)
+      // Չհաստատված վիճակում ցուցադրվում են սևագրի թվերը
+      assert.equal(row.draftCounts['2'], row.publishedCounts['2'] + 1)
+      await api('POST', `/cohorts/${cohortId}/plan/discard`, { token: superToken })
+    })
+
+    it('անանուն օգտատերը ցուցակը չի տեսնում', async () => {
+      assert.equal((await api('GET', '/curriculum/status')).status, 401)
+    })
+  })
 })
