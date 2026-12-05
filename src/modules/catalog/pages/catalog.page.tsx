@@ -159,7 +159,7 @@ export const CatalogPage = () => {
         plan.setData(await curriculumRequests.updateDraft(cohort.id, { subjects: [] }))
         toast.success(`Ջնջվեց ${planContent?.subjects.length ?? 0} դասընթաց։ Փոփոխությունը սևագրում է՝ սեղմեք «Հաստատել»։`)
       } else {
-        const result = await catalogRequests.removeMany(items.map((item) => item.id), facultyId)
+        const result = await catalogRequests.removeMany(ownItems.map((item) => item.id), facultyId)
         catalog.setData(result.catalog)
         toast.success(`Ջնջվեց ${result.removed} տարր`)
       }
@@ -209,7 +209,9 @@ export const CatalogPage = () => {
 
   const facultyName = faculties.data?.find((item) => item.id === facultyId)?.name ?? ''
   const planSubjectCount = planContent?.subjects.length ?? 0
-  const bulkCount = isPlanView ? planSubjectCount : items.length
+  // Տրամադրված լսարանը ուրիշ ֆակուլտետինն է՝ խմբային ջնջումը չի վերաբերում
+  const ownItems = useMemo(() => items.filter((item) => !item.grantedFrom), [items])
+  const bulkCount = isPlanView ? planSubjectCount : ownItems.length
   const isFiltered = !isPlanView && filter.trim().length > 0
   const canBulkDelete = (isPlanView ? isSuperAdmin : canEditFaculty(facultyId)) && bulkCount > 0
 
