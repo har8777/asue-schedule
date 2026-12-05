@@ -27,7 +27,8 @@ export const MIN_STREAMS = 1
  * մոդելում չկան. 3+ մասի դեպքում բախումների հաշվարկը սխալ կլիներ, ուստի սերվերը
  * նման դաս չի ընդունում։
  */
-export const MAX_LESSON_PARTS = 2
+/** Վանդակի մասերի առավելագույն քանակը (համարիչ/հայտարար՝ 2, ընտրովի խումբ՝ ավելին)։ */
+export const MAX_LESSON_PARTS = 8
 
 export interface SlotTime {
   start: string

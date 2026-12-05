@@ -2,6 +2,7 @@ import type { Range, WorkSheet } from 'xlsx'
 import type { PublicSettings } from '../../settings/settings.types'
 import { toFileName } from '../../common/utils/download'
 import { buildOfficialRows, collectSlots, formatDate } from '../schedule.calendar'
+import { subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { DAY_LABELS, type DayKey } from '../schedule.constants'
 import { buildDocumentSubtitle } from '../schedule.official'
 import type { Cohort, CohortStream, Lesson } from '../schedule.types'
@@ -102,7 +103,12 @@ export const buildOfficialSheet = (
       row.date ? formatDate(row.date) : (DAY_LABELS[row.day as DayKey] ?? row.day),
     ]
     row.cells.forEach((cell) => {
-      line.push(cell.part?.subject ?? '', cell.part?.lecturers.join('\n') ?? '', cell.part?.rooms.join('\n') ?? '')
+      // «/կN» կոդը ցուցակի համար է, ձևաթղթում երևում է մաքուր անունը
+      line.push(
+        cell.part?.subject ? subjectWithoutGroup(cell.part.subject) : '',
+        cell.part?.lecturers.join('\n') ?? '',
+        cell.part?.rooms.join('\n') ?? '',
+      )
     })
     data.push(line)
   })

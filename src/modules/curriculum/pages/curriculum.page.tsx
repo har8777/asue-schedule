@@ -22,6 +22,10 @@ import { curriculumRequests } from '../curriculum.requests'
 import { semesterName, type PlanSemester } from '../curriculum.constants'
 import type { PlanContent } from '../curriculum.types'
 import { useCohortPlan } from '../hooks/use-cohort-plan'
+import { PlanStatusOverview } from '../components/plan-status-overview.component'
+
+/** Կուրսի ընտրիչի «Բոլորը» արժեքը՝ բոլոր պլանները մեկ հայացքով տեսնելու համար։ */
+const ALL_COHORTS = '__all__'
 
 type PlanTab = 'subjects' | 'grid'
 
@@ -48,7 +52,9 @@ export const CurriculumPage = () => {
   const facultyId = isSuperAdmin ? selectedFacultyId || faculties.data?.[0]?.id || '' : (user?.facultyId ?? '')
   const faculty = faculties.data?.find((item) => item.id === facultyId)
   const cohorts = useMemo(() => sortCohorts(faculty?.cohorts ?? []), [faculty])
-  const cohort = cohorts.find((item) => item.id === cohortId) ?? cohorts[0]
+  // «Բոլոր կուրսերը»՝ դիտման տեսք. ցույց է տալիս բոլոր պլանների վիճակը
+  const isAllCohorts = cohortId === ALL_COHORTS
+  const cohort = isAllCohorts ? undefined : (cohorts.find((item) => item.id === cohortId) ?? cohorts[0])
   const plan = useCohortPlan(cohort?.id ?? '')
   const catalog = useAsyncData(
     () => (facultyId ? catalogRequests.getForFaculty(facultyId) : Promise.resolve(null)),
@@ -70,6 +76,7 @@ export const CurriculumPage = () => {
 
   useEffect(() => {
     const first = cohorts[0]
+    if (cohortId === ALL_COHORTS) return
     if (first && !cohorts.some((item) => item.id === cohortId)) setCohortId(first.id)
   }, [cohorts, cohortId])
 
@@ -218,11 +225,13 @@ export const CurriculumPage = () => {
             <p className="text-sm font-semibold">{faculty?.name}</p>
           )}
           <SelectInput
-            value={cohort?.id ?? ''}
+            value={isAllCohorts ? ALL_COHORTS : (cohort?.id ?? '')}
             onChange={(event) => setCohortId(event.target.value)}
             className="sm:w-64"
             aria-label="Կուրս"
           >
+            {/* Բոլորը՝ միայն դիտելու համար. ամեն կուրսի պլանը ներմուծվում է առանձին */}
+            <option value={ALL_COHORTS}>Բոլոր կուրսերը (դիտում)</option>
             {cohorts.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
@@ -255,10 +264,13 @@ export const CurriculumPage = () => {
         )}
       </Card>
 
-      {plan.isLoading && !plan.data && <PageLoader />}
-      {plan.error && <ErrorState message={plan.error} onRetry={plan.reload} />}
+      {/* «Բոլոր կուրսերը»՝ դիտման տեսք բոլոր պլանների վիճակով */}
+      {isAllCohorts && <PlanStatusOverview initialFacultyId={facultyId} />}
 
-      {plan.data && cohort && (
+      {!isAllCohorts && plan.isLoading && !plan.data && <PageLoader />}
+      {!isAllCohorts && plan.error && <ErrorState message={plan.error} onRetry={plan.reload} />}
+
+      {!isAllCohorts && plan.data && cohort && (
         <Card className="p-4">
           {tab === 'subjects' || !isSuperAdmin ? (
             <PlanSubjectsEditor
@@ -277,7 +289,7 @@ export const CurriculumPage = () => {
         </Card>
       )}
 
-      {plan.data && !cohort && (
+      {!isAllCohorts && plan.data && !cohort && (
         <Card className="flex items-center gap-3 p-5 text-sm text-slate-500 dark:text-slate-400">
           <ClipboardList className="size-5" />
           Այս ֆակուլտետում կուրսեր դեռ չկան։

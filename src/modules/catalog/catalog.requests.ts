@@ -46,7 +46,14 @@ export const catalogRequests = {
   /** Ֆակուլտետի տեղեկատուի խմբային ներմուծում (ֆակուլտետի ադմին կամ գլխավոր ադմին)։ */
   importForFaculty: async (
     facultyId: string,
-    payload: { type: CatalogType; rows: CatalogImportItemRow[] },
+    payload: {
+      type: CatalogType
+      rows: CatalogImportItemRow[]
+      /** `replace`՝ հինը ջնջվում է, նորը գրվում։ Նախնականը՝ `merge`։ */
+      mode?: 'merge' | 'replace'
+      /** `all`՝ կիրառվում է բոլոր ֆակուլտետներում (միայն գլխավոր ադմին)։ */
+      scope?: 'faculty' | 'all'
+    },
   ): Promise<CatalogImportOutcome> =>
     (await httpClient.post<CatalogImportOutcome>(`/faculties/${facultyId}/catalog/import`, payload)).data,
 }

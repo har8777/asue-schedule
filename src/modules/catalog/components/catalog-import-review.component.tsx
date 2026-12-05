@@ -1,7 +1,8 @@
-import { Check, CheckSquare, Square, Trash2, X } from 'lucide-react'
+import { Check, CheckSquare, RefreshCw, Square, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button } from '../../common/components/button.component'
 import { Card } from '../../common/components/page-header.component'
+import { DangerConfirmModal } from '../../common/components/danger-confirm-modal.component'
 import { TextInput } from '../../common/components/form-controls.component'
 import { CATALOG_TYPE_LABELS, type CatalogType } from '../catalog.types'
 import { normalizeCatalogName, type ParsedCatalogFile } from '../services/catalog-excel.service'
@@ -18,8 +19,10 @@ interface CatalogImportReviewProps {
   /** Արդեն տեղեկատուում եղած անունները՝ նոր տողերը առանձնացնելու համար։ */
   existingNames: string[]
   isBusy: boolean
+  /** Գլխավոր ադմինը կարող է ներմուծել բոլոր ֆակուլտետների համար։ */
+  canImportAll?: boolean
   onCancel: () => void
-  onConfirm: (rows: CatalogImportSelection[]) => void
+  onConfirm: (rows: CatalogImportSelection[], options: { mode: 'merge' | 'replace'; scope: 'faculty' | 'all' }) => void
 }
 
 interface StagedRow {
@@ -47,6 +50,7 @@ export const CatalogImportReview = ({
   sheet,
   existingNames,
   isBusy,
+  canImportAll,
   onCancel,
   onConfirm,
 }: CatalogImportReviewProps) => {
@@ -64,6 +68,8 @@ export const CatalogImportReview = ({
   )
 
   const [rows, setRows] = useState<StagedRow[]>(initial)
+  const [scope, setScope] = useState<'faculty' | 'all'>('faculty')
+  const [isReplaceOpen, setIsReplaceOpen] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(
     () => new Set(initial.filter((row) => !row.isExisting).map((row) => row.key)),
   )
@@ -210,24 +216,82 @@ export const CatalogImportReview = ({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+      {/* Ներմուծման ընդգրկույթը՝ միայն այս ֆակուլտետո՞ւմ, թե՞ բոլորում */}
+      {canImportAll && (
+        <label className="mt-3 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60">
+          <input
+            type="checkbox"
+            checked={scope === 'all'}
+            onChange={(event) => setScope(event.target.checked ? 'all' : 'faculty')}
+            className="mt-0.5 size-4 cursor-pointer accent-brand-600"
+          />
+          <span>
+            <b>Բոլոր ֆակուլտետներում</b>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">
+              {type === 'lecturer'
+                ? 'Դասախոսների ցանկը համալսարանական է՝ արդեն երևում է բոլոր ֆակուլտետներում'
+                : 'Նույն ցանկը կգրվի բոլոր ֆակուլտետների տեղեկատուում'}
+            </span>
+          </span>
+        </label>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
         <p className="text-sm font-semibold">
           Նշված է {selected.length} / {rows.length}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={onCancel} disabled={isBusy}>
             Չեղարկել
           </Button>
+          {/* Հինը մնում է, նորերը ավելանում են */}
           <Button
             icon={<Check className="size-4" />}
             isLoading={isBusy}
             disabled={selected.length === 0}
-            onClick={() => onConfirm(selected.map((row) => ({ name: row.name, floor: row.floor })))}
+            onClick={() => onConfirm(selected.map((row) => ({ name: row.name, floor: row.floor })), { mode: 'merge', scope })}
           >
-            Հաստատել ներմուծումը ({selected.length})
+            Ավելացնել եղածին ({selected.length})
+          </Button>
+          {/* Հինը ամբողջովին ջնջվում է՝ բազայում կրկնություն չի կուտակվում */}
+          <Button
+            variant="danger"
+            icon={<RefreshCw className="size-4" />}
+            isLoading={isBusy}
+            disabled={selected.length === 0}
+            onClick={() => setIsReplaceOpen(true)}
+          >
+            Փոխարինել ցուցակը ({selected.length})
           </Button>
         </div>
       </div>
+
+      <DangerConfirmModal
+        isOpen={isReplaceOpen}
+        onClose={() => setIsReplaceOpen(false)}
+        onConfirm={() => {
+          setIsReplaceOpen(false)
+          onConfirm(selected.map((row) => ({ name: row.name, floor: row.floor })), { mode: 'replace', scope })
+        }}
+        title="Փոխարինե՞լ ամբողջ ցուցակը"
+        phrase="ՓՈԽԱՐԻՆԵԼ"
+        confirmText={`Փոխարինել (${selected.length})`}
+        message={
+          <>
+            {scope === 'all' ? (
+              <>
+                <b>Բոլոր ֆակուլտետների</b> {CATALOG_TYPE_LABELS[type].toLowerCase()}ի ցուցակը կջնջվի
+              </>
+            ) : (
+              <>
+                «{facultyName}»-ի {CATALOG_TYPE_LABELS[type].toLowerCase()}ի ցուցակը կջնջվի
+              </>
+            )}{' '}
+            և կփոխարինվի այս <b>{selected.length}</b> տողով։ Արդեն կազմված դասացուցակի դասերը չեն փոխվում, բայց
+            ջնջված անունները ցուցակում այլևս չեն լինի։
+          </>
+        }
+      />
     </Card>
   )
 }

@@ -1,5 +1,5 @@
 import { DoorOpen, UserRound } from 'lucide-react'
-import { subjectGroupLabel, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
+import { subjectGroupCode, subjectGroupLabel, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
 import { partLabel } from '../schedule.constants'
 import type { LessonPart } from '../schedule.types'
@@ -16,15 +16,32 @@ const PART_COLORS = [
 
 /** Դասի բովանդակությունը՝ առարկա, դասախոս(ներ), լսարան(ներ)։ Բաժանված դասի մասերը ցուցադրվում են իրար տակ։ */
 export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
-  const isSplit = parts.length > 1
+  /**
+   * Ընտրովի խումբը մեկ վանդակում ցույց է տալիս իր բոլոր տարբերակները, ուստի
+   * «Համարիչ/Հայտարար» պիտակները այնտեղ տեղին չեն — դրանք միաժամանակ են։
+   */
+  const codes = parts.filter((part) => part.subject).map((part) => subjectGroupCode(part.subject))
+  const firstCode = codes[0]
+  const isElective = codes.length > 1 && Boolean(firstCode) && codes.every((code) => code === firstCode)
+  const isSplit = parts.length > 1 && !isElective
   return (
-    <div className={cn('flex flex-col', isSplit && 'divide-y divide-dashed divide-slate-200 dark:divide-slate-700')}>
+    <div
+      className={cn(
+        'flex flex-col',
+        (isSplit || isElective) && 'divide-y divide-dashed divide-slate-200 dark:divide-slate-700',
+      )}
+    >
+      {isElective && (
+        <span className="mb-0.5 w-fit rounded bg-violet-100 px-1.5 py-px text-[10px] font-bold text-violet-800 dark:bg-violet-900/40 dark:text-violet-200">
+          Ընտրովի {firstCode}
+        </span>
+      )}
       {parts.map((part, index) => (
         <div
           key={index}
           className={cn(
             'flex flex-col gap-0.5 text-left',
-            isSplit && 'py-1 first:pt-0 last:pb-0',
+            (isSplit || isElective) && 'py-1 first:pt-0 last:pb-0',
             // Դատարկ կեսը ներկվում է մոխրագույն՝ ինչպես դատարկ վանդակները
             isSplit && !part.subject.trim() && '-mx-2 rounded bg-slate-100 px-2 dark:bg-slate-800/70',
           )}
@@ -42,7 +59,7 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
           {part.subject ? (
             <>
               {/* «/կ5»-ով առարկան ընտրովի/լեզվի խումբ է՝ կոդի փոխարեն երևում է պիտակը */}
-              {subjectGroupLabel(part.subject) && (
+              {!isElective && subjectGroupLabel(part.subject) && (
                 <span className="w-fit rounded bg-violet-100 px-1.5 py-px text-[10px] font-bold text-violet-800 dark:bg-violet-900/40 dark:text-violet-200">
                   {subjectGroupLabel(part.subject)}
                 </span>

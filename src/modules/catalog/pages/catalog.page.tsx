@@ -190,14 +190,20 @@ export const CatalogPage = () => {
   }
 
   /** Գրվում են **միայն նշված** տողերը։ */
-  const onConfirmImport = async (rows: CatalogImportSelection[]) => {
+  const onConfirmImport = async (
+    rows: CatalogImportSelection[],
+    options: { mode: 'merge' | 'replace'; scope: 'faculty' | 'all' },
+  ) => {
     if (!facultyId) return
     setIsImporting(true)
     try {
-      const result = await catalogRequests.importForFaculty(facultyId, { type, rows })
+      const result = await catalogRequests.importForFaculty(facultyId, { type, rows, ...options })
       catalog.setData(result.catalog)
+      const where = options.scope === 'all' ? ' բոլոր ֆակուլտետներում' : ''
       toast.success(
-        `Ավելացվեց ${result.added} ${CATALOG_TYPE_SINGULAR[type]}${result.skipped > 0 ? `, բաց թողնվեց ${result.skipped}` : ''}`,
+        options.mode === 'replace'
+          ? `Ցուցակը փոխարինվեց${where}՝ ${result.added} ${CATALOG_TYPE_SINGULAR[type]}`
+          : `Ավելացվեց ${result.added} ${CATALOG_TYPE_SINGULAR[type]}${where}${result.skipped > 0 ? `, բաց թողնվեց ${result.skipped}` : ''}`,
       )
       setStaged(null)
     } catch (error) {
@@ -369,7 +375,8 @@ export const CatalogPage = () => {
           existingNames={(catalog.data?.[LIST_KEY[type]] ?? []).map((item) => item.name)}
           isBusy={isImporting}
           onCancel={() => setStaged(null)}
-          onConfirm={(rows) => void onConfirmImport(rows)}
+          canImportAll={isSuperAdmin}
+          onConfirm={(rows, options) => void onConfirmImport(rows, options)}
         />
       ) : (
         <>

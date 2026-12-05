@@ -2,6 +2,7 @@ import { Fragment, useMemo } from 'react'
 import { useSettings } from '../../settings/settings.context'
 import { AsueLetterhead } from './asue-letterhead.component'
 import { ScheduleSignatures } from './schedule-signatures.component'
+import { subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
 import { buildDocumentSubtitle, buildOfficialSheet, formatSheetDay } from '../schedule.official'
 import { lessonKeyId } from '../schedule.utils'
@@ -28,10 +29,14 @@ const head =
 const EMPTY_CELL_BG = 'bg-[#c2c1c7]'
 const FILLED_CELL_BG = 'bg-white dark:bg-slate-950'
 /**
- * Բոլոր վանդակների բովանդակությունը դրվում է **ֆիքսված բարձրության** տուփի մեջ,
- * ուստի տողերը միշտ նույն չափի են՝ անկախ նրանից՝ վանդակը դատարկ է, թե լցված։
+ * Վանդակի նվազագույն բարձրությունը՝ ՀՊՏՀ-ի ձևաթղթի տեսքը պահելու համար։ Տողերը
+ * նույն չափի են, երբ բովանդակությունը կարճ է, և մեծանում են, երբ պետք է։
+ *
+ * Նախկինում այստեղ կար ֆիքսված `h-10 overflow-hidden`, և երբ դասախոսները մեկից
+ * ավելի էին (կամ անունը երկար էր ու տողադարձվում էր), մնացածը **պարզապես
+ * կտրվում էր** և չէր երևում ո՛չ էկրանին, ո՛չ տպելիս։
  */
-const CELL_BOX = 'h-10 overflow-hidden leading-[1.3]'
+const CELL_BOX = 'min-h-10 leading-[1.3]'
 
 /** Սյունակների լայնությունները՝ տոկոսներով։ Հոսքերը միշտ հավասար են իրար։ */
 const DAY_COLUMN_WIDTH = 3.5
@@ -151,7 +156,10 @@ export const OfficialScheduleTable = ({
                           <>
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>
                               <div className={CELL_BOX}>
-                                {slotCell.part?.subject ?? (clickable ? <span className="print-hidden text-slate-300">+</span> : '')}
+                                {/* «/կN» կոդը ցուցակի համար է, ձևաթղթում երևում է մաքուր անունը */}
+                                {slotCell.part?.subject
+                                  ? subjectWithoutGroup(slotCell.part.subject)
+                                  : clickable && <span className="print-hidden text-slate-300">+</span>}
                               </div>
                             </td>
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>
