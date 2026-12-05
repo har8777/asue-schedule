@@ -141,3 +141,63 @@ describe('Դասընթացներ և լսարաններ', () => {
     assert.throws(() => parseCatalogMatrix([['N', 'Դրույք'], [1, 0.5]], 'lecturer'), /Դասախոս/)
   })
 })
+
+describe('Ներմուծման տեսակը վերցնում է միայն իր սյունակը', () => {
+  // Ուսումնական պլանի ֆայլի վերնագրերը
+  const planHeader = [
+    'N ըստ կազմի',
+    'Առարկաների անվանումը',
+    'Տարեկան ժամերի քանակը',
+    'Ժամերի քանակը 1-ին կիսամյակում',
+    'Կիսամյակի հերթական համարը, շաբաթների թիվը',
+    'Դասախոսություն',
+  ]
+  const planMatrix = [planHeader, [1, 'Մաթեմատիկական վիճակագրություն', 48, 48, 3, 24]]
+
+  // Ակադեմիական կազմի ֆայլի վերնագրերը
+  const staffMatrix = [
+    ['ԸՆԴԱՄԵՆԸ', 'ԱՄԲԻՈՆ', 'Ընթացիկ ստորաբաժանման անվանում', 'Ազգանուն Անուն Հայրանուն', 'Ընթացիկ պաշտոն'],
+    ['', 'Ֆինանսների', 'ֆինանսների ամբիոն', 'Պետրոսյան Մերի Հայկի', 'դոցենտ'],
+  ]
+
+  it('պլանի ֆայլից դասախոս չի ներմուծվում', () => {
+    // «Դասախոսություն»-ը դասաժամի տեսակն է, ոչ թե դասախոսի անուն
+    assert.equal(classifyCatalogHeader('Դասախոսություն', 'lecturer'), null)
+    assert.throws(() => parseCatalogMatrix(planMatrix, 'lecturer'), /չգտնվեց/)
+  })
+
+  it('պլանի ֆայլից լսարան չի ներմուծվում', () => {
+    assert.equal(classifyCatalogHeader('Կիսամյակի հերթական համարը, շաբաթների թիվը', 'room'), null)
+    assert.throws(() => parseCatalogMatrix(planMatrix, 'room'), /չգտնվեց/)
+  })
+
+  it('պլանի ֆայլից դասընթացը ներմուծվում է', () => {
+    const sheet = parseCatalogMatrix(planMatrix, 'subject')
+    assert.equal(sheet.nameHeader, 'Առարկաների անվանումը')
+    assert.deepEqual(
+      sheet.rows.map((row) => row.name),
+      ['Մաթեմատիկական վիճակագրություն'],
+    )
+  })
+
+  it('ակադեմիական կազմից դասընթաց չի ներմուծվում', () => {
+    // «Ընթացիկ ստորաբաժանման անվանում»-ը ամբիոնի անունն է
+    assert.equal(classifyCatalogHeader('Ընթացիկ ստորաբաժանման անվանում', 'subject'), null)
+    assert.throws(() => parseCatalogMatrix(staffMatrix, 'subject'), /չգտնվեց/)
+  })
+
+  it('ակադեմիական կազմից դասախոսը ներմուծվում է', () => {
+    const sheet = parseCatalogMatrix(staffMatrix, 'lecturer')
+    assert.equal(sheet.nameHeader, 'Ազգանուն Անուն Հայրանուն')
+    assert.deepEqual(
+      sheet.rows.map((row) => row.name),
+      ['Պետրոսյան Մերի Հայկի'],
+    )
+  })
+
+  it('միայն «անվանում» բառը բավարար չէ՝ ոչ մի տեսակի համար', () => {
+    for (const kind of ['subject', 'lecturer', 'room'] as const) {
+      assert.equal(classifyCatalogHeader('Անվանում', kind), null, kind)
+    }
+  })
+})

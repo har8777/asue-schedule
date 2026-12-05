@@ -166,7 +166,9 @@ export const CatalogPage = () => {
       }
       setStaged(sheet)
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Excel ֆայլը կարդալ չհաջողվեց'))
+      // Վերլուծիչի սխալը հստակ ասում է, թե ո՞ր սյունակն է փնտրվել. ցույց ենք
+      // տալիս հենց այն, ոչ թե ընդհանուր «կարդալ չհաջողվեց»-ը
+      toast.error(error instanceof Error ? error.message : getErrorMessage(error, 'Excel ֆայլը կարդալ չհաջողվեց'))
     } finally {
       setIsImporting(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
