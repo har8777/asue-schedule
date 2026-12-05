@@ -53,9 +53,24 @@ export const ResourcePicker = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, minFields])
 
+  /**
+   * Արժեքը դուրս է տրվում **այնպես, ինչպես գրված է**։ Մինչ այս այստեղ կար
+   * `trim()`, որի պատճառով «Հարությունյան » գրելիս վերջին բացատը անմիջապես
+   * ջնջվում էր, և բառերը կպչում էին իրար։ Ավելորդ բացատները հանվում են դաշտից
+   * դուրս գալիս։
+   */
   const apply = (next: string[]) => {
     setRows(next)
-    onChange(next.map((item) => item.trim()).filter(Boolean))
+    onChange(next.filter((item) => item.trim() !== ''))
+  }
+
+  /** Դաշտից դուրս գալիս մաքրվում են միայն սկզբի/վերջի բացատները։ */
+  const trimAt = (index: number) => {
+    const copy = [...rows]
+    const current = copy[index] ?? ''
+    if (current === current.trim()) return
+    copy[index] = current.trim()
+    apply(copy)
   }
 
   const setAt = (index: number, next: string) => {
@@ -83,6 +98,7 @@ export const ResourcePicker = ({
           <ComboboxInput
             value={row}
             onChange={(next) => setAt(index, next)}
+            onBlur={() => trimAt(index)}
             options={takenAt(index)}
             placeholder={placeholder}
             disabled={disabled}
