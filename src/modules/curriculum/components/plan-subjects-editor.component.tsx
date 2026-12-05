@@ -1,5 +1,5 @@
 import { BookOpen, ListTree, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
@@ -12,6 +12,7 @@ import {
   describeHours,
   entriesForHours,
   formatEntries,
+  HOURS_STEP,
   MAX_SUBJECT_HOURS,
   MIN_SUBJECT_HOURS,
   PLAN_SEMESTERS,
@@ -40,6 +41,72 @@ interface PlanSubjectsEditorProps {
 }
 
 const subjectKey = (semester: PlanSemester, subject: string): string => `${semester}::${subject}`
+
+/**
+ * Ժամաքանակի **խմբագրելի** դաշտը ցուցակում։ Պլանը հաստատելուց հետո թիվը փոխելու
+ * համար այլևս պետք չէ տողը ջնջել և նորից ավելացնել. նոր արժեքը գրվում է նույն
+ * տեղում և անմիջապես երևում (սևագրում, ինչպես ավելացնելիս)։
+ */
+const HoursField = ({
+  hours,
+  label,
+  disabled,
+  onSave,
+}: {
+  hours: number
+  label: string
+  disabled?: boolean
+  onSave: (hours: number) => void | Promise<void>
+}) => {
+  const [draft, setDraft] = useState(String(hours))
+  const [isSaving, setIsSaving] = useState(false)
+
+  // Դրսից եկած նոր արժեքը (օր.՝ հաստատումից հետո) փոխարինում է չխմբագրվածը
+  useEffect(() => {
+    setDraft(String(hours))
+  }, [hours])
+
+  const commit = async (): Promise<void> => {
+    const next = Number(draft)
+    if (!Number.isFinite(next) || next < MIN_SUBJECT_HOURS || next > MAX_SUBJECT_HOURS) {
+      setDraft(String(hours))
+      return
+    }
+    if (next === hours) return
+    setIsSaving(true)
+    try {
+      await onSave(next)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <span className="flex shrink-0 items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">
+      <input
+        type="number"
+        inputMode="numeric"
+        min={MIN_SUBJECT_HOURS}
+        max={MAX_SUBJECT_HOURS}
+        step={HOURS_STEP}
+        value={draft}
+        disabled={disabled || isSaving}
+        aria-label={`${label}՝ ժամաքանակ`}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            event.currentTarget.blur()
+          }
+          if (event.key === 'Escape') setDraft(String(hours))
+        }}
+        className="w-12 cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-right font-bold outline-none focus:bg-white focus:ring-2 focus:ring-brand-400 disabled:cursor-not-allowed dark:focus:bg-slate-900"
+      />
+      ժամ
+    </span>
+  )
+}
 
 /**
  * Առարկաների ցուցակը ժամաքանակով և հոսքերում լրացվածի ցուցիչով։ Պլանը պահում է
@@ -171,9 +238,17 @@ export const PlanSubjectsEditor = ({
                 <div className="flex items-center gap-2">
                   <BookOpen className="size-4 shrink-0 text-slate-400" />
                   <span className="min-w-0 flex-1 truncate font-semibold">{item.subject}</span>
-                  <span className="shrink-0 rounded-md bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">
-                    {item.hours} ժամ
-                  </span>
+                  {canEdit ? (
+                    <HoursField
+                      hours={item.hours}
+                      label={item.subject}
+                      onSave={(hours) => onAdd(item.subject, hours, item.semester)}
+                    />
+                  ) : (
+                    <span className="shrink-0 rounded-md bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">
+                      {item.hours} ժամ
+                    </span>
+                  )}
                   {canEdit && (
                     <button
                       type="button"
@@ -246,9 +321,20 @@ export const PlanSubjectsEditor = ({
                     {group.label}
                   </span>
                   <span className="text-[11px] text-slate-400">{group.code}</span>
-                  <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">
-                    {group.hours} ժամ
-                  </span>
+                  {canEdit ? (
+                    // Խմբի ժամաքանակը ընդհանուր է, ուստի փոփոխությունը կիրառվում է բոլոր տարբերակներին
+                    <HoursField
+                      hours={group.hours}
+                      label={group.label}
+                      onSave={async (hours) => {
+                        for (const member of group.members) await onAdd(member.subject, hours, member.semester)
+                      }}
+                    />
+                  ) : (
+                    <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">
+                      {group.hours} ժամ
+                    </span>
+                  )}
                 </div>
                 <ul className="min-w-0 flex-1 space-y-1">
                   {group.members.map((member) => (
