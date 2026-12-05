@@ -20,6 +20,15 @@ const toItem = (row: CatalogRow): CatalogItem => ({
   createdAt: row.created_at,
 })
 
+/**
+ * Դասավորություն՝ **թվերը թվերի պես**։ Լսարանների անունները թվեր են («1», «3»,
+ * «105»), իսկ սովորական տառային համեմատությամբ «105»-ը գալիս է «3»-ից առաջ։
+ */
+const byTypeThenName = (a: CatalogItem, b: CatalogItem): number =>
+  a.type.localeCompare(b.type) ||
+  a.floor.localeCompare(b.floor, 'hy') ||
+  a.name.localeCompare(b.name, 'hy', { numeric: true })
+
 export class CatalogRepository {
   private readonly db: Database
 
@@ -31,6 +40,7 @@ export class CatalogRepository {
     return this.db
       .all<CatalogRow>('SELECT * FROM catalog_items WHERE faculty_id = ? ORDER BY type, floor, name', facultyId)
       .map(toItem)
+      .sort(byTypeThenName)
   }
 
   findAll(): CatalogItem[] {
