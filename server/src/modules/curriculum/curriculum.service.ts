@@ -105,21 +105,6 @@ const dedupeSubjects = (subjects: PlanSubject[]): PlanSubject[] => {
   )
 }
 
-/**
- * Ժամաքանակի սահմանաչափը ըստ անվան։ Դասը կիսամյակ չի պահում, ուստի երկու
- * կիսամյակում հանդիպող անվան համար վերցվում է **մեծագույն** ժամաքանակը՝
- * որպեսզի ստուգումը սխալմամբ չարգելափակի արդեն կազմված դասացուցակը։
- */
-const hoursByName = (subjects: PlanSubject[]): Map<string, PlanSubject> => {
-  const limits = new Map<string, PlanSubject>()
-  for (const item of subjects) {
-    const key = normalizeName(item.subject)
-    const current = limits.get(key)
-    if (current === undefined || item.hours > current.hours) limits.set(key, item)
-  }
-  return limits
-}
-
 /** Մեկ սահմանաչափ՝ առարկայի կամ ընտրովի/լեզվի խմբի համար։ */
 interface QuotaLimit {
   /** Հաղորդագրություններում երևացող անունը։ */

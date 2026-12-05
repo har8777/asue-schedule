@@ -67,11 +67,35 @@ const NAME_WORDS: Record<CatalogKind, string[]> = {
   room: ['լսարան', 'աուդիտոր', 'սենյակ', 'կաբինետ', 'room'],
 }
 
-/** Թույլ կանոն՝ կիրառվում է միայն եթե հիմնականով սյունակ չի գտնվել։ */
-const FALLBACK_WORDS: Record<CatalogKind, string[]> = {
-  subject: ['անվանում', 'name'],
-  lecturer: ['անվանում', 'name'],
-  room: ['անվանում', 'համար', 'name'],
+/**
+ * Բառեր, որոնք պարունակում են բանալի բառը, բայց **այլ բան են նշանակում**։
+ * «Դասախոսություն»-ը ուսումնական պլանում դասաժամի տեսակն է (ժամերի սյունակ),
+ * ոչ թե դասախոսի անունը. առանց այս բացառման պլանի ֆայլից «դասախոս» ներմուծելիս
+ * ցուցակ էին ընկնում ժամերի թվերը։
+ */
+const EXCLUDED_WORDS: Record<CatalogKind, string[]> = {
+  subject: [],
+  lecturer: ['դասախոսություն'],
+  room: [],
+}
+
+/** Վերնագրի տեքստը՝ առանց խաբուսիկ բառերի։ */
+const withoutExcluded = (text: string, kind: CatalogKind): string =>
+  EXCLUDED_WORDS[kind].reduce((rest, word) => rest.replaceAll(word, ' '), text)
+
+/**
+ * Ո՞ր սյունակն է փնտրվում՝ օգտատիրոջը ցույց տալու համար։
+ *
+ * **Թույլ կանոն չկա։** Վաղուց կար «անվանում» բառով բավարարվող կանոն, բայց այդ
+ * բառը կա և՛ «Առարկաների անվանումը»-ում, և՛ «Ընթացիկ ստորաբաժանման անվանում»-ում,
+ * ուստի ուսումնական պլանի ֆայլը ներմուծվում էր որպես դասախոսների ցանկ, իսկ
+ * ակադեմիական կազմից «դասընթաց» ներմուծելիս վերցվում էին ամբիոնների անունները։
+ * Այժմ ամեն ներմուծում վերցնում է **միայն իր սյունակը**։
+ */
+export const EXPECTED_COLUMN_LABEL: Record<CatalogKind, string> = {
+  subject: '«Դասընթաց» կամ «Առարկա»',
+  lecturer: '«Դասախոս» կամ «Ազգանուն Անուն»',
+  room: '«Լսարան», «Աուդիտորիա», «Սենյակ» կամ «Կաբինետ»',
 }
 
 /**
@@ -87,7 +111,7 @@ export const classifyCatalogHeader = (raw: string, kind: CatalogKind): CatalogCo
   if (kind === 'lecturer') {
     // «ազգանուն» և «հայրանուն» բառերն իրենց մեջ պարունակում են «անուն»-ը,
     // ուստի դրանք հանվում են նախքան «անուն»-ը փնտրելը
-    const hasSurname = text.includes('ազգանուն')
+    const hasSurname = withoutExcluded(text, kind).includes('ազգանուն')
     const hasPatronymic = text.includes('հայրանուն')
     const rest = text.replace(/ազգանուն/g, '').replace(/հայրանուն/g, '')
     const hasGiven = rest.includes('անուն')
@@ -98,13 +122,9 @@ export const classifyCatalogHeader = (raw: string, kind: CatalogKind): CatalogCo
     if (text.replace(/[.\s]/g, '') === 'աահ') return 'name'
   }
 
-  if (NAME_WORDS[kind].some((word) => text.includes(word))) return 'name'
+  const meaningful = withoutExcluded(text, kind)
+  if (NAME_WORDS[kind].some((word) => meaningful.includes(word))) return 'name'
   return null
-}
-
-const classifyFallback = (raw: string, kind: CatalogKind): 'name' | null => {
-  const text = normalizeCatalogHeader(raw)
-  return text && FALLBACK_WORDS[kind].some((word) => text.includes(word)) ? 'name' : null
 }
 
 const emptyColumns = (): CatalogColumns => ({
@@ -122,11 +142,6 @@ export const mapCatalogHeaderRow = (cells: unknown[], kind: CatalogKind): Catalo
     const role = classifyCatalogHeader(String(cell ?? ''), kind)
     if (role && columns[role] === null) columns[role] = index
   })
-  if (columns.name === null && columns.surname === null && columns.given === null && columns.patronymic === null) {
-    cells.forEach((cell, index) => {
-      if (columns.name === null && classifyFallback(String(cell ?? ''), kind)) columns.name = index
-    })
-  }
   return columns
 }
 
@@ -159,9 +174,10 @@ const isTotalsRow = (name: string): boolean => {
 export const parseCatalogMatrix = (matrix: unknown[][], kind: CatalogKind): ParsedCatalogSheet => {
   const headerIndex = findCatalogHeaderRow(matrix, kind)
   if (headerIndex === -1) {
-    const expected =
-      kind === 'lecturer' ? '«Դասախոս» կամ «Ազգանուն Անուն»' : kind === 'subject' ? '«Դասընթաց» կամ «Առարկա»' : '«Լսարան»'
-    throw new Error(`Ֆայլում չգտնվեց ${expected} սյունակը։ Ներբեռնեք ձևանմուշը և լրացրեք ըստ նրա։`)
+    throw new Error(
+      `Ֆայլում չգտնվեց ${EXPECTED_COLUMN_LABEL[kind]} սյունակը։ Վերնագրի տողում պետք է լինի այդ բառերից մեկը՝ ` +
+        'այլ սյունակներ (օր.՝ «Ստորաբաժանման անվանում») չեն վերցվում։',
+    )
   }
 
   const headerCells = matrix[headerIndex] ?? []

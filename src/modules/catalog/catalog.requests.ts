@@ -35,6 +35,14 @@ export const catalogRequests = {
   import: async (rows: CatalogImportRow[]): Promise<{ added: number; skipped: number }> =>
     (await httpClient.post<{ added: number; skipped: number }>('/catalog/import', { rows })).data,
 
+  /** Լսարանը տրամադրում է ուրիշ ֆակուլտետին (միայն գլխավոր ադմին)։ */
+  grantRoom: async (roomItemId: string, toFacultyId: string): Promise<FacultyCatalog> =>
+    (await httpClient.post<FacultyCatalog>('/catalog/room-grants', { roomItemId, toFacultyId })).data,
+
+  /** Հետ է վերցնում տրամադրումը։ */
+  revokeRoom: async (roomItemId: string, toFacultyId: string): Promise<FacultyCatalog> =>
+    (await httpClient.post<FacultyCatalog>('/catalog/room-grants/delete', { roomItemId, toFacultyId })).data,
+
   /** Ֆակուլտետի տեղեկատուի խմբային ներմուծում (ֆակուլտետի ադմին կամ գլխավոր ադմին)։ */
   importForFaculty: async (
     facultyId: string,

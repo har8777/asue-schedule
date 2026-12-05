@@ -14,6 +14,7 @@ import { createBackupController } from './modules/backup/backup.controller.ts'
 import { BackupService } from './modules/backup/backup.service.ts'
 import { createCatalogController } from './modules/catalog/catalog.controller.ts'
 import { CatalogRepository } from './modules/catalog/catalog.repository.ts'
+import { RoomGrantsRepository } from './modules/catalog/catalog.repository.ts'
 import { CatalogService } from './modules/catalog/catalog.service.ts'
 import { createChangeLogController } from './modules/change-log/change-log.controller.ts'
 import { ChangeLogRepository } from './modules/change-log/change-log.repository.ts'
@@ -82,7 +83,8 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
   const settingsService = new SettingsService(settingsRepository)
   const usersService = new UsersService(usersRepository, facultiesRepository)
   const authService = new AuthService(usersRepository, usersService, jwt)
-  const catalogService = new CatalogService(db, catalogRepository, facultiesRepository)
+  const roomGrantsRepository = new RoomGrantsRepository(db)
+  const catalogService = new CatalogService(db, catalogRepository, facultiesRepository, roomGrantsRepository)
   const divisionsService = new DivisionsService(db, divisionsRepository, facultiesRepository, cohortsRepository)
   const facultiesService = new FacultiesService(
     db,
@@ -112,7 +114,9 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     curriculumService,
     changeLogRepository,
   )
-  const reportsService = new ReportsService(lessonsRepository, catalogRepository, facultiesRepository, cohortsRepository)
+  const reportsService = new ReportsService(lessonsRepository, catalogRepository, facultiesRepository, cohortsRepository, () =>
+    catalogService.roomResolver(),
+  )
   const backupService = new BackupService({
     db,
     faculties: facultiesRepository,

@@ -3,7 +3,7 @@ import { normalizeName } from '../../core/utils/id.ts'
 import type { CatalogRepository } from '../catalog/catalog.repository.ts'
 import type { CohortsRepository } from '../cohorts/cohorts.repository.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
-import { detectAllConflicts } from '../lessons/conflict-detector.ts'
+import { detectAllConflicts, type RoomResolver } from '../lessons/conflict-detector.ts'
 import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import type { LessonWithContext, ScheduleConflict } from '../lessons/lessons.types.ts'
 import { DAY_KEYS, SLOT_KEYS, type DayKey, type SlotKey } from '../schedule-config/schedule-config.constants.ts'
@@ -43,17 +43,20 @@ export class ReportsService {
   private readonly catalog: CatalogRepository
   private readonly faculties: FacultiesRepository
   private readonly cohorts: CohortsRepository
+  private readonly resolveRoom: () => RoomResolver
 
   constructor(
     lessons: LessonsRepository,
     catalog: CatalogRepository,
     faculties: FacultiesRepository,
     cohorts: CohortsRepository,
+    resolveRoom: () => RoomResolver,
   ) {
     this.lessons = lessons
     this.catalog = catalog
     this.faculties = faculties
     this.cohorts = cohorts
+    this.resolveRoom = resolveRoom
   }
 
   /** Հրապարակված կուրսերի id-ները (սևագիրը ուսանողների մոտ չի երևում)։ */
@@ -113,7 +116,8 @@ export class ReportsService {
   }
 
   conflicts(facultyId?: string): ScheduleConflict[] {
-    const all = detectAllConflicts(this.lessons.findWithContext())
+    // Տրամադրված լսարանը ստուգվում է իր ֆիզիկական հասցեով (Կ205 = Կառավարման 205)
+    const all = detectAllConflicts(this.lessons.findWithContext(), this.resolveRoom())
     const filtered = facultyId
       ? all.filter((conflict) => conflict.locations.some((location) => location.facultyId === facultyId))
       : all

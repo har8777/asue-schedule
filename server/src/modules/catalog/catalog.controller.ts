@@ -35,6 +35,24 @@ export const createCatalogController = (
       const fromLessons = lessons.findAll().flatMap((lesson) => lesson.parts.flatMap((part) => part.lecturers))
       return catalogService.allLecturerNames(fromLessons)
     })
+    // Լսարանի տրամադրումը ուրիշ ֆակուլտետին՝ միայն գլխավոր ադմինը
+    .get('/catalog/room-grants', guards.authenticate, (ctx) => catalogService.listGrants(requireUser(ctx)))
+    .post('/catalog/room-grants', guards.authenticate, (ctx) => {
+      const body = asRecord(ctx.body)
+      return catalogService.grantRoom(
+        requireUser(ctx),
+        requireString(body.roomItemId, 'Լսարան', { max: 60 }),
+        requireString(body.toFacultyId, 'Ֆակուլտետ', { max: 60 }),
+      )
+    })
+    .post('/catalog/room-grants/delete', guards.authenticate, (ctx) => {
+      const body = asRecord(ctx.body)
+      return catalogService.revokeRoom(
+        requireUser(ctx),
+        requireString(body.roomItemId, 'Լսարան', { max: 60 }),
+        requireString(body.toFacultyId, 'Ֆակուլտետ', { max: 60 }),
+      )
+    })
     .post('/faculties/:facultyId/catalog', guards.authenticate, (ctx) => {
       const body = asRecord(ctx.body)
       return catalogService.add(

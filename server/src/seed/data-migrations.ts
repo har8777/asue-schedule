@@ -160,4 +160,40 @@ export const DATA_MIGRATIONS: Migration[] = [
       if (changed > 0) console.log(`[DB] ${changed} կուրսի պլանում ընտրովի խմբերը հավասարեցվեցին`)
     },
   },
+  {
+    version: 17,
+    name: 'official-rooms-2026',
+    run: (db) => {
+      // ՀՊՏՀ-ի լսարանների իրական ցանկը՝ ըստ ֆակուլտետների (օգտատիրոջ ֆայլը,
+      // 2026-12-05)։ Ավտոմատ ստեղծված 101…315 ցանկը **ամբողջովին փոխարինվում է**։
+      // 5-րդ մասնաշենքի լսարանները դիտմամբ ներառված չեն։
+      const ROOMS: Record<string, string[]> = {
+        management: ['205', '207', '214', '215', '217', '221', '303', '308', '311', '312', '315', '327', '329'],
+        accounting: ['11', '21', '22', '31', '32'],
+        finance: ['101', '105', '201', '202', '205', '206', '210', '211', '212', '308', '310', '311', '312', '317'],
+        economics: ['14', '22', '32', '42', '52', '54', '60', '62', '72', '74', '80', '82', '92'],
+        marketing: ['1', '3', '4', '105', '201', '205', '207', '208', '214', '303', '307', '308', '310', '311', '317'],
+        it: ['101', '102', '108', '204', '205', '208', '210/1', '210/2', '301', '302', '304', '305', '309', '311'],
+      }
+
+      const now = new Date().toISOString()
+      let replaced = 0
+      for (const [facultyId, rooms] of Object.entries(ROOMS)) {
+        const faculty = db.get<{ id: string }>('SELECT id FROM faculties WHERE id = ?', facultyId)
+        if (!faculty) continue
+        db.run("DELETE FROM catalog_items WHERE faculty_id = ? AND type = 'room'", facultyId)
+        for (const name of rooms) {
+          db.run(
+            "INSERT INTO catalog_items (id, faculty_id, type, name, floor, created_at) VALUES (?, ?, 'room', ?, '', ?)",
+            crypto.randomUUID(),
+            facultyId,
+            name,
+            now,
+          )
+        }
+        replaced += rooms.length
+      }
+      if (replaced > 0) console.log(`[DB] Լսարանների ցանկը թարմացվեց՝ ${replaced} լսարան ըստ ֆակուլտետների`)
+    },
+  },
 ]

@@ -1,4 +1,4 @@
-import { BookOpen, DoorOpen, Download, FileSpreadsheet, Plus, Trash2, UserRound } from 'lucide-react'
+import { BookOpen, DoorOpen, Download, FileSpreadsheet, Plus, Share2, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
@@ -16,6 +16,7 @@ import { useDocumentTitle } from '../../common/hooks/use-document-title'
 import { getErrorMessage } from '../../common/http/http-error'
 import { compareArmenian } from '../../common/utils/format'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
+import { GrantRoomModal } from '../components/grant-room-modal.component'
 import { PlanSubjectsEditor } from '../../curriculum/components/plan-subjects-editor.component'
 import { curriculumRequests } from '../../curriculum/curriculum.requests'
 import { semesterName, type PlanSemester } from '../../curriculum/curriculum.constants'
@@ -51,6 +52,8 @@ export const CatalogPage = () => {
   const toast = useToast()
   const confirm = useConfirm()
   const faculties = useFaculties()
+  // Տրամադրվող լսարանը (գլխավոր ադմինի համար)
+  const [grantRoom, setGrantRoom] = useState<CatalogItem | null>(null)
   const [selectedFacultyId, setSelectedFacultyId] = useState(user?.facultyId ?? '')
   const facultyId = isSuperAdmin ? selectedFacultyId || faculties.data?.[0]?.id || '' : (user?.facultyId ?? '')
   const [cohortId, setCohortId] = useState('')
@@ -119,6 +122,17 @@ export const CatalogPage = () => {
     }
   }
 
+  /** Հետ է վերցնում տրամադրված լսարանը այս ֆակուլտետից։ */
+  const onRevokeRoom = async (item: CatalogItem): Promise<void> => {
+    try {
+      await catalogRequests.revokeRoom(item.id, facultyId)
+      toast.success(`«${item.name}» լսարանը հետ վերցվեց`)
+      await catalog.reload()
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
+
   const onRemove = async (item: CatalogItem) => {
     const isConfirmed = await confirm({
       title: `Հեռացնե՞լ «${item.name}»-ը`,
@@ -145,7 +159,7 @@ export const CatalogPage = () => {
         plan.setData(await curriculumRequests.updateDraft(cohort.id, { subjects: [] }))
         toast.success(`Ջնջվեց ${planContent?.subjects.length ?? 0} դասընթաց։ Փոփոխությունը սևագրում է՝ սեղմեք «Հաստատել»։`)
       } else {
-        const result = await catalogRequests.removeMany(items.map((item) => item.id), facultyId)
+        const result = await catalogRequests.removeMany(ownItems.map((item) => item.id), facultyId)
         catalog.setData(result.catalog)
         toast.success(`Ջնջվեց ${result.removed} տարր`)
       }
@@ -166,7 +180,9 @@ export const CatalogPage = () => {
       }
       setStaged(sheet)
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Excel ֆայլը կարդալ չհաջողվեց'))
+      // Վերլուծիչի սխալը հստակ ասում է, թե ո՞ր սյունակն է փնտրվել. ցույց ենք
+      // տալիս հենց այն, ոչ թե ընդհանուր «կարդալ չհաջողվեց»-ը
+      toast.error(error instanceof Error ? error.message : getErrorMessage(error, 'Excel ֆայլը կարդալ չհաջողվեց'))
     } finally {
       setIsImporting(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -193,7 +209,9 @@ export const CatalogPage = () => {
 
   const facultyName = faculties.data?.find((item) => item.id === facultyId)?.name ?? ''
   const planSubjectCount = planContent?.subjects.length ?? 0
-  const bulkCount = isPlanView ? planSubjectCount : items.length
+  // Տրամադրված լսարանը ուրիշ ֆակուլտետինն է՝ խմբային ջնջումը չի վերաբերում
+  const ownItems = useMemo(() => items.filter((item) => !item.grantedFrom), [items])
+  const bulkCount = isPlanView ? planSubjectCount : ownItems.length
   const isFiltered = !isPlanView && filter.trim().length > 0
   const canBulkDelete = (isPlanView ? isSuperAdmin : canEditFaculty(facultyId)) && bulkCount > 0
 
@@ -385,8 +403,36 @@ export const CatalogPage = () => {
           <li key={item.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
             <Icon className="size-4 shrink-0 text-slate-400" />
             <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
-            {item.floor && <span className="text-xs text-slate-400">{item.floor}</span>}
-            {canEditFaculty(facultyId) && (
+            {item.grantedFrom && (
+              <span className="shrink-0 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
+                {item.grantedFrom}
+              </span>
+            )}
+            {item.floor && !item.grantedFrom && <span className="text-xs text-slate-400">{item.floor}</span>}
+            {/* Լսարանը տրամադրվում է ուրիշ ֆակուլտետին՝ միայն գլխավոր ադմինը */}
+            {type === 'room' && isSuperAdmin && !item.grantedFrom && (
+              <button
+                type="button"
+                onClick={() => setGrantRoom(item)}
+                className="shrink-0 cursor-pointer rounded p-1 text-slate-300 hover:text-sky-600"
+                aria-label={`Տրամադրել ${item.name} ուրիշ ֆակուլտետի`}
+                title="Տրամադրել ուրիշ ֆակուլտետի"
+              >
+                <Share2 className="size-4" />
+              </button>
+            )}
+            {type === 'room' && isSuperAdmin && item.grantedFrom && (
+              <button
+                type="button"
+                onClick={() => void onRevokeRoom(item)}
+                className="shrink-0 cursor-pointer rounded p-1 text-slate-300 hover:text-red-600"
+                aria-label={`Հետ վերցնել ${item.name}`}
+                title="Հետ վերցնել տրամադրումը"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            )}
+            {canEditFaculty(facultyId) && !item.grantedFrom && (
               <button type="button" onClick={() => onRemove(item)} className="cursor-pointer rounded p-1 text-slate-300 hover:text-red-600" aria-label={`Հեռացնել ${item.name}`}>
                 <Trash2 className="size-4" />
               </button>
@@ -394,6 +440,17 @@ export const CatalogPage = () => {
           </li>
         ))}
       </ul>
+
+      <GrantRoomModal
+        room={grantRoom}
+        faculties={(faculties.data ?? []).filter((item) => item.id !== facultyId)}
+        ownerShortName={faculties.data?.find((item) => item.id === facultyId)?.shortName ?? ''}
+        onClose={() => setGrantRoom(null)}
+        onGranted={() => {
+          setGrantRoom(null)
+          void catalog.reload()
+        }}
+      />
         </>
       )}
         </>

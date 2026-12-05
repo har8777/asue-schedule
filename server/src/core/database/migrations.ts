@@ -200,6 +200,24 @@ const MIGRATIONS: Migration[] = [
     // Դասախոսների ցանկը ընդհանուր է բոլոր ֆակուլտետների համար, ուստի կարդացվում է
     // ըստ տեսակի. առանց ինդեքսի դա ամբողջ աղյուսակի զննում էր։
     sql: `CREATE INDEX IF NOT EXISTS idx_catalog_type_name ON catalog_items (type, name);`,
+  },
+  {
+    version: 18,
+    name: 'room-grants',
+    // Տրամադրված լսարաններ։ Հաշվապահական հաշվառման և աուդիտի ֆակուլտետը սեփական
+    // լսարաններ քիչ ունի և օգտվում է մյուսներից։ Գլխավոր ադմինը թույլատրում է
+    // կոնկրետ լսարանը կոնկրետ ֆակուլտետին, և այն երևում է նրա ցուցակում՝
+    // տիրոջ ֆակուլտետի առաջին տառով (օր.՝ «Կ205»)։
+    sql: `
+      CREATE TABLE room_grants (
+        id TEXT PRIMARY KEY,
+        room_item_id TEXT NOT NULL REFERENCES catalog_items(id) ON DELETE CASCADE,
+        to_faculty_id TEXT NOT NULL REFERENCES faculties(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        UNIQUE (room_item_id, to_faculty_id)
+      );
+      CREATE INDEX idx_room_grants_faculty ON room_grants (to_faculty_id);
+    `,
   }
 ]
 

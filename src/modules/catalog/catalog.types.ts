@@ -19,6 +19,8 @@ export interface CatalogItem {
   name: string
   floor: string
   createdAt: string
+  /** Տրամադրված լսարանի տիրոջ ֆակուլտետի կարճ անունը (անունն արդեն տառով է՝ «Կ205»)։ */
+  grantedFrom?: string
 }
 
 export interface FacultyCatalog {
