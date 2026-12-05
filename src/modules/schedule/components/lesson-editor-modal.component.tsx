@@ -12,7 +12,7 @@ import { useToast } from '../../common/components/toast.context'
 import { useAsyncData } from '../../common/hooks/use-async-data'
 import { formatEntries } from '../../curriculum/curriculum.constants'
 import type { PlanSubject } from '../../curriculum/curriculum.types'
-import { buildSubjectQuotas, findQuota } from '../../curriculum/curriculum.utils'
+import { buildSubjectQuotas, findQuota, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import { useConflictCheck } from '../hooks/use-conflict-check'
@@ -103,10 +103,16 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const catalogNames = useMemo(
     () => ({
       // Եթե կուրսն ունի հաստատված ուսումնական պլան, առաջարկվում են միայն պլանի առարկաները
+      // Ընտրովի/լեզվի խմբի տարբերակները ցուցակում երևում են իրենց պիտակով
       subjects:
         planSubjects.length > 0
-          ? planSubjects.map((item) => item.subject)
-          : catalog.subjects.map((item) => item.name),
+          ? planSubjects.map((item) => ({
+              value: item.subject,
+              label: item.group
+                ? `${item.isElective ? 'Ընտրովի' : 'Օտար լեզու'}՝ ${subjectWithoutGroup(item.subject)}`
+                : item.subject,
+            }))
+          : catalog.subjects.map((item) => ({ value: item.name })),
       lecturers: catalog.lecturers.map((item) => item.name),
       rooms: catalog.rooms.map((item) => item.name),
     }),

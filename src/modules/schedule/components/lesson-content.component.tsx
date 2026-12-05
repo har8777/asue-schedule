@@ -1,4 +1,5 @@
 import { DoorOpen, UserRound } from 'lucide-react'
+import { subjectGroupLabel, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
 import { partLabel } from '../schedule.constants'
 import type { LessonPart } from '../schedule.types'
@@ -40,7 +41,15 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
           )}
           {part.subject ? (
             <>
-              <span className={cn('leading-snug font-semibold', size === 'sm' ? 'text-xs' : 'text-sm')}>{part.subject}</span>
+              {/* «/կ5»-ով առարկան ընտրովի/լեզվի խումբ է՝ կոդի փոխարեն երևում է պիտակը */}
+              {subjectGroupLabel(part.subject) && (
+                <span className="w-fit rounded bg-violet-100 px-1.5 py-px text-[10px] font-bold text-violet-800 dark:bg-violet-900/40 dark:text-violet-200">
+                  {subjectGroupLabel(part.subject)}
+                </span>
+              )}
+              <span className={cn('leading-snug font-semibold', size === 'sm' ? 'text-xs' : 'text-sm')}>
+                {subjectWithoutGroup(part.subject)}
+              </span>
               {part.lecturers.length > 0 && (
                 <span className="flex items-start gap-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                   <UserRound className="mt-px size-3 shrink-0" aria-hidden />

@@ -134,6 +134,29 @@ export const groupPlanSubjects = (subjects: PlanSubject[]): { plain: PlanSubject
   return { plain, groups: [...byCode.values()] }
 }
 
+/** Օտար լեզուների անունները՝ լեզվի խմբերը ընտրովիներից առանձնացնելու համար։ */
+const LANGUAGE_WORDS = [
+  'օտար լեզու', 'անգլերեն', 'գերմաներեն', 'ֆրանսերեն', 'ռուսերեն', 'իսպաներեն',
+  'իտալերեն', 'պարսկերեն', 'չինարեն', 'արաբերեն', 'թուրքերեն', 'վրացերեն',
+  'հունարեն', 'լատիներեն', 'ճապոներեն', 'կորեերեն',
+]
+
+/** Խմբի կոդը առարկայի անունից՝ «Արժեթղթավորում /կ5» → «կ5»։ */
+export const subjectGroupCode = (subject: string): string | null => {
+  const match = subject.match(/\/\s*կ\s*(\d+)/i)
+  return match ? `կ${match[1]}` : null
+}
+
+/**
+ * Առարկայի խմբի պիտակը՝ ցանկացած տեղից (դասի անունը ինքն է կրում «/կN» կոդը,
+ * ուստի պլանի հասանելիություն պետք չէ)։ `null`՝ երբ առարկան խմբում չէ։
+ */
+export const subjectGroupLabel = (subject: string): string | null => {
+  if (!subjectGroupCode(subject)) return null
+  const text = normalize(subject)
+  return LANGUAGE_WORDS.some((word) => text.includes(word)) ? 'Օտար լեզու' : 'Ընտրովի'
+}
+
 /** Առարկայի անունը՝ առանց «/կ5» կոդի։ */
 export const subjectWithoutGroup = (subject: string): string =>
   subject.replace(/\s*\/\s*կ\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim()
