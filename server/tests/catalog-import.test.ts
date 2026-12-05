@@ -252,3 +252,64 @@ describe('Դասախոսների ընդհանուր ցանկը', () => {
     assert.ok(!names(other.subjects).includes('Միայն Կառավարման առարկա'))
   })
 })
+
+describe('Ներմուծման ռեժիմները', () => {
+  it('«փոխարինել»-ը ջնջում է հինը և գրում նորը', async () => {
+    const first = await api('POST', '/faculties/management/catalog/import', {
+      token: superToken,
+      body: { type: 'room', rows: [{ name: 'Ա-1' }, { name: 'Ա-2' }], mode: 'replace' },
+    })
+    assert.equal(first.status, 200)
+    assert.deepEqual(
+      first.body.catalog.rooms.map((item: any) => item.name),
+      ['Ա-1', 'Ա-2'],
+    )
+
+    const second = await api('POST', '/faculties/management/catalog/import', {
+      token: superToken,
+      body: { type: 'room', rows: [{ name: 'Բ-1' }], mode: 'replace' },
+    })
+    assert.equal(second.status, 200)
+    assert.deepEqual(
+      second.body.catalog.rooms.map((item: any) => item.name),
+      ['Բ-1'],
+      'հինը չի մնում՝ կրկնություն չի կուտակվում',
+    )
+  })
+
+  it('«ավելացնել»-ը (նախնականը) հինը պահում է', async () => {
+    const added = await api('POST', '/faculties/management/catalog/import', {
+      token: superToken,
+      body: { type: 'room', rows: [{ name: 'Բ-2' }] },
+    })
+    assert.equal(added.status, 200)
+    assert.deepEqual(
+      added.body.catalog.rooms.map((item: any) => item.name).sort(),
+      ['Բ-1', 'Բ-2'],
+    )
+  })
+
+  it('«բոլոր ֆակուլտետներում»-ը գրում է ամենուր', async () => {
+    const all = await api('POST', '/faculties/management/catalog/import', {
+      token: superToken,
+      body: { type: 'subject', rows: [{ name: 'Ընդհանուր դասընթաց' }], mode: 'replace', scope: 'all' },
+    })
+    assert.equal(all.status, 200)
+    for (const facultyId of ['management', 'finance', 'economics']) {
+      const catalog = (await api('GET', `/faculties/${facultyId}/catalog`, { token: superToken })).body
+      assert.deepEqual(
+        catalog.subjects.map((item: any) => item.name),
+        ['Ընդհանուր դասընթաց'],
+        facultyId,
+      )
+    }
+  })
+
+  it('ֆակուլտետի ադմինը չի կարող գրել բոլոր ֆակուլտետներում', async () => {
+    const denied = await api('POST', '/faculties/finance/catalog/import', {
+      token: financeToken,
+      body: { type: 'room', rows: [{ name: 'Գ-1' }], scope: 'all' },
+    })
+    assert.equal(denied.status, 400)
+  })
+})

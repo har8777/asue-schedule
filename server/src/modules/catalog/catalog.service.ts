@@ -220,16 +220,67 @@ export class CatalogService {
    * (և՛ մուտքային ցուցակում, և՛ արդեն բազայում) չեն ավելացվում։ Բոլոր ներդրումները
    * կատարվում են մեկ գործարքով, որպեսզի կիսատ ներմուծում չմնա։
    */
+  /**
+   * Տեղեկատուի ներմուծում։
+   *
+   * `mode: 'replace'`՝ նախ ջնջվում է այդ տեսակի եղած ցուցակը, հետո գրվում նորը։
+   * Առանց դրա (`merge`, նախնականը) եղածը մնում է, իսկ կրկնությունները բաց են
+   * թողնվում։ `scope: 'all'`՝ նույնը կիրառվում է **բոլոր ֆակուլտետներում**
+   * (միայն գլխավոր ադմինը). դասախոսների ցանկը համալսարանական է, ուստի նրանց
+   * համար ընդգրկույթը միշտ ընդհանուր է։
+   */
   importForFaculty(
     user: AuthUser,
     facultyId: string,
     type: CatalogType,
     rows: CatalogItemImportRow[],
+    options: { mode?: 'merge' | 'replace'; scope?: 'faculty' | 'all' } = {},
   ): CatalogImportOutcome {
     assertFacultyAccess(user, facultyId)
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
 
+    const mode = options.mode ?? 'merge'
+    const scope = options.scope ?? 'faculty'
+    if (scope === 'all') assertSuperAdmin(user)
+
+    // Դասախոսները համալսարանական են՝ գրվում են մեկ անգամ, ընտրված ֆակուլտետում
+    const targets =
+      scope === 'all' && type !== 'lecturer' ? this.faculties.findAll().map((item) => item.id) : [facultyId]
+
     const result = this.db.transaction(() => {
+      if (mode === 'replace') {
+        // Լրիվ փոխարինում. հինը ջնջվում է, որ բազայում կրկնություն չկուտակվի
+        const cleared = type === 'lecturer' && scope === 'all' ? this.faculties.findAll().map((f) => f.id) : targets
+        for (const target of cleared) this.catalog.deleteByType(target, type)
+      }
+      return this.insertRows(targets, type, rows)
+    })
+
+    return { ...result, catalog: this.getForFaculty(facultyId) }
+  }
+
+  /** Գրում է տողերը նշված ֆակուլտետներում և հաշվում ավելացածն ու բաց թողնվածը։ */
+  private insertRows(
+    targets: string[],
+    type: CatalogType,
+    rows: CatalogItemImportRow[],
+  ): { added: number; skipped: number } {
+    let added = 0
+    let skipped = 0
+    for (const facultyId of targets) {
+      const result = this.insertRowsInto(facultyId, type, rows)
+      added += result.added
+      skipped += result.skipped
+    }
+    return { added, skipped }
+  }
+
+  private insertRowsInto(
+    facultyId: string,
+    type: CatalogType,
+    rows: CatalogItemImportRow[],
+  ): { added: number; skipped: number } {
+    const result = (() => {
       // Դասախոսների ցանկն ընդհանուր է, ուստի կրկնությունը ստուգվում է բոլոր ֆակուլտետներում
       const existing =
         type === 'lecturer'
@@ -271,9 +322,8 @@ export class CatalogService {
       }
 
       return { added, skipped }
-    })
-
-    return { ...result, catalog: this.getForFaculty(facultyId) }
+    })()
+    return result
   }
 
   remove(user: AuthUser, itemId: string): void {

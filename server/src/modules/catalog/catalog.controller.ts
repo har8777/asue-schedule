@@ -82,6 +82,10 @@ export const createCatalogController = (
         ctx.params.facultyId,
         requireOneOf(body.type, CATALOG_TYPES, 'Տեսակ'),
         rows,
+        {
+          mode: body.mode === 'replace' ? 'replace' : 'merge',
+          scope: body.scope === 'all' ? 'all' : 'faculty',
+        },
       )
     })
     .delete('/catalog/:itemId', guards.authenticate, (ctx) => {

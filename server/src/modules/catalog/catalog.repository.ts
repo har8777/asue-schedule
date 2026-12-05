@@ -51,6 +51,11 @@ export class CatalogRepository {
     return this.db.all<CatalogRow>('SELECT * FROM catalog_items WHERE type = ? ORDER BY name', type).map(toItem)
   }
 
+  /** Ջնջում է ֆակուլտետի տվյալ տեսակի բոլոր տարրերը (ներմուծման «փոխարինել» ռեժիմ)։ */
+  deleteByType(facultyId: string, type: CatalogType): void {
+    this.db.run('DELETE FROM catalog_items WHERE faculty_id = ? AND type = ?', facultyId, type)
+  }
+
   findById(id: string): CatalogItem | null {
     const row = this.db.get<CatalogRow>('SELECT * FROM catalog_items WHERE id = ?', id)
     return row ? toItem(row) : null
