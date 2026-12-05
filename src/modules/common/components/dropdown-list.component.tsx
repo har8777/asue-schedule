@@ -159,4 +159,9 @@ export const DropdownList = ({
 export const moveHighlight = (enabled: DropdownOption[], current: number, delta: number): number =>
   enabled.length ? (current + delta + enabled.length) % enabled.length : 0
 
-export const normalizeOptionText = (text: string): string => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
+/** Համեմատման բանալի։ Դաշտը կարող է դեռ լրացված չլինել, ուստի `undefined`-ը դատարկ տող է։ */
+export const normalizeOptionText = (text: string | null | undefined): string =>
+  String(text ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase('hy')

@@ -1,0 +1,118 @@
+import { Plus, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ComboboxInput } from './combobox-input.component'
+import type { DropdownOption } from './dropdown-list.component'
+import { Button } from './button.component'
+
+/** Լրացնում է ցուցակը դատարկ տողերով մինչև նվազագույն քանակը։ */
+const padRows = (items: string[], minFields: number): string[] => {
+  const rows = [...items]
+  while (rows.length < minFields) rows.push('')
+  return rows
+}
+
+interface ResourcePickerProps {
+  value: string[]
+  onChange: (value: string[]) => void
+  options: DropdownOption[]
+  placeholder?: string
+  disabled?: boolean
+  /** Քանի դաշտ ցույց տալ միշտ, նույնիսկ դատարկ լինելիս։ */
+  minFields?: number
+  maxFields?: number
+  addLabel?: string
+  /** Ազատ տեքստ չթույլատրել (օր.՝ լսարանները միայն ցուցակից են)։ */
+  strict?: boolean
+}
+
+/**
+ * Մի քանի արժեք՝ **առանձին դաշտերով**, ոչ թե մեկ վանդակում։ Նախնականում երևում է
+ * երկու դաշտ, մնացածը ավելանում են «+»-ով։ Դատարկ դաշտերը պահպանելիս անտեսվում են։
+ */
+export const ResourcePicker = ({
+  value,
+  onChange,
+  options,
+  placeholder,
+  disabled,
+  minFields = 2,
+  maxFields = 10,
+  addLabel = 'Ավելացնել',
+  strict,
+}: ResourcePickerProps) => {
+  // Դաշտերը պահվում են ներսում՝ դատարկներով հանդերձ, իսկ դուրս տրվում են միայն լրացվածները
+  const [rows, setRows] = useState<string[]>(() => padRows(value ?? [], minFields))
+
+  useEffect(() => {
+    const filled = rows.filter((item) => item.trim() !== '')
+    const next = value ?? []
+    if (filled.length !== next.length || filled.some((item, index) => item !== next[index])) {
+      setRows(padRows(next, minFields))
+    }
+    // Կախվածությունը միայն դրսից եկած արժեքն է. ներքին փոփոխությունը ինքն է հաղորդում
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, minFields])
+
+  const apply = (next: string[]) => {
+    setRows(next)
+    onChange(next.map((item) => item.trim()).filter(Boolean))
+  }
+
+  const setAt = (index: number, next: string) => {
+    const copy = [...rows]
+    copy[index] = next
+    apply(copy)
+  }
+
+  const removeAt = (index: number) => {
+    const copy = [...rows]
+    copy.splice(index, 1)
+    apply(padRows(copy, minFields))
+  }
+
+  // Արդեն ընտրվածը մյուս դաշտերի ցուցակում չի կրկնվում
+  const takenAt = (index: number): DropdownOption[] => {
+    const others = new Set(rows.filter((_, position) => position !== index).map((item) => item.trim()).filter(Boolean))
+    return options.filter((option) => !others.has(option.value))
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-1.5">
+          <ComboboxInput
+            value={row}
+            onChange={(next) => setAt(index, next)}
+            options={takenAt(index)}
+            placeholder={placeholder}
+            disabled={disabled}
+            strict={strict}
+          />
+          {rows.length > minFields && (
+            <button
+              type="button"
+              onClick={() => removeAt(index)}
+              disabled={disabled}
+              className="shrink-0 cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed dark:hover:bg-rose-900/30"
+              aria-label="Հեռացնել դաշտը"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+      ))}
+      {rows.length < maxFields && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          disabled={disabled}
+          icon={<Plus className="size-4" />}
+          onClick={() => setRows([...rows, ''])}
+        >
+          {addLabel}
+        </Button>
+      )}
+    </div>
+  )
+}

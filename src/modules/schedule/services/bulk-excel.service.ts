@@ -53,7 +53,8 @@ const forEachWithConcurrency = async <T>(
     while (nextIndex < items.length) {
       const index = nextIndex
       nextIndex += 1
-      await worker(items[index], index)
+      const item = items[index]
+      if (item !== undefined) await worker(item, index)
     }
   })
   await Promise.all(runners)

@@ -163,7 +163,7 @@ export const downloadOfficialExcel = async ({
     XLSX.utils.book_append_sheet(workbook, sheet, uniqueSheetName(name, usedNames))
   })
 
-  const streamSuffix = streamId ? ` ${streams[0].name}` : ''
+  const streamSuffix = streamId && streams[0] ? ` ${streams[0].name}` : ''
   XLSX.writeFile(workbook, `${toFileName(`${facultyName} ${cohort.name}${streamSuffix}`)}.xlsx`)
 }
 

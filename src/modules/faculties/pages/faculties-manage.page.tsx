@@ -84,9 +84,15 @@ export const FacultiesManagePage = () => {
     }
   }
 
-  const draftFaculties = data?.filter((faculty) => !faculty.isPublished) ?? []
+  const draftFaculties = (data ?? [])
+    .filter((faculty) => !faculty.isPublished)
+    .map((faculty) => ({ id: faculty.id, name: faculty.name }))
   const draftCohorts = (data ?? []).flatMap((faculty) =>
-    faculty.isPublished ? faculty.cohorts.filter((cohort) => !cohort.isPublished) : [],
+    faculty.isPublished
+      ? faculty.cohorts
+          .filter((cohort) => !cohort.isPublished)
+          .map((cohort) => ({ id: cohort.id, name: cohort.name, parentName: faculty.name }))
+      : [],
   )
 
   return (
@@ -99,7 +105,7 @@ export const FacultiesManagePage = () => {
           </Button>
         }
       />
-      <PublishBanner faculties={draftFaculties.length} cohorts={draftCohorts.length} />
+      <PublishBanner faculties={draftFaculties} cohorts={draftCohorts} />
 
       {isLoading && !data && <PageLoader />}
       {error && <ErrorState message={error} onRetry={reload} />}

@@ -7,19 +7,19 @@ import { useConfirm } from '../../common/components/confirm.context'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { FormField, SegmentedControl } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
-import { TagInput } from '../../common/components/tag-input.component'
+import { ResourcePicker } from '../../common/components/resource-picker.component'
 import { useToast } from '../../common/components/toast.context'
 import { useAsyncData } from '../../common/hooks/use-async-data'
 import { formatEntries } from '../../curriculum/curriculum.constants'
 import type { PlanSubject } from '../../curriculum/curriculum.types'
-import { buildSubjectQuotas, findQuota } from '../../curriculum/curriculum.utils'
+import { buildSubjectQuotas, findQuota, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import { useConflictCheck } from '../hooks/use-conflict-check'
 import { DAY_LABELS, MAX_LESSON_PARTS, partLabel } from '../schedule.constants'
 import { scheduleRequests } from '../schedule.requests'
 import type { Cohort, Lesson, LessonKey, LessonPart, SlotOccupancy } from '../schedule.types'
-import { buildResourceOptions } from '../schedule.utils'
+import { buildResourceOptions, lecturersForSubject, siblingStreamPart, sortByPreferred } from '../schedule.utils'
 import { ConflictList } from './conflict-list.component'
 
 type LessonMode = 'single' | 'split'
@@ -54,10 +54,13 @@ const toFormValues = (lesson: Lesson | undefined): LessonFormValues => {
   return { mode: parts.length > 1 ? 'split' : 'single', parts: parts.map((part) => ({ ...part })) }
 }
 
-const cleanParts = (parts: LessonPart[]): LessonPart[] =>
-  parts.map((part) => {
-    const subject = part.subject.trim()
-    return subject ? { subject, lecturers: part.lecturers, rooms: part.rooms } : { ...EMPTY_PART }
+/** Ձևի տողը կարող է դեռ կիսատ լինել, ուստի ամեն դաշտ ստուգվում է։ */
+const cleanParts = (parts: (LessonPart | undefined)[] | undefined): LessonPart[] =>
+  (parts ?? []).map((part) => {
+    const subject = (part?.subject ?? '').trim()
+    return subject
+      ? { subject, lecturers: part?.lecturers ?? [], rooms: part?.rooms ?? [] }
+      : { ...EMPTY_PART }
   })
 
 export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, target, onClose, onChanged }: LessonEditorModalProps) => {
@@ -75,6 +78,26 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
     if (target) reset(toFormValues(target.lesson))
   }, [target, reset])
 
+  // Առարկան ընտրելուց հետո լսարանը/դասախոսը լրացվում են մյուս հոսքերի նույն դասից
+  const editKey = target?.key
+  // Բանալին փոխվում է միայն առարկա ընտրելիս, ուստի դասերի ցանկը ամեն
+  // ստեղնահարումից հետո չի վերլուծվում
+  const subjectsKey = watchedParts.map((part) => part?.subject ?? '').join('|')
+  useEffect(() => {
+    if (!editKey) return
+    watchedParts.forEach((part, index) => {
+      const subject = part?.subject?.trim()
+      if (!subject) return
+      if ((part?.rooms?.length ?? 0) > 0 || (part?.lecturers?.length ?? 0) > 0) return
+      const sibling = siblingStreamPart(lessons, editKey, subject)
+      if (!sibling) return
+      if (sibling.rooms.length > 0) setValue(`parts.${index}.rooms`, sibling.rooms, { shouldDirty: true })
+      if (sibling.lecturers.length > 0) setValue(`parts.${index}.lecturers`, sibling.lecturers, { shouldDirty: true })
+    })
+    // watchedParts-ը կարդացվում է, բայց կախվածությունը առարկաների բանալին է
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editKey, lessons, setValue, subjectsKey])
+
   const { conflicts, isChecking } = useConflictCheck(cohort.id, target?.key ?? null, cleanParts(watchedParts))
   // Նույն ժամին զբաղված դասախոսներ/լսարաններ. ցուցակում դրանք ոչ ակտիվ են
   const { data: occupancy } = useAsyncData(
@@ -85,10 +108,16 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const catalogNames = useMemo(
     () => ({
       // Եթե կուրսն ունի հաստատված ուսումնական պլան, առաջարկվում են միայն պլանի առարկաները
+      // Ընտրովի/լեզվի խմբի տարբերակները ցուցակում երևում են իրենց պիտակով
       subjects:
         planSubjects.length > 0
-          ? planSubjects.map((item) => item.subject)
-          : catalog.subjects.map((item) => item.name),
+          ? planSubjects.map((item) => ({
+              value: item.subject,
+              label: item.group
+                ? `${item.isElective ? 'Ընտրովի' : 'Օտար լեզու'}՝ ${subjectWithoutGroup(item.subject)}`
+                : item.subject,
+            }))
+          : catalog.subjects.map((item) => ({ value: item.name })),
       lecturers: catalog.lecturers.map((item) => item.name),
       rooms: catalog.rooms.map((item) => item.name),
     }),
@@ -107,7 +136,8 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
 
   const changeMode = (nextMode: LessonMode) => {
     setValue('mode', nextMode)
-    if (nextMode === 'split' && fields.length < 2) append({ ...EMPTY_PART })
+    // shouldFocus: false — բացվելիս ֆոկուսը չի ցատկում «Հայտարար» դաշտին
+    if (nextMode === 'split' && fields.length < 2) append({ ...EMPTY_PART }, { shouldFocus: false })
     if (nextMode === 'single' && fields.length > 1) remove(fields.map((_, index) => index).slice(1))
   }
 
@@ -158,6 +188,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       isOpen
       onClose={onClose}
       size="lg"
+      closeOnBackdrop={false}
       title={lesson ? 'Խմբագրել դասը' : 'Նոր դաս'}
       description={`${DAY_LABELS[key.day]} • ${key.slot} • ${stream?.name ?? ''}`}
       footer={
@@ -256,34 +287,39 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
               <div className="grid gap-3 sm:grid-cols-2">
                 <FormField
                   label="Դասախոս(ներ)"
-                  hint={hasSubject ? 'Զբաղվածները ցուցակում ոչ ակտիվ են' : 'Նախ ընտրեք առարկան'}
+                  hint={hasSubject ? 'Այս առարկան վարածները՝ ցուցակի սկզբում' : 'Նախ ընտրեք առարկան'}
                 >
                   <Controller
                     control={control}
                     name={`parts.${index}.lecturers`}
                     render={({ field: tagField }) => (
-                      <TagInput
+                      <ResourcePicker
                         value={tagField.value}
                         onChange={tagField.onChange}
-                        options={buildResourceOptions(catalogNames.lecturers, occupancy?.lecturers ?? [], currentParts, index, 'lecturers')}
+                        options={sortByPreferred(
+                          buildResourceOptions(catalogNames.lecturers, occupancy?.lecturers ?? [], currentParts, index, 'lecturers'),
+                          lecturersForSubject(lessons, watchedParts[index]?.subject ?? ''),
+                        )}
                         placeholder="Դասախոս"
                         disabled={!hasSubject}
+                        addLabel="Ավելացնել դասախոս"
                       />
                     )}
                   />
                 </FormField>
-                <FormField label="Լսարան(ներ)" hint={hasSubject ? 'Ցուցակում չեղած լսարանը ժամանակավոր է՝ միայն այս դասի համար' : undefined}>
+                <FormField label="Լսարան(ներ)" hint={hasSubject ? 'Ընտրվում է միայն ցուցակից — նոր լսարանը ավելացվում է Տեղեկատուում' : undefined}>
                   <Controller
                     control={control}
                     name={`parts.${index}.rooms`}
                     render={({ field: tagField }) => (
-                      <TagInput
+                      <ResourcePicker
                         value={tagField.value}
                         onChange={tagField.onChange}
                         options={buildResourceOptions(catalogNames.rooms, occupancy?.rooms ?? [], currentParts, index, 'rooms')}
                         placeholder="Լսարան"
                         disabled={!hasSubject}
-                        unknownLabel="ժամանակավոր"
+                        addLabel="Ավելացնել լսարան"
+                        strict
                       />
                     )}
                   />
@@ -294,7 +330,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
         })}
 
         {mode === 'split' && fields.length < MAX_LESSON_PARTS && (
-          <Button variant="ghost" size="sm" className="self-start" icon={<Plus className="size-4" />} onClick={() => append({ ...EMPTY_PART })}>
+          <Button variant="ghost" size="sm" className="self-start" icon={<Plus className="size-4" />} onClick={() => append({ ...EMPTY_PART }, { shouldFocus: false })}>
             Ավելացնել մաս
           </Button>
         )}

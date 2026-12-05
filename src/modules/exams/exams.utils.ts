@@ -21,7 +21,7 @@ const MONTH_LABELS = [
 /** Ստուգում է, որ ամսաթիվը իրական օրացուցային օր է (օր.՝ 2026-02-31-ը անվավեր է)։ */
 export const isRealExamDate = (value: string): boolean => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [year, month, day] = value.split('-').map(Number)
+  const [year = 0, month = 0, day = 0] = value.split('-').map(Number)
   const date = new Date(Date.UTC(year, month - 1, day))
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
@@ -29,7 +29,7 @@ export const isRealExamDate = (value: string): boolean => {
 /** Շաբաթվա օրը հայերենով՝ YYYY-MM-DD ամսաթվից։ */
 export const getExamWeekday = (date: string): string => {
   const parsed = new Date(`${date}T00:00:00`)
-  return Number.isNaN(parsed.getTime()) ? '' : WEEKDAY_LABELS[parsed.getDay()]
+  return Number.isNaN(parsed.getTime()) ? '' : (WEEKDAY_LABELS[parsed.getDay()] ?? '')
 }
 
 /** Օր.՝ «15 դեկտեմբերի, 2026»։ */

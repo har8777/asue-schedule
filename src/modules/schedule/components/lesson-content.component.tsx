@@ -1,4 +1,5 @@
 import { DoorOpen, UserRound } from 'lucide-react'
+import { subjectGroupLabel, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
 import { partLabel } from '../schedule.constants'
 import type { LessonPart } from '../schedule.types'
@@ -19,7 +20,15 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
   return (
     <div className={cn('flex flex-col', isSplit && 'divide-y divide-dashed divide-slate-200 dark:divide-slate-700')}>
       {parts.map((part, index) => (
-        <div key={index} className={cn('flex flex-col gap-0.5 text-left', isSplit && 'py-1 first:pt-0 last:pb-0')}>
+        <div
+          key={index}
+          className={cn(
+            'flex flex-col gap-0.5 text-left',
+            isSplit && 'py-1 first:pt-0 last:pb-0',
+            // Դատարկ կեսը ներկվում է մոխրագույն՝ ինչպես դատարկ վանդակները
+            isSplit && !part.subject.trim() && '-mx-2 rounded bg-slate-100 px-2 dark:bg-slate-800/70',
+          )}
+        >
           {isSplit && (
             <span
               className={cn(
@@ -32,7 +41,15 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
           )}
           {part.subject ? (
             <>
-              <span className={cn('leading-snug font-semibold', size === 'sm' ? 'text-xs' : 'text-sm')}>{part.subject}</span>
+              {/* «/կ5»-ով առարկան ընտրովի/լեզվի խումբ է՝ կոդի փոխարեն երևում է պիտակը */}
+              {subjectGroupLabel(part.subject) && (
+                <span className="w-fit rounded bg-violet-100 px-1.5 py-px text-[10px] font-bold text-violet-800 dark:bg-violet-900/40 dark:text-violet-200">
+                  {subjectGroupLabel(part.subject)}
+                </span>
+              )}
+              <span className={cn('leading-snug font-semibold', size === 'sm' ? 'text-xs' : 'text-sm')}>
+                {subjectWithoutGroup(part.subject)}
+              </span>
               {part.lecturers.length > 0 && (
                 <span className="flex items-start gap-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                   <UserRound className="mt-px size-3 shrink-0" aria-hidden />
@@ -47,7 +64,7 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
               )}
             </>
           ) : (
-            <span className="text-xs text-slate-400">—</span>
+            <span className="text-xs text-slate-400">Դատարկ</span>
           )}
         </div>
       ))}

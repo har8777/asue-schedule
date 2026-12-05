@@ -194,6 +194,13 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_cohort_exams_date ON cohort_exams (exam_date, start_time);
     `,
   },
+  {
+    version: 16,
+    name: 'catalog-type-index',
+    // Դասախոսների ցանկը ընդհանուր է բոլոր ֆակուլտետների համար, ուստի կարդացվում է
+    // ըստ տեսակի. առանց ինդեքսի դա ամբողջ աղյուսակի զննում էր։
+    sql: `CREATE INDEX IF NOT EXISTS idx_catalog_type_name ON catalog_items (type, name);`,
+  }
 ]
 
 /**

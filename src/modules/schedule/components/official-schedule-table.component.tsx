@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useMemo } from 'react'
 import { useSettings } from '../../settings/settings.context'
 import { AsueLetterhead } from './asue-letterhead.component'
 import { ScheduleSignatures } from './schedule-signatures.component'
@@ -60,7 +60,9 @@ export const OfficialScheduleTable = ({
   onCellClick,
 }: OfficialScheduleTableProps) => {
   const { settings } = useSettings()
-  const days = buildOfficialSheet(cohort, lessons)
+  // Աղյուսակի կառուցվածքը կախված է միայն կուրսից և դասերից. ամեն render-ի
+  // վերահաշվելը ավելորդ է (էջը render է լինում նաև toast-ից, մուտքագրումից)։
+  const days = useMemo(() => buildOfficialSheet(cohort, lessons), [cohort, lessons])
   const lessonAt = (key: LessonKey) => lessons.get(lessonKeyId(key))
   const streams = cohort.settings.streams
   const subtitle = buildDocumentSubtitle({ facultyName, settings, cohort })
@@ -121,6 +123,8 @@ export const OfficialScheduleTable = ({
                   )}
                   {row.cells.map((slotCell, streamIndex) => {
                     const stream = streams[streamIndex]
+                    // Հոսքերի և սյունակների քանակը միշտ համընկնում է. պաշտպանություն՝ ամեն դեպքի համար
+                    if (!stream) return null
                     const key: LessonKey = { day: block.day as LessonKey['day'], slot: row.slot, streamId: stream.id }
                     const lesson = lessonAt(key)
                     const clickable = isEditable && onCellClick

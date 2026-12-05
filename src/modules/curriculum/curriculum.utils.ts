@@ -31,6 +31,15 @@ export const buildSubjectQuotas = (
   if (planSubjects.length === 0) return quotas
 
   const limits = new Map(planSubjects.map((item) => [normalize(item.subject), item]))
+  /**
+   * Ընտրովի/լեզվի խմբի անդամները **մեկ քվոտա** ունեն. ուսանողը խմբից վերցնում է
+   * մեկ տարբերակ, ուստի ցանցում խումբը զբաղեցնում է մեկ տեղ։
+   */
+  const groupOfName = new Map<string, string>()
+  for (const item of planSubjects) {
+    if (item.group) groupOfName.set(normalize(item.subject), item.group)
+  }
+  const quotaKey = (name: string): string => groupOfName.get(name) ?? name
   const others = lessons.filter(
     (lesson) => lesson.streamId === key.streamId && !(lesson.day === key.day && lesson.slot === key.slot),
   )
@@ -40,7 +49,7 @@ export const buildSubjectQuotas = (
     const weight = partWeight(lesson.parts.length)
     for (const part of lesson.parts) {
       if (!part.subject) continue
-      const name = normalize(part.subject)
+      const name = quotaKey(normalize(part.subject))
       used.set(name, (used.get(name) ?? 0) + weight)
     }
   }
@@ -49,22 +58,32 @@ export const buildSubjectQuotas = (
   const added = new Map<string, number>()
   for (const part of parts) {
     if (!part.subject) continue
-    const name = normalize(part.subject)
+    const name = quotaKey(normalize(part.subject))
     added.set(name, (added.get(name) ?? 0) + weight)
   }
 
+  // Խմբի անդամները ստանում են նույն քվոտան՝ ընդհանուր սահմանաչափով
+  const byQuotaKey = new Map<string, SubjectQuota>()
   for (const [name, limit] of limits) {
-    const usedEntries = roundEntries(used.get(name) ?? 0)
-    const addedEntries = roundEntries(added.get(name) ?? 0)
+    const key = quotaKey(name)
+    const existing = byQuotaKey.get(key)
+    if (existing) {
+      quotas.set(name, existing)
+      continue
+    }
+    const usedEntries = roundEntries(used.get(key) ?? 0)
+    const addedEntries = roundEntries(added.get(key) ?? 0)
     const max = entriesForHours(limit.hours)
-    quotas.set(name, {
-      subject: limit.subject,
+    const quota: SubjectQuota = {
+      subject: limit.group ? `${limit.group} խումբ` : limit.subject,
       hours: limit.hours,
       limit: max,
       used: usedEntries,
       added: addedEntries,
       isOver: roundEntries(usedEntries + addedEntries) > max + 0.001,
-    })
+    }
+    byQuotaKey.set(key, quota)
+    quotas.set(name, quota)
   }
   return quotas
 }
@@ -72,3 +91,72 @@ export const buildSubjectQuotas = (
 /** Առարկայի քվոտան ըստ անվան (նորմալացված համեմատությամբ)։ */
 export const findQuota = (quotas: Map<string, SubjectQuota>, subject: string): SubjectQuota | undefined =>
   subject.trim() ? quotas.get(normalize(subject)) : undefined
+
+/** Ընտրովի կամ լեզվի խումբ՝ պլանում մեկ տող, դասացուցակում՝ մեկ վանդակ։ */
+export interface PlanGroup {
+  /** Խմբի կոդը ֆայլից՝ «կ5»։ */
+  code: string
+  /** Ցուցադրվող անունը՝ «Ընտրովի» կամ «Օտար լեզու»։ */
+  label: string
+  isElective: boolean
+  /** Խմբի ժամաքանակը՝ բոլոր տարբերակների համար ընդհանուր։ */
+  hours: number
+  members: PlanSubject[]
+}
+
+/**
+ * Բաժանում է պլանի առարկաները՝ սովորական տողեր և խմբեր։ Նույն «/կN» կոդով
+ * առարկաները ուսանողի համար **մեկ ընտրություն** են, ուստի ցուցակում ցույց են
+ * տրվում մեկ տողում՝ «Ընտրովի» նախածանցով (նկար 12-ի ձևով)։
+ */
+export const groupPlanSubjects = (subjects: PlanSubject[]): { plain: PlanSubject[]; groups: PlanGroup[] } => {
+  const plain: PlanSubject[] = []
+  const byCode = new Map<string, PlanGroup>()
+  for (const item of subjects) {
+    if (!item.group) {
+      plain.push(item)
+      continue
+    }
+    const existing = byCode.get(item.group)
+    if (existing) {
+      existing.members.push(item)
+      existing.hours = Math.max(existing.hours, item.hours)
+      continue
+    }
+    byCode.set(item.group, {
+      code: item.group,
+      label: item.isElective ? 'Ընտրովի' : 'Օտար լեզու',
+      isElective: item.isElective === true,
+      hours: item.hours,
+      members: [item],
+    })
+  }
+  return { plain, groups: [...byCode.values()] }
+}
+
+/** Օտար լեզուների անունները՝ լեզվի խմբերը ընտրովիներից առանձնացնելու համար։ */
+const LANGUAGE_WORDS = [
+  'օտար լեզու', 'անգլերեն', 'գերմաներեն', 'ֆրանսերեն', 'ռուսերեն', 'իսպաներեն',
+  'իտալերեն', 'պարսկերեն', 'չինարեն', 'արաբերեն', 'թուրքերեն', 'վրացերեն',
+  'հունարեն', 'լատիներեն', 'ճապոներեն', 'կորեերեն',
+]
+
+/** Խմբի կոդը առարկայի անունից՝ «Արժեթղթավորում /կ5» → «կ5»։ */
+export const subjectGroupCode = (subject: string): string | null => {
+  const match = subject.match(/\/\s*կ\s*(\d+)/i)
+  return match ? `կ${match[1]}` : null
+}
+
+/**
+ * Առարկայի խմբի պիտակը՝ ցանկացած տեղից (դասի անունը ինքն է կրում «/կN» կոդը,
+ * ուստի պլանի հասանելիություն պետք չէ)։ `null`՝ երբ առարկան խմբում չէ։
+ */
+export const subjectGroupLabel = (subject: string): string | null => {
+  if (!subjectGroupCode(subject)) return null
+  const text = normalize(subject)
+  return LANGUAGE_WORDS.some((word) => text.includes(word)) ? 'Օտար լեզու' : 'Ընտրովի'
+}
+
+/** Առարկայի անունը՝ առանց «/կ5» կոդի։ */
+export const subjectWithoutGroup = (subject: string): string =>
+  subject.replace(/\s*\/\s*կ\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim()

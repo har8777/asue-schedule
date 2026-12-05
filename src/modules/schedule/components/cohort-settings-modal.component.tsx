@@ -267,7 +267,8 @@ export const CohortSettingsModal = ({ isOpen, cohort, lessons, onClose, onSaved,
                         ))}
                       </SelectInput>
                       <span className="hidden text-xs text-slate-400 sm:inline">
-                        {publicSettings.slotTimes[slots[0]]?.start}–{publicSettings.slotTimes[slots.at(-1) ?? slots[0]]?.end}
+                        {slots[0] ? publicSettings.slotTimes[slots[0]]?.start : ''}–
+                        {publicSettings.slotTimes[slots.at(-1) ?? slots[0] ?? '1-2']?.end}
                       </span>
                     </div>
                   )}

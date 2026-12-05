@@ -47,3 +47,52 @@ export const roundEntries = (value: number): number => Math.round(value * 1000) 
 
 /** Excel-ից մեկ ներմուծման առավելագույն տողերը։ */
 export const MAX_IMPORT_ROWS = 5000
+
+/**
+ * Ընտրովի/լեզվի խմբի կոդը ուսումնական պլանի ֆայլից՝ «/կ5» → «կ5»։
+ * Նույն կոդով առարկաները մեկ ընտրության տարբերակներն են. ուսանողը վերցնում է
+ * մեկը, ուստի ցանցում նրանք զբաղեցնում են **մեկ** տեղ՝ նույն ժամաքանակով։
+ */
+export const planGroupCode = (subject: string): string | null => {
+  const match = subject.match(/\/\s*կ\s*(\d+)/i)
+  return match ? `կ${match[1]}` : null
+}
+
+/** Օտար լեզուների անունները՝ լեզվի խմբերը ընտրովիներից առանձնացնելու համար։ */
+const LANGUAGE_WORDS = [
+  'օտար լեզու',
+  'անգլերեն',
+  'գերմաներեն',
+  'ֆրանսերեն',
+  'ռուսերեն',
+  'իսպաներեն',
+  'իտալերեն',
+  'պարսկերեն',
+  'չինարեն',
+  'արաբերեն',
+  'թուրքերեն',
+  'վրացերեն',
+  'հունարեն',
+  'լատիներեն',
+  'ճապոներեն',
+  'կորեերեն',
+]
+
+/**
+ * Օտար լեզվի տարբերա՞կ է։ Լեզվի խմբերը ժամաքանակ կիսում են, բայց մեկ «Ընտրովի»
+ * վանդակում չեն միավորվում՝ յուրաքանչյուր լեզու իր առանձին խումբն է։
+ */
+export const isLanguageSubject = (subject: string): boolean => {
+  const text = subject.trim().toLocaleLowerCase('hy')
+  return LANGUAGE_WORDS.some((word) => text.includes(word))
+}
+
+/** Ընտրովի խմբի անվան նախածանցը՝ «Ընտրովի կ5»։ */
+export const ELECTIVE_PREFIX = 'Ընտրովի'
+
+/** Խմբի ցուցադրվող անունը՝ «Ընտրովի կ5»։ */
+export const electiveGroupName = (group: string): string => `${ELECTIVE_PREFIX} ${group}`
+
+/** Առարկայի անունը՝ առանց խմբի կոդի («Արժեթղթավորում /կ5» → «Արժեթղթավորում»)։ */
+export const subjectWithoutGroup = (subject: string): string =>
+  subject.replace(/\s*\/\s*կ\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim()

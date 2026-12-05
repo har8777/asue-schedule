@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import type { AddressInfo } from 'node:net'
+import { after, before, describe, it } from 'node:test'
+import { createApp } from '../src/app.ts'
+import { APP_CONFIG } from '../src/config/app.config.ts'
+import { withGroups } from '../src/modules/curriculum/curriculum.service.ts'
+
+/**
+ * Ընտրովի և լեզվի խմբերը («/կ5»)՝ ընդհանուր ժամաքանակ և ընդհանուր քվոտա։
+ */
+const SUPER_PASSWORD = 'SuperSecret123'
+
+let baseUrl = ''
+let closeApp: () => Promise<void>
+let superToken = ''
+let cohortId = ''
+let streamId = ''
+
+const api = async <T = any>(
+  method: string,
+  path: string,
+  options: { token?: string; body?: unknown } = {},
+): Promise<{ status: number; body: T }> => {
+  const response = await fetch(`${baseUrl}/api/v1${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+    },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  })
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : (undefined as T) }
+}
+
+before(async () => {
+  const originalLog = console.log
+  const originalTable = console.table
+  console.log = () => {}
+  console.table = () => {}
+  const { server, db } = await createApp({
+    ...APP_CONFIG,
+    databaseFile: ':memory:',
+    jwtSecret: 'test-secret',
+    clientDistDir: '/nonexistent',
+    superAdmin: { username: 'superadmin', password: SUPER_PASSWORD },
+  })
+  console.log = originalLog
+  console.table = originalTable
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  closeApp = () => new Promise((resolve) => server.close(() => (db.close(), resolve())))
+
+  const login = await api('POST', '/auth/login', { body: { username: 'superadmin', password: SUPER_PASSWORD } })
+  superToken = login.body.token
+  const faculties = (await api('GET', '/faculties')).body
+  const cohort = faculties.find((item: any) => item.id === 'finance').cohorts[0]
+  cohortId = cohort.id
+  streamId = cohort.settings.streams[0].id
+})
+
+after(async () => {
+  await closeApp()
+})
+
+describe('withGroups', () => {
+  it('խմբի ժամաքանակը հավասարեցվում է առավելագույնին', () => {
+    const result = withGroups([
+      { subject: 'Օտար լեզու (գերմաներեն) /կ8', hours: 48, semester: 1 },
+      { subject: 'Օտար լեզու (անգլերեն) /կ8', hours: 0, semester: 1 },
+      { subject: 'Օտար լեզու (ֆրանսերեն) /կ8', hours: 0, semester: 1 },
+    ])
+    assert.deepEqual(
+      result.map((item) => item.hours),
+      [48, 48, 48],
+    )
+    assert.deepEqual(
+      result.map((item) => item.group),
+      ['կ8', 'կ8', 'կ8'],
+    )
+    assert.ok(result.every((item) => item.isElective === false), 'օտար լեզուն ընտրովի չի համարվում')
+  })
+
+  it('ոչ լեզվի խումբը ընտրովի է', () => {
+    const result = withGroups([
+      { subject: 'Մարքեթինգ I /կ4', hours: 48, semester: 1 },
+      { subject: 'Անձնակազմի կառավարում /կ4', hours: 0, semester: 1 },
+      { subject: 'Հաշվապահություն', hours: 32, semester: 1 },
+    ])
+    assert.deepEqual(
+      result.map((item) => item.isElective),
+      [true, true, undefined],
+    )
+    assert.equal(result[1].hours, 48, 'խումբ չկազմվածն էլ ստանում է խմբի ժամերը')
+    assert.equal(result[2].group, undefined, 'առանց կոդի առարկան խմբում չէ')
+  })
+
+  it('տարբեր կիսամյակները առանձին խմբեր են', () => {
+    const result = withGroups([
+      { subject: 'Python /կ6', hours: 64, semester: 1 },
+      { subject: 'Էկոնոմետրիկա /կ6', hours: 0, semester: 2 },
+    ])
+    assert.equal(result[0].hours, 64)
+    assert.equal(result[1].hours, 0)
+  })
+})
+
+describe('Ընտրովի խմբի քվոտա', () => {
+  const lesson = (subject: string, day: string, slot: string) => ({
+    day,
+    slot,
+    streamId,
+    parts: [{ subject, lecturers: [], rooms: [] }],
+  })
+
+  before(async () => {
+    for (const subject of ['Արժեթղթավորում /կ5', 'Պետական գնումներ /կ5']) {
+      const added = await api('POST', `/cohorts/${cohortId}/plan/subjects`, {
+        token: superToken,
+        body: { subject, hours: subject.includes('Արժեթղթ') ? 32 : 0, semester: 1 },
+      })
+      assert.equal(added.status, 200)
+    }
+    const publish = await api('POST', `/cohorts/${cohortId}/plan/publish`, { token: superToken })
+    assert.equal(publish.status, 200)
+  })
+
+  it('պահպանելիս խմբի անդամները ստանում են ընդհանուր ժամաքանակ', async () => {
+    const view = await api('GET', `/cohorts/${cohortId}/plan`, { token: superToken })
+    const members = view.body.published.subjects.filter((item: any) => item.group === 'կ5')
+    assert.equal(members.length, 2)
+    assert.ok(
+      members.every((item: any) => item.hours === 32),
+      'ժամ չունեցող տարբերակը ստանում է խմբի 32 ժամը',
+    )
+    assert.ok(members.every((item: any) => item.isElective === true))
+  })
+
+  it('խմբի երկու տարբերակը միասին չեն գերազանցում խմբի մուտքերը', async () => {
+    const first = await api('PUT', `/cohorts/${cohortId}/lessons`, {
+      token: superToken,
+      body: lesson('Արժեթղթավորում /կ5', 'monday', '1-2'),
+    })
+    assert.equal(first.status, 200)
+
+    // 32 ժամ = 1 մուտք. խմբի երկրորդ տարբերակը այլ օրը արդեն չի տեղավորվում
+    const second = await api('PUT', `/cohorts/${cohortId}/lessons`, {
+      token: superToken,
+      body: lesson('Պետական գնումներ /կ5', 'tuesday', '1-2'),
+    })
+    assert.equal(second.status, 409, 'խումբը զբաղեցնում է մեկ տեղ')
+    assert.match(String(second.body.message ?? ''), /կ5/)
+  })
+})

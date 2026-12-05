@@ -69,7 +69,8 @@ export const CurriculumPage = () => {
   }, [faculties.data, searchParams, setSearchParams])
 
   useEffect(() => {
-    if (cohorts.length > 0 && !cohorts.some((item) => item.id === cohortId)) setCohortId(cohorts[0].id)
+    const first = cohorts[0]
+    if (first && !cohorts.some((item) => item.id === cohortId)) setCohortId(first.id)
   }, [cohorts, cohortId])
 
   // Ֆայլի կուրսերը նախապես ստուգելու համար՝ բոլոր ֆակուլտետների անուններն ու կուրսերը
