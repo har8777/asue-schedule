@@ -1,5 +1,5 @@
 import type { LessonPart } from '../lessons/lessons.types.ts'
-import { DAY_KEYS, MAX_LESSON_PARTS, SLOT_KEYS, type DayKey, type SlotKey } from '../schedule-config/schedule-config.constants.ts'
+import { DAY_KEYS, SLOT_KEYS, type DayKey, type SlotKey } from '../schedule-config/schedule-config.constants.ts'
 
 /**
  * Հին (localStorage-ի վրա հիմնված) տարբերակի «Backup JSON» ֆայլի վերլուծիչ։
@@ -39,7 +39,8 @@ const toParts = (cell: Record<string, unknown>): LessonPart[] => {
   const rooms = toItems(cell.room)
   // Դասաժամն ունի ընդամենը երկու կես. ավելի շատ տարրեր պարունակող հին բջիջը
   // կարդացվում է առանց առաջին երկուսից այն կողմ ընկնելու
-  const count = Math.min(Math.max(courses.length, lecturers.length, rooms.length, 1), MAX_LESSON_PARTS)
+  // Հին պահուստավորումը միայն համարիչ/հայտարար գիտեր՝ առավելագույնը 2 մաս
+  const count = Math.min(Math.max(courses.length, lecturers.length, rooms.length, 1), 2)
   const isWholeCourse = typeof cell.course === 'string'
 
   return Array.from({ length: count }, (_, index) => {

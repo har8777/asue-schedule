@@ -2,6 +2,7 @@ import { badRequest } from '../../core/http/http-error.ts'
 import { normalizeName } from '../../core/utils/id.ts'
 import { asRecord, requireArray, requireOneOf, requireString, stringList } from '../../core/validation/validators.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
+import { planGroupCode } from '../curriculum/curriculum.constants.ts'
 import {
   buildDaySlots,
   DAY_KEYS,
@@ -56,11 +57,32 @@ export const parseLessonParts = (value: unknown): LessonPart[] => {
 
 export const isEmptyLesson = (parts: LessonPart[]): boolean => parts.every((part) => !part.subject)
 
+/**
+ * Մեկ վանդակում երկուսից ավելի մաս թույլատրվում է **միայն ընտրովի խմբի** համար։
+ *
+ * Վանդակի մոդելը երկու կես է (համարիչ/հայտարար), բայց ընտրովի խումբը («/կ11»)
+ * մեկ վանդակում ցույց է տալիս իր բոլոր տարբերակները՝ ամեն մեկը իր դասախոսով և
+ * լսարանով։ Այդ դեպքում բոլոր մասերը պետք է նույն խմբի կոդն ունենան։
+ */
+export const assertPartsShape = (parts: LessonPart[]): void => {
+  const filled = parts.filter((part) => part.subject)
+  if (filled.length <= 2) return
+  const codes = filled.map((part) => planGroupCode(part.subject))
+  const first = codes[0]
+  if (!first || codes.some((code) => code !== first)) {
+    throw badRequest(
+      'Մեկ վանդակում երկուսից ավելի առարկա կարող է լինել միայն ընտրովի խմբի դեպքում (նույն «/կ» կոդով)',
+    )
+  }
+}
+
 export const parseSaveLessonInput = (cohort: Cohort, body: unknown): SaveLessonInput => {
   const record = asRecord(body)
+  const parts = parseLessonParts(record.parts)
+  assertPartsShape(parts)
   return {
     ...parseLessonKey(cohort, { day: record.day, slot: record.slot, streamId: record.streamId }),
-    parts: parseLessonParts(record.parts),
+    parts: parts,
   }
 }
 

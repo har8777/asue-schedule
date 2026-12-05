@@ -16,7 +16,7 @@ import { buildSubjectQuotas, findQuota, subjectWithoutGroup } from '../../curric
 import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import { useConflictCheck } from '../hooks/use-conflict-check'
-import { DAY_LABELS, MAX_LESSON_PARTS, partLabel } from '../schedule.constants'
+import { DAY_LABELS, MAX_SPLIT_PARTS, partLabel } from '../schedule.constants'
 import { scheduleRequests } from '../schedule.requests'
 import type { Cohort, Lesson, LessonKey, LessonPart, SlotOccupancy } from '../schedule.types'
 import { buildResourceOptions, lecturersForSubject, siblingStreamPart, sortByPreferred } from '../schedule.utils'
@@ -329,7 +329,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
           )
         })}
 
-        {mode === 'split' && fields.length < MAX_LESSON_PARTS && (
+        {mode === 'split' && fields.length < MAX_SPLIT_PARTS && (
           <Button variant="ghost" size="sm" className="self-start" icon={<Plus className="size-4" />} onClick={() => append({ ...EMPTY_PART }, { shouldFocus: false })}>
             Ավելացնել մաս
           </Button>
