@@ -7,6 +7,10 @@ export interface PlanSubject {
   subject: string
   hours: number
   semester: PlanSemester
+  /** Ընտրովի/լեզվի խմբի կոդը ֆայլից՝ «կ5»։ Խմբի անդամները նույն ժամաքանակն ունեն։ */
+  group?: string
+  /** Ընտրովի խումբ (ոչ օտար լեզու)՝ դասացուցակում մեկ վանդակ է։ */
+  isElective?: boolean
 }
 
 export interface PlanContent {

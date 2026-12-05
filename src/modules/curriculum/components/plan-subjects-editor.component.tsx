@@ -1,4 +1,4 @@
-import { BookOpen, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, ListTree, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
@@ -6,6 +6,7 @@ import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { EmptyState } from '../../common/components/feedback.component'
 import { SegmentedControl, SelectInput, TextInput } from '../../common/components/form-controls.component'
 import { cn } from '../../common/utils/classnames'
+import { groupPlanSubjects, subjectWithoutGroup } from '../curriculum.utils'
 import type { CohortStream } from '../../schedule/schedule.types'
 import {
   describeHours,
@@ -60,6 +61,8 @@ export const PlanSubjectsEditor = ({
   })
   const usageBySubject = new Map(usage.map((item) => [subjectKey(item.semester, item.subject), item]))
   const visible = subjects.filter((item) => item.semester === semester)
+  // Ընտրովի/լեզվի խմբերը առանձին բաժնում են՝ մեկ տողով (նկար 12)
+  const { plain, groups } = groupPlanSubjects(visible)
   const hoursValue = watch('hours')
   const previewEntries = Number(hoursValue) > 0 ? entriesForHours(Number(hoursValue)) : 0
 
@@ -157,7 +160,7 @@ export const PlanSubjectsEditor = ({
         />
       ) : (
         <ul className="grid gap-2">
-          {visible.map((item) => {
+          {plain.map((item) => {
             const subjectUsage = usageBySubject.get(subjectKey(item.semester, item.subject))
             const limit = entriesForHours(item.hours)
             return (
@@ -210,6 +213,64 @@ export const PlanSubjectsEditor = ({
             )
           })}
         </ul>
+      )}
+
+      {groups.length > 0 && (
+        <section className="mt-4">
+          <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
+            <ListTree className="size-4 text-slate-400" />
+            Ընտրովի և լեզվի խմբեր
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              {groups.length}
+            </span>
+          </h3>
+          <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+            Նույն խմբի տարբերակներից ուսանողը վերցնում է մեկը, ուստի ժամաքանակը ընդհանուր է, իսկ դասացուցակում խումբը
+            զբաղեցնում է մեկ վանդակ։
+          </p>
+          <ul className="grid gap-2">
+            {groups.map((group) => (
+              <li
+                key={group.code}
+                className="flex gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="flex w-28 shrink-0 flex-col items-start gap-1 border-r border-dashed border-slate-200 pr-3 dark:border-slate-700">
+                  <span
+                    className={cn(
+                      'rounded-md px-2 py-0.5 text-xs font-bold',
+                      group.isElective
+                        ? 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200'
+                        : 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',
+                    )}
+                  >
+                    {group.label}
+                  </span>
+                  <span className="text-[11px] text-slate-400">{group.code}</span>
+                  <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">
+                    {group.hours} ժամ
+                  </span>
+                </div>
+                <ul className="min-w-0 flex-1 space-y-1">
+                  {group.members.map((member) => (
+                    <li key={member.subject} className="flex items-center gap-2 text-sm">
+                      <span className="min-w-0 flex-1 truncate">{subjectWithoutGroup(member.subject)}</span>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onRemove(member.subject, member.semester)}
+                          className="shrink-0 cursor-pointer rounded p-1 text-slate-300 hover:text-red-600"
+                          aria-label={`Հեռացնել ${member.subject}`}
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   )

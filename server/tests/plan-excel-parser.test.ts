@@ -5,6 +5,7 @@ import {
   groupCode,
   parsePlanMatrix,
   type ParsedPlanRow,
+  sumSharedHours,
 } from '../../src/modules/curriculum/services/plan-excel.parser.ts'
 
 /**
@@ -91,20 +92,24 @@ describe('Իրական պլանի ընթերցում', () => {
     assert.equal(find(sheet.rows, 'Ապահովագրական գործ')?.hours, 48)
   })
 
-  it('ժամ չունեցող տարբերակները մնում են վերևի տողի կիսամյակում՝ 0 ժամով', () => {
+  it('ժամ չունեցող տարբերակները ժամաքանակը վերցնում են խմբից', () => {
+    const german = find(sheet.rows, 'Մասնագիտական օտար լեզու - 3 (գերմաներեն) /կ10')
     const french = find(sheet.rows, 'Մասնագիտական օտար լեզու - 3 (ֆրանսերեն) /կ10')
     assert.equal(french?.semester, 1, 'գերմաներենից հետո է, ուրեմն 1-ին կիսամյակ')
-    assert.equal(french?.hours, 0)
-    assert.equal(french?.status, 'zero')
+    assert.equal(french?.group, 'կ10')
+    assert.equal(french?.hours, german?.hours, 'նույն խմբի ժամաքանակը կիսում են')
+    assert.equal(french?.hours, 48)
+    assert.equal(french?.isLanguage, true)
 
+    // `/կ11`-ը ֆայլում միայն տարեկան ժամ ունի, կիսամյակային բաշխում չկա՝ մնում է 0
     const english = find(sheet.rows, 'Մասնագիտական օտար լեզու - 4 (Անգլերեն) /կ11')
     assert.equal(english?.semester, 2, '2-րդ կիսամյակի առարկաներից հետո է')
     assert.equal(english?.hours, 0)
   })
 
   it('կիսամյակների գումարները համընկնում են ֆայլի «Ընդամենը» տողին', () => {
-    const sum = (semester: 1 | 2): number =>
-      sheet.rows.filter((row) => row.semester === semester).reduce((total, row) => total + row.hours, 0)
+    // Խումբը հաշվվում է մեկ անգամ՝ ուսանողը մեկ տարբերակ է ընտրում
+    const sum = (semester: 1 | 2): number => sumSharedHours(sheet.rows.filter((row) => row.semester === semester))
     assert.equal(sum(1), 160)
     assert.equal(sum(2), 96)
     assert.deepEqual(sheet.fileTotals, { 1: 160, 2: 96 })
@@ -247,8 +252,8 @@ describe('Ավարտական կուրսի ֆայլը', () => {
   })
 
   it('կիսամյակների բաժանումը համընկնում է ֆայլի «Ընդամենը» տողին', () => {
-    const sum = (semester: 1 | 2): number =>
-      sheet.rows.filter((row) => row.semester === semester).reduce((total, row) => total + row.hours, 0)
+    // Խումբը հաշվվում է մեկ անգամ՝ ուսանողը մեկ տարբերակ է ընտրում
+    const sum = (semester: 1 | 2): number => sumSharedHours(sheet.rows.filter((row) => row.semester === semester))
     assert.equal(sum(1), 160)
     assert.equal(sum(2), 0)
     assert.equal(sheet.rows.filter((row) => row.semester === 1).length, 5)

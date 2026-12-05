@@ -22,11 +22,14 @@ import {
 import {
   DEFAULT_SEMESTER,
   entriesForHours,
+  isLanguageSubject,
   MAX_IMPORT_ROWS,
   MAX_PLAN_SUBJECTS,
   MAX_SUBJECT_HOURS,
   MIN_SUBJECT_HOURS,
+  ELECTIVE_PREFIX,
   partWeight,
+  planGroupCode,
   PLAN_SEMESTERS,
   roundEntries,
   type PlanSemester,
@@ -64,12 +67,41 @@ const sameContent = (a: PlanContent, b: PlanContent | null): boolean =>
  */
 const subjectKey = (semester: PlanSemester, subject: string): string => `${semester}::${normalizeName(subject)}`
 
+/**
+ * Լրացնում է խմբի տվյալները և **հավասարեցնում ժամաքանակը խմբի ներսում**։
+ *
+ * Ուսումնական պլանի ֆայլում ժամերը գրվում են միայն այն տարբերակի տողում, որի
+ * խումբը կազմվել է (օր.՝ «/կ8» գերմաներենի 48 ժամը վերաբերում է նաև անգլերենին
+ * ու ֆրանսերենին)։ Ուստի խմբի բոլոր անդամները ստանում են առավելագույնը։
+ */
+export const withGroups = (subjects: PlanSubject[]): PlanSubject[] => {
+  const maxHours = new Map<string, number>()
+  for (const item of subjects) {
+    const group = planGroupCode(item.subject)
+    if (!group) continue
+    const key = `${item.semester}::${group}`
+    maxHours.set(key, Math.max(maxHours.get(key) ?? 0, item.hours))
+  }
+  return subjects.map((item) => {
+    const group = planGroupCode(item.subject)
+    if (!group) return { subject: item.subject, hours: item.hours, semester: item.semester }
+    return {
+      subject: item.subject,
+      hours: maxHours.get(`${item.semester}::${group}`) ?? item.hours,
+      semester: item.semester,
+      group,
+      // Օտար լեզուները խումբ են, բայց ոչ ընտրովի՝ ամեն լեզու իր խումբն է
+      isElective: !isLanguageSubject(item.subject),
+    }
+  })
+}
+
 /** Միավորում է կրկնվող տողերը (վերջինը հաղթում է) և դասավորում՝ կիսամյակ, ապա անուն։ */
 const dedupeSubjects = (subjects: PlanSubject[]): PlanSubject[] => {
   const byKey = new Map<string, PlanSubject>()
   for (const item of subjects) byKey.set(subjectKey(item.semester, item.subject), item)
-  return [...byKey.values()].sort(
-    (a, b) => a.semester - b.semester || a.subject.localeCompare(b.subject, 'hy'),
+  return withGroups(
+    [...byKey.values()].sort((a, b) => a.semester - b.semester || a.subject.localeCompare(b.subject, 'hy')),
   )
 }
 
@@ -86,6 +118,54 @@ const hoursByName = (subjects: PlanSubject[]): Map<string, PlanSubject> => {
     if (current === undefined || item.hours > current.hours) limits.set(key, item)
   }
   return limits
+}
+
+/** Մեկ սահմանաչափ՝ առարկայի կամ ընտրովի/լեզվի խմբի համար։ */
+interface QuotaLimit {
+  /** Հաղորդագրություններում երևացող անունը։ */
+  label: string
+  hours: number
+  /** Այս սահմանաչափին ենթարկվող բոլոր անունները (նորմալացված)։ */
+  names: string[]
+}
+
+/**
+ * Սահմանաչափերը՝ **ըստ ընտրովի/լեզվի խմբի, ապա ըստ անվան**։ Խմբի տարբերակները
+ * ուսանողի համար մեկ ընտրություն են, ուստի ցանցում խումբը զբաղեցնում է մեկ տեղ.
+ * «/կ5»-ի բոլոր առարկաները միասին չեն կարող գերազանցել խմբի ժամաքանակը։
+ */
+const quotaLimits = (subjects: PlanSubject[]): Map<string, QuotaLimit> => {
+  const byKey = new Map<string, QuotaLimit>()
+  for (const item of subjects) {
+    const name = normalizeName(item.subject)
+    const key = item.group ?? name
+    const current = byKey.get(key)
+    if (!current) {
+      byKey.set(key, {
+        label: item.group ? `${item.isElective ? ELECTIVE_PREFIX : 'Օտար լեզու'} ${item.group}` : item.subject,
+        hours: item.hours,
+        names: [name],
+      })
+      continue
+    }
+    if (!current.names.includes(name)) current.names.push(name)
+    if (item.hours > current.hours) current.hours = item.hours
+  }
+  return byKey
+}
+
+/** Քանի՞ մուտք են զբաղեցնում տվյալ անունները միասին (խմբի համար՝ բոլոր տարբերակները)։ */
+const countNamesEntries = (lessons: Lesson[], streamId: string, names: string[]): number => {
+  const wanted = new Set(names)
+  let total = 0
+  for (const lesson of lessons) {
+    if (lesson.streamId !== streamId) continue
+    const weight = partWeight(lesson.parts.length)
+    for (const part of lesson.parts) {
+      if (part.subject && wanted.has(normalizeName(part.subject))) total += weight
+    }
+  }
+  return roundEntries(total)
 }
 
 export class CurriculumService {
@@ -525,7 +605,11 @@ export class CurriculumService {
   assertWithinHours(cohort: Cohort, input: SaveLessonInput): void {
     const subjects = this.getPublishedSubjects(cohort.id)
     if (subjects.length === 0) return
-    const limits = hoursByName(subjects)
+    const limits = quotaLimits(subjects)
+    const keyOfName = new Map<string, string>()
+    for (const [key, limit] of limits) {
+      for (const name of limit.names) keyOfName.set(name, key)
+    }
 
     const others = this.lessons
       .findByCohort(cohort.id)
@@ -535,22 +619,23 @@ export class CurriculumService {
     const added = new Map<string, number>()
     for (const part of input.parts) {
       if (!part.subject) continue
-      const key = normalizeName(part.subject)
+      const name = normalizeName(part.subject)
+      const key = keyOfName.get(name) ?? name
       added.set(key, (added.get(key) ?? 0) + weight)
     }
 
     for (const [key, addedEntries] of added) {
       const limit = limits.get(key)
       if (!limit) continue
-      const used = countSubjectEntries(others, input.streamId, limit.subject)
+      const used = countNamesEntries(others, input.streamId, limit.names)
       const total = roundEntries(used + addedEntries)
       const max = entriesForHours(limit.hours)
       if (total > max + 0.001) {
         throw conflict(
-          `«${limit.subject}»՝ ${limit.hours} ժամ (${formatEntries(max)} մուտք)։ Այս հոսքում արդեն լրացված է ${formatEntries(
+          `«${limit.label}»՝ ${limit.hours} ժամ (${formatEntries(max)} մուտք)։ Այս հոսքում արդեն լրացված է ${formatEntries(
             roundEntries(used),
           )} մուտք, ավելին հնարավոր չէ նշել։`,
-          { subject: limit.subject, hours: limit.hours, maxEntries: max, usedEntries: roundEntries(used) },
+          { subject: limit.label, hours: limit.hours, maxEntries: max, usedEntries: roundEntries(used) },
         )
       }
     }
@@ -566,17 +651,17 @@ export class CurriculumService {
     const lessons = this.lessons.findByCohort(cohort.id)
     if (lessons.length === 0) return
 
-    for (const subject of hoursByName(draft.subjects).values()) {
+    for (const subject of quotaLimits(draft.subjects).values()) {
       const max = entriesForHours(subject.hours)
       for (const stream of cohort.settings.streams) {
-        const used = countSubjectEntries(lessons, stream.id, subject.subject)
+        const used = countNamesEntries(lessons, stream.id, subject.names)
         if (used > max + 0.001) {
           throw conflict(
-            `«${subject.subject}»՝ ${subject.hours} ժամ (${formatEntries(max)} մուտք)։ «${stream.name}» հոսքում արդեն լրացված է ${formatEntries(
+            `«${subject.label}»՝ ${subject.hours} ժամ (${formatEntries(max)} մուտք)։ «${stream.name}» հոսքում արդեն լրացված է ${formatEntries(
               used,
             )} մուտք, ուստի պլանը հաստատել հնարավոր չէ։ Հեռացրեք ավելորդ դասերը կամ ավելացրեք ժամաքանակը։`,
             {
-              subject: subject.subject,
+              subject: subject.label,
               hours: subject.hours,
               maxEntries: max,
               usedEntries: used,

@@ -1,4 +1,6 @@
 import type { Migration } from '../core/database/migrations.ts'
+import { withGroups } from '../modules/curriculum/curriculum.service.ts'
+import type { PlanSubject } from '../modules/curriculum/curriculum.types.ts'
 import { syncOfficialCatalog } from './catalog-sync.ts'
 
 /**
@@ -121,6 +123,41 @@ export const DATA_MIGRATIONS: Migration[] = [
         changed += 1
       }
       if (changed > 0) console.log(`[DB] ${changed} կուրսի պլանի առարկաները վերագրվեցին 1-ին կիսամյակին`)
+    },
+  },
+  {
+    version: 15,
+    name: 'plan-elective-groups',
+    run: (db) => {
+      // Ընտրովի և լեզվի խմբերը («/կ5») այսուհետ ժամաքանակ կիսում են. եղած
+      // պլաններում ժամերը գրված են միայն մեկ տարբերակի մոտ, մնացածը՝ 0։
+      const rows = db.all<{ cohort_id: string; draft: string; published: string | null }>(
+        'SELECT cohort_id, draft, published FROM cohort_plans',
+      )
+      let changed = 0
+      for (const row of rows) {
+        const next: Record<'draft' | 'published', string | null> = { draft: row.draft, published: row.published }
+        let touched = false
+        for (const field of ['draft', 'published'] as const) {
+          const raw = next[field]
+          if (!raw) continue
+          let content: { subjects?: PlanSubject[] }
+          try {
+            content = JSON.parse(raw) as { subjects?: PlanSubject[] }
+          } catch {
+            continue
+          }
+          if (!Array.isArray(content.subjects) || content.subjects.length === 0) continue
+          const updated = withGroups(content.subjects)
+          if (JSON.stringify(updated) === JSON.stringify(content.subjects)) continue
+          next[field] = JSON.stringify({ ...content, subjects: updated })
+          touched = true
+        }
+        if (!touched) continue
+        db.run('UPDATE cohort_plans SET draft = ?, published = ? WHERE cohort_id = ?', next.draft, next.published, row.cohort_id)
+        changed += 1
+      }
+      if (changed > 0) console.log(`[DB] ${changed} կուրսի պլանում ընտրովի խմբերը հավասարեցվեցին`)
     },
   },
 ]

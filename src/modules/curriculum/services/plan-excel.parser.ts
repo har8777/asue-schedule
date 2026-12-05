@@ -50,6 +50,10 @@ export interface ParsedPlanRow {
   hours: number
   semester: PlanSemester
   status: PlanRowStatus
+  /** Ընտրովի խմբի կոդը ֆայլից՝ «կ5», «կ10»։ */
+  group: string | null
+  /** Օտար լեզվի տարբերակ (գերմաներեն/ֆրանսերեն/անգլերեն…) — ընտրովի չի համարվում։ */
+  isLanguage: boolean
 }
 
 export interface ParsedPlanSheet {
@@ -160,6 +164,54 @@ export const groupCode = (subject: string): string | null => {
   return match ? `կ${match[1]}` : null
 }
 
+/** Օտար լեզուների անունները՝ լեզվի խմբերը ընտրովիներից առանձնացնելու համար։ */
+const LANGUAGE_WORDS = [
+  'օտար լեզու',
+  'անգլերեն',
+  'գերմաներեն',
+  'ֆրանսերեն',
+  'ռուսերեն',
+  'իսպաներեն',
+  'իտալերեն',
+  'պարսկերեն',
+  'չինարեն',
+  'արաբերեն',
+  'թուրքերեն',
+  'վրացերեն',
+  'հունարեն',
+  'լատիներեն',
+  'ճապոներեն',
+  'կորեերեն',
+]
+
+/**
+ * Լեզվի տարբերակնե՞րն են («Մասնագիտական օտար լեզու - 3 (գերմաներեն) /կ10»)։
+ * Այդ խմբերը ժամաքանակ կիսում են, բայց մեկ «Ընտրովի» վանդակում չեն միավորվում՝
+ * յուրաքանչյուր լեզու իր խումբն է։
+ */
+export const isLanguageSubject = (subject: string): boolean => {
+  const text = normalizeHeader(subject)
+  return LANGUAGE_WORDS.some((word) => text.includes(word))
+}
+
+/**
+ * Ժամերի գումարը՝ **ընտրովի/լեզվի խումբը հաշվվում է մեկ անգամ**։ Ուսանողը խմբից
+ * ընտրում է մեկ տարբերակ, ուստի ցանցում խումբը զբաղեցնում է մեկ տեղ. ֆայլի
+ * «Ընդամենը» տողն էլ հենց այդպես է հաշված։
+ */
+export const sumSharedHours = <T extends { group: string | null; hours: number }>(rows: T[]): number => {
+  const counted = new Set<string>()
+  let total = 0
+  for (const row of rows) {
+    if (row.group) {
+      if (counted.has(row.group)) continue
+      counted.add(row.group)
+    }
+    total += row.hours
+  }
+  return total
+}
+
 const sumOf = (values: (number | null)[]): number =>
   values.reduce((total: number, value) => total + (value ?? 0), 0)
 
@@ -194,14 +246,21 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
   const seen = new Map<string, number>()
   const fileTotals: ParsedPlanSheet['fileTotals'] = { 1: null, 2: null }
 
-  type RowBase = Omit<ParsedPlanRow, 'hours' | 'semester' | 'status'>
+  type RowBase = Omit<ParsedPlanRow, 'hours' | 'semester' | 'status' | 'group' | 'isLanguage'>
   type Entry =
     | { kind: 'resolved'; base: RowBase; semester: PlanSemester; hours: number }
     | { kind: 'deferred'; base: RowBase }
   const entries: Entry[] = []
 
   const pushRow = (base: RowBase, semester: PlanSemester, hours: number, status: PlanRowStatus): void => {
-    rows.push({ ...base, semester, hours, status })
+    rows.push({
+      ...base,
+      semester,
+      hours,
+      status,
+      group: groupCode(base.subject),
+      isLanguage: isLanguageSubject(base.subject),
+    })
     const key = `${semester}::${normalizeHeader(base.subject)}`
     seen.set(key, (seen.get(key) ?? 0) + 1)
   }
@@ -277,10 +336,15 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
    * կիսամյակը, ապա՝ ամենամոտ վերևի, ապա՝ ամենամոտ ներքևի լուծված տողի։
    */
   const byGroup = new Map<string, PlanSemester>()
-  for (const entry of entries) {
-    if (entry.kind !== 'resolved') continue
-    const code = groupCode(entry.base.subject)
-    if (code && !byGroup.has(code)) byGroup.set(code, entry.semester)
+  // Նախապատվությունը տրվում է այն կիսամյակին, որտեղ խումբն իրապես ժամ ունի.
+  // «օտար լեզու /կ10»-ի 48 ժամը 2-րդ կիսամյակում է, թեև 1-ինում գրված է 0։
+  for (const onlyPositive of [true, false]) {
+    for (const entry of entries) {
+      if (entry.kind !== 'resolved') continue
+      if (onlyPositive && entry.hours <= 0) continue
+      const code = groupCode(entry.base.subject)
+      if (code && !byGroup.has(code)) byGroup.set(code, entry.semester)
+    }
   }
   const semesterAt = (index: number, step: number): PlanSemester | null => {
     for (let i = index + step; i >= 0 && i < entries.length; i += step) {
@@ -300,6 +364,26 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
       (code ? byGroup.get(code) : undefined) ?? semesterAt(index, -1) ?? semesterAt(index, 1) ?? 1
     pushRow(entry.base, semester, 0, 'zero')
   })
+
+  /**
+   * Նույն խմբի («/կ8») առարկաները նույն ժամաքանակն ունեն. ֆայլում ժամերը գրվում են
+   * միայն այն տարբերակի տողում, որի խումբը կազմվել է (օր.՝ գերմաներենի 48 ժամը
+   * վերաբերում է նաև անգլերենին և ֆրանսերենին)։ Վերցվում է խմբի առավելագույնը։
+   */
+  const groupMax = new Map<string, number>()
+  for (const row of rows) {
+    if (!row.group) continue
+    const key = `${row.semester}::${row.group}`
+    groupMax.set(key, Math.max(groupMax.get(key) ?? 0, row.hours))
+  }
+  for (const row of rows) {
+    if (!row.group) continue
+    const shared = groupMax.get(`${row.semester}::${row.group}`) ?? 0
+    if (shared > row.hours) {
+      row.hours = shared
+      row.status = 'ready'
+    }
+  }
 
   // Զգուշացումներ — ներմուծմանը չեն խանգարում, բայց օգտատերը պետք է տեսնի
   const checked = new Set<number>()
@@ -329,7 +413,7 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
   for (const semester of [1, 2] as PlanSemester[]) {
     const total = fileTotals[semester]
     if (total === null) continue
-    const computed = sumOf(rows.filter((row) => row.semester === semester).map((row) => row.hours))
+    const computed = sumSharedHours(rows.filter((row) => row.semester === semester))
     if (Math.round(total) !== computed) {
       warnings.push(
         `${semesterName(semester)}՝ ֆայլի «Ընդամենը» տողում ${Math.round(total)} ժամ է, հաշվվեց ${computed}`,
