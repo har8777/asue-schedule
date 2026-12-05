@@ -92,3 +92,77 @@ export class CatalogRepository {
     this.db.run('DELETE FROM catalog_items')
   }
 }
+
+/** Տրամադրված լսարան՝ տիրոջ ֆակուլտետից ստացողին։ */
+export interface RoomGrantRow {
+  id: string
+  roomItemId: string
+  toFacultyId: string
+  /** Տիրոջ ֆակուլտետը և լսարանի իրական անունը (միացված հարցումից)։ */
+  ownerFacultyId: string
+  ownerFacultyShortName: string
+  ownerBuilding: string
+  roomName: string
+  floor: string
+}
+
+const toGrant = (row: {
+  id: string
+  room_item_id: string
+  to_faculty_id: string
+  owner_faculty_id: string
+  owner_short_name: string
+  owner_building: string
+  room_name: string
+  floor: string
+}): RoomGrantRow => ({
+  id: row.id,
+  roomItemId: row.room_item_id,
+  toFacultyId: row.to_faculty_id,
+  ownerFacultyId: row.owner_faculty_id,
+  ownerFacultyShortName: row.owner_short_name,
+  ownerBuilding: row.owner_building,
+  roomName: row.room_name,
+  floor: row.floor,
+})
+
+const GRANT_SELECT = `
+  SELECT g.id, g.room_item_id, g.to_faculty_id,
+         c.faculty_id AS owner_faculty_id, c.name AS room_name, c.floor,
+         f.short_name AS owner_short_name, f.building AS owner_building
+  FROM room_grants g
+  JOIN catalog_items c ON c.id = g.room_item_id AND c.type = 'room'
+  JOIN faculties f ON f.id = c.faculty_id
+`
+
+export class RoomGrantsRepository {
+  private readonly db: Database
+
+  constructor(db: Database) {
+    this.db = db
+  }
+
+  findAll(): RoomGrantRow[] {
+    return this.db.all<Parameters<typeof toGrant>[0]>(`${GRANT_SELECT} ORDER BY f.short_name, c.name`).map(toGrant)
+  }
+
+  findForFaculty(toFacultyId: string): RoomGrantRow[] {
+    return this.db
+      .all<Parameters<typeof toGrant>[0]>(`${GRANT_SELECT} WHERE g.to_faculty_id = ? ORDER BY f.short_name, c.name`, toFacultyId)
+      .map(toGrant)
+  }
+
+  add(roomItemId: string, toFacultyId: string): void {
+    this.db.run(
+      'INSERT OR IGNORE INTO room_grants (id, room_item_id, to_faculty_id, created_at) VALUES (?, ?, ?, ?)',
+      createId(),
+      roomItemId,
+      toFacultyId,
+      nowIso(),
+    )
+  }
+
+  remove(roomItemId: string, toFacultyId: string): void {
+    this.db.run('DELETE FROM room_grants WHERE room_item_id = ? AND to_faculty_id = ?', roomItemId, toFacultyId)
+  }
+}

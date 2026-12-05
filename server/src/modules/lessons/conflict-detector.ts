@@ -29,29 +29,39 @@ const toLocation = (lesson: LessonWithContext, partIndex: number): LessonLocatio
   partsCount: lesson.parts.length,
 })
 
-const collectUsages = (lessons: LessonWithContext[]): Usage[] =>
+/**
+ * Ուրիշ ֆակուլտետից տրամադրված լսարանը վերադարձնում է իր **ֆիզիկական** հասցեին։
+ * «Կ205»-ը Հաշվապահականի մոտ նույն սենյակն է, ինչ Կառավարման «205»-ը, ուստի
+ * առանց այս քայլի երկու ֆակուլտետ կարող էին նույն ժամին զբաղեցնել նույն լսարանը։
+ */
+export type RoomResolver = (facultyId: string, roomName: string) => { building: string; name: string } | null
+
+const collectUsages = (lessons: LessonWithContext[], resolveRoom?: RoomResolver): Usage[] =>
   lessons.flatMap((lesson) =>
     lesson.parts.flatMap((part, partIndex) => {
       const base = { lessonId: lesson.id, partIndex, partsCount: lesson.parts.length, location: toLocation(lesson, partIndex) }
       return [
         ...part.lecturers.map((name) => ({ ...base, kind: 'lecturer' as const, key: normalizeName(name), displayName: name })),
-        ...part.rooms.map((name) => ({
-          ...base,
-          kind: 'room' as const,
-          // Լսարանը բախվում է միայն նույն մասնաշենքի ներսում
-          key: `${normalizeName(lesson.building)}|${normalizeName(name)}`,
-          displayName: name,
-        })),
+        ...part.rooms.map((name) => {
+          const physical = resolveRoom?.(lesson.facultyId, name) ?? null
+          return {
+            ...base,
+            kind: 'room' as const,
+            // Լսարանը բախվում է միայն նույն մասնաշենքի ներսում
+            key: `${normalizeName(physical?.building ?? lesson.building)}|${normalizeName(physical?.name ?? name)}`,
+            displayName: name,
+          }
+        }),
       ]
     }),
   )
 
 /** Գտնում է բախումները նույն օրվա և դասաժամի դասերի միջև։ */
-const detectInGroup = (lessons: LessonWithContext[]): ScheduleConflict[] => {
+const detectInGroup = (lessons: LessonWithContext[], resolveRoom?: RoomResolver): ScheduleConflict[] => {
   if (lessons.length === 0) return []
   const { day, slot } = lessons[0]
   const byKey = new Map<string, Usage[]>()
-  for (const usage of collectUsages(lessons)) {
+  for (const usage of collectUsages(lessons, resolveRoom)) {
     const groupKey = `${usage.kind}:${usage.key}`
     byKey.set(groupKey, [...(byKey.get(groupKey) ?? []), usage])
   }
@@ -95,21 +105,25 @@ const detectInGroup = (lessons: LessonWithContext[]): ScheduleConflict[] => {
 }
 
 /** Ամբողջ համալսարանի բախումների հաշվետվություն։ */
-export const detectAllConflicts = (lessons: LessonWithContext[]): ScheduleConflict[] => {
+export const detectAllConflicts = (lessons: LessonWithContext[], resolveRoom?: RoomResolver): ScheduleConflict[] => {
   const groups = new Map<string, LessonWithContext[]>()
   for (const lesson of lessons) {
     const key = `${lesson.day}|${lesson.slot}`
     groups.set(key, [...(groups.get(key) ?? []), lesson])
   }
-  return [...groups.values()].flatMap(detectInGroup)
+  return [...groups.values()].flatMap((group) => detectInGroup(group, resolveRoom))
 }
 
 /** Ստուգում է մեկ դասը նույն ժամի մյուս դասերի հետ և վերադարձնում միայն դրան վերաբերող բախումները։ */
-export const detectConflictsFor = (target: LessonWithContext, sameTimeLessons: LessonWithContext[]): ScheduleConflict[] => {
+export const detectConflictsFor = (
+  target: LessonWithContext,
+  sameTimeLessons: LessonWithContext[],
+  resolveRoom?: RoomResolver,
+): ScheduleConflict[] => {
   const others = sameTimeLessons.filter(
     (lesson) => !(lesson.cohortId === target.cohortId && lesson.streamId === target.streamId),
   )
-  return detectInGroup([target, ...others]).filter((conflict) =>
+  return detectInGroup([target, ...others], resolveRoom).filter((conflict) =>
     conflict.locations.some((location) => location.cohortId === target.cohortId && location.streamId === target.streamId),
   )
 }

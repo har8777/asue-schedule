@@ -10,6 +10,11 @@ export interface CatalogItem {
   /** Միայն լսարանների համար՝ հարկը (օր.՝ «1-ին հարկ»)։ */
   floor: string
   createdAt: string
+  /**
+   * Լրացված է միայն **տրամադրված** լսարանների մոտ՝ տիրոջ ֆակուլտետի կարճ անունը։
+   * Այդ դեպքում `name`-ը արդեն տառով է («Կ205»), իսկ տերը այլ ֆակուլտետ է։
+   */
+  grantedFrom?: string
 }
 
 export interface FacultyCatalog {

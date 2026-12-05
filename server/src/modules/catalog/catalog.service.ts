@@ -2,7 +2,9 @@ import type { Database } from '../../core/database/database.ts'
 import { badRequest, notFound } from '../../core/http/http-error.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import { assertFacultyAccess } from '../auth/auth.guards.ts'
+import { USER_ROLES } from '../auth/auth.constants.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
+import type { RoomGrantRow, RoomGrantsRepository } from './catalog.repository.ts'
 import type { LessonPart } from '../lessons/lessons.types.ts'
 import type { CatalogRepository } from './catalog.repository.ts'
 import type {
@@ -13,6 +15,13 @@ import type {
   CatalogType,
   FacultyCatalog,
 } from './catalog.types.ts'
+
+/** Լսարանների տրամադրումը կառավարում է միայն գլխավոր ադմինիստրատորը։ */
+const assertSuperAdmin = (user: AuthUser): void => {
+  if (user.role !== USER_ROLES.SUPER_ADMIN) {
+    throw badRequest('Լսարանների տրամադրումը կառավարում է միայն գլխավոր ադմինիստրատորը')
+  }
+}
 
 /** Լսարանի համարից գուշակում է հարկը (օր.՝ «305» → «3-րդ հարկ»)։ */
 export const guessFloor = (room: string): string => {
@@ -29,15 +38,121 @@ export const guessFloor = (room: string): string => {
 export const catalogNameKey = (name: string): string =>
   name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
 
+
+/**
+ * Տրամադրված լսարանի ցուցադրվող անունը՝ **տիրոջ ֆակուլտետի առաջին տառը + թիվը**
+ * (օր.՝ Կառավարման 205-ը Հաշվապահականի մոտ երևում է «Կ205»)։
+ *
+ * Եթե երկու ֆակուլտետի կարճ անունները սկսվում են նույն տառով («Տնտեսագիտություն»
+ * և «ՏՏ և տվյալագիտություն»), տառերի քանակը ավտոմատ մեծանում է մինչև անունները
+ * տարբերվեն՝ «Տն205» և «ՏՏ205»։
+ */
+export const grantedRoomNames = (grants: RoomGrantRow[]): Map<string, string> => {
+  const owners = [...new Set(grants.map((grant) => grant.ownerFacultyShortName))]
+  const prefixOf = new Map<string, string>()
+  for (const owner of owners) {
+    let length = 1
+    while (
+      length < owner.length &&
+      owners.some((other) => other !== owner && other.slice(0, length) === owner.slice(0, length))
+    ) {
+      length += 1
+    }
+    prefixOf.set(owner, owner.slice(0, length))
+  }
+  return new Map(
+    grants.map((grant) => [grant.id, `${prefixOf.get(grant.ownerFacultyShortName) ?? ''}${grant.roomName}`]),
+  )
+}
+
 export class CatalogService {
   private readonly db: Database
   private readonly catalog: CatalogRepository
   private readonly faculties: FacultiesRepository
+  private readonly grants: RoomGrantsRepository
 
-  constructor(db: Database, catalog: CatalogRepository, faculties: FacultiesRepository) {
+  constructor(
+    db: Database,
+    catalog: CatalogRepository,
+    faculties: FacultiesRepository,
+    grants: RoomGrantsRepository,
+  ) {
     this.db = db
     this.catalog = catalog
     this.faculties = faculties
+    this.grants = grants
+  }
+
+  /** Ֆակուլտետին տրամադրված լսարանները՝ արդեն ցուցադրվող անուններով։ */
+  private grantedRooms(facultyId: string): CatalogItem[] {
+    const grants = this.grants.findForFaculty(facultyId)
+    if (grants.length === 0) return []
+    const names = grantedRoomNames(grants)
+    return grants.map((grant) => ({
+      id: grant.roomItemId,
+      facultyId: grant.ownerFacultyId,
+      type: 'room' as const,
+      name: names.get(grant.id) ?? grant.roomName,
+      floor: grant.floor,
+      createdAt: '',
+      grantedFrom: grant.ownerFacultyShortName,
+    }))
+  }
+
+  /**
+   * Տրամադրված լսարանի ցուցադրվող անունից վերադառնում է **ֆիզիկական** լսարանին՝
+   * տիրոջ մասնաշենքը և իրական համարը։ Բախումների ստուգումը դրանով է հասկանում,
+   * որ Հաշվապահականի «Կ205»-ը և Կառավարման «205»-ը նույն սենյակն են։
+   */
+  roomResolver(): (facultyId: string, roomName: string) => { building: string; name: string } | null {
+    const all = this.grants.findAll()
+    const byFaculty = new Map<string, RoomGrantRow[]>()
+    for (const grant of all) {
+      byFaculty.set(grant.toFacultyId, [...(byFaculty.get(grant.toFacultyId) ?? []), grant])
+    }
+    const index = new Map<string, { building: string; name: string }>()
+    for (const [facultyId, grants] of byFaculty) {
+      const names = grantedRoomNames(grants)
+      for (const grant of grants) {
+        const shown = names.get(grant.id)
+        if (shown) index.set(`${facultyId}|${catalogNameKey(shown)}`, { building: grant.ownerBuilding, name: grant.roomName })
+      }
+    }
+    return (facultyId, roomName) => index.get(`${facultyId}|${catalogNameKey(roomName)}`) ?? null
+  }
+
+  /** Տրամադրում է լսարանը ուրիշ ֆակուլտետին (միայն գլխավոր ադմինը)։ */
+  grantRoom(user: AuthUser, roomItemId: string, toFacultyId: string): FacultyCatalog {
+    assertSuperAdmin(user)
+    const room = this.catalog.findById(roomItemId)
+    if (!room || room.type !== 'room') throw notFound('Լսարանը չի գտնվել')
+    if (!this.faculties.findById(toFacultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
+    if (room.facultyId === toFacultyId) throw badRequest('Լսարանը արդեն այդ ֆակուլտետինն է')
+    this.grants.add(roomItemId, toFacultyId)
+    return this.getForFaculty(toFacultyId)
+  }
+
+  /** Հետ է վերցնում տրամադրումը։ */
+  revokeRoom(user: AuthUser, roomItemId: string, toFacultyId: string): FacultyCatalog {
+    assertSuperAdmin(user)
+    this.grants.remove(roomItemId, toFacultyId)
+    return this.getForFaculty(toFacultyId)
+  }
+
+  /** Բոլոր տրամադրումները՝ կառավարման էջի համար։ */
+  listGrants(user: AuthUser): { room: string; ownerFacultyId: string; ownerShortName: string; toFacultyId: string; shownAs: string; roomItemId: string }[] {
+    assertSuperAdmin(user)
+    const all = this.grants.findAll()
+    const byFaculty = new Map<string, RoomGrantRow[]>()
+    for (const grant of all) byFaculty.set(grant.toFacultyId, [...(byFaculty.get(grant.toFacultyId) ?? []), grant])
+    return all.map((grant) => ({
+      roomItemId: grant.roomItemId,
+      room: grant.roomName,
+      ownerFacultyId: grant.ownerFacultyId,
+      ownerShortName: grant.ownerFacultyShortName,
+      toFacultyId: grant.toFacultyId,
+      shownAs: grantedRoomNames(byFaculty.get(grant.toFacultyId) ?? []).get(grant.id) ?? grant.roomName,
+    }))
   }
 
   /**
@@ -76,7 +191,8 @@ export class CatalogService {
       subjects: items.filter((item) => item.type === 'subject'),
       // Առարկաներն ու լսարանները ֆակուլտետինն են, դասախոսները՝ ընդհանուր
       lecturers: this.sharedLecturers(),
-      rooms: items.filter((item) => item.type === 'room'),
+      // Սեփական լսարանները + ուրիշ ֆակուլտետներից տրամադրվածները («Կ205»)
+      rooms: [...items.filter((item) => item.type === 'room'), ...this.grantedRooms(facultyId)],
     }
   }
 

@@ -141,7 +141,12 @@ export class LessonsService {
       cohortName: cohort.name,
       streamName: cohort.settings.streams.find((stream) => stream.id === input.streamId)?.name ?? input.streamId,
     }
-    return detectConflictsFor(target, this.lessons.findWithContext({ day: input.day, slot: input.slot }))
+    // Տրամադրված լսարանը ստուգվում է իր ֆիզիկական հասցեով (Կ205 = Կառավարման 205)
+    return detectConflictsFor(
+      target,
+      this.lessons.findWithContext({ day: input.day, slot: input.slot }),
+      this.catalog.roomResolver(),
+    )
   }
 
   /**
