@@ -30,12 +30,12 @@ export const ScheduleDayView = ({ cohort, lessons, isEditable = false, onCellCli
   const [day, setDay] = useState<DayKey>(() => pickInitialDay(days))
   const [streamId, setStreamId] = useState<string>(() => {
     const stored = localStore.get<string | null>(streamStorageKey, null)
-    return streams.some((stream) => stream.id === stored) ? (stored as string) : streams[0]?.id
+    return streams.some((stream) => stream.id === stored) ? (stored as string) : (streams[0]?.id ?? '')
   })
 
   useEffect(() => {
     if (!days.includes(day)) setDay(pickInitialDay(days))
-    if (!streams.some((stream) => stream.id === streamId)) setStreamId(streams[0]?.id)
+    if (!streams.some((stream) => stream.id === streamId)) setStreamId(streams[0]?.id ?? '')
   }, [days, streams, day, streamId])
 
   const selectStream = (id: string) => {

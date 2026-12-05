@@ -80,6 +80,9 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
 
   // Առարկան ընտրելուց հետո լսարանը/դասախոսը լրացվում են մյուս հոսքերի նույն դասից
   const editKey = target?.key
+  // Բանալին փոխվում է միայն առարկա ընտրելիս, ուստի դասերի ցանկը ամեն
+  // ստեղնահարումից հետո չի վերլուծվում
+  const subjectsKey = watchedParts.map((part) => part?.subject ?? '').join('|')
   useEffect(() => {
     if (!editKey) return
     watchedParts.forEach((part, index) => {
@@ -91,7 +94,9 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       if (sibling.rooms.length > 0) setValue(`parts.${index}.rooms`, sibling.rooms, { shouldDirty: true })
       if (sibling.lecturers.length > 0) setValue(`parts.${index}.lecturers`, sibling.lecturers, { shouldDirty: true })
     })
-  }, [editKey, lessons, setValue, watchedParts])
+    // watchedParts-ը կարդացվում է, բայց կախվածությունը առարկաների բանալին է
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editKey, lessons, setValue, subjectsKey])
 
   const { conflicts, isChecking } = useConflictCheck(cohort.id, target?.key ?? null, cleanParts(watchedParts))
   // Նույն ժամին զբաղված դասախոսներ/լսարաններ. ցուցակում դրանք ոչ ակտիվ են

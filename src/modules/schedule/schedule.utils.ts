@@ -31,7 +31,7 @@ export const countLessonsOutsideGrid = (lessons: Lesson[], settings: CohortSetti
 /** Այսօրվա օրը, եթե այն կա աղյուսակում, հակառակ դեպքում՝ առաջին օրը։ */
 export const pickInitialDay = (days: DayKey[]): DayKey => {
   const todayIndex = (new Date().getDay() + 6) % 7
-  const today = DAY_KEYS[todayIndex]
+  const today = DAY_KEYS[todayIndex] ?? 'monday'
   return days.includes(today) ? today : (days[0] ?? 'monday')
 }
 

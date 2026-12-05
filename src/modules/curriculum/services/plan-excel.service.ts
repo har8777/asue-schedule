@@ -44,7 +44,7 @@ export const parsePlanWorkbook = async (
 ): Promise<ParsedPlanFile> => {
   const XLSX = await import('xlsx')
   const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' })
-  const sheet = workbook.Sheets[PLAN_SHEET_NAME] ?? workbook.Sheets[workbook.SheetNames[0]]
+  const sheet = workbook.Sheets[PLAN_SHEET_NAME] ?? workbook.Sheets[workbook.SheetNames[0] ?? '_']
   if (!sheet) throw new Error('Ֆայլում թերթ չգտնվեց։')
 
   const parsed = parsePlanMatrix(sheetToMatrix(XLSX, sheet))

@@ -58,7 +58,7 @@ export { normalizeCatalogName }
 export const parseCatalogItemsWorkbook = async (file: File, type: CatalogType): Promise<ParsedCatalogFile> => {
   const XLSX = await import('xlsx')
   const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' })
-  const sheet = workbook.Sheets[workbook.SheetNames[0]]
+  const sheet = workbook.Sheets[workbook.SheetNames[0] ?? '_']
   if (!sheet) throw new Error('Ֆայլում թերթ չգտնվեց։')
 
   const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet as never, {
@@ -101,7 +101,7 @@ const TYPE_BY_LABEL: Record<string, CatalogType> = {
 export const parseCatalogWorkbook = async (file: File): Promise<CatalogImportRow[]> => {
   const XLSX = await import('xlsx')
   const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' })
-  const sheet = workbook.Sheets[CATALOG_SHEET_NAME] ?? workbook.Sheets[workbook.SheetNames[0]]
+  const sheet = workbook.Sheets[CATALOG_SHEET_NAME] ?? workbook.Sheets[workbook.SheetNames[0] ?? '_']
   if (!sheet) return []
 
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet)

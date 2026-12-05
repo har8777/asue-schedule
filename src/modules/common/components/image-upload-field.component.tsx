@@ -151,12 +151,12 @@ const removeWhiteBackground = (context: CanvasRenderingContext2D, width: number,
   const image = context.getImageData(0, 0, width, height)
   const pixels = image.data
   for (let index = 0; index < pixels.length; index += 4) {
-    const darkest = Math.min(pixels[index], pixels[index + 1], pixels[index + 2])
+    const darkest = Math.min(pixels[index] ?? 0, pixels[index + 1] ?? 0, pixels[index + 2] ?? 0)
     if (darkest >= WHITE_OPAQUE) {
       pixels[index + 3] = 0
     } else if (darkest > WHITE_SOFT) {
       const ratio = (darkest - WHITE_SOFT) / (WHITE_OPAQUE - WHITE_SOFT)
-      pixels[index + 3] = Math.round(pixels[index + 3] * (1 - ratio))
+      pixels[index + 3] = Math.round((pixels[index + 3] ?? 0) * (1 - ratio))
     }
   }
   context.putImageData(image, 0, 0)

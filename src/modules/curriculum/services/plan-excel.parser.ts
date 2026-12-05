@@ -349,7 +349,7 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
   const semesterAt = (index: number, step: number): PlanSemester | null => {
     for (let i = index + step; i >= 0 && i < entries.length; i += step) {
       const entry = entries[i]
-      if (entry.kind === 'resolved') return entry.semester
+      if (entry?.kind === 'resolved') return entry.semester
     }
     return null
   }

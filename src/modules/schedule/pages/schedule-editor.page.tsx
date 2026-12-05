@@ -104,6 +104,11 @@ export const ScheduleEditorPage = () => {
     }
   }
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  // Կայուն զանգված՝ պատուհանի ներսի հաշվարկները ամեն render-ի չկրկնվեն
+  const planSubjects = useMemo(
+    () => (plan.data?.published?.subjects ?? []).filter((item) => item.semester === settings.activeSemester),
+    [plan.data, settings.activeSemester],
+  )
 
   useDocumentTitle(schedule ? `Խմբագրում՝ ${schedule.cohort.name}` : 'Խմբագրում')
 
@@ -229,7 +234,7 @@ export const ScheduleEditorPage = () => {
       <LessonEditorModal
         cohort={schedule.cohort}
         catalog={catalog ?? EMPTY_CATALOG}
-        planSubjects={(plan.data?.published?.subjects ?? []).filter((item) => item.semester === settings.activeSemester)}
+        planSubjects={planSubjects}
         lessons={schedule.lessons}
         target={editTarget}
         onClose={() => setEditTarget(null)}

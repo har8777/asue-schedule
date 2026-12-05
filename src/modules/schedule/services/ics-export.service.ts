@@ -22,7 +22,7 @@ const pad = (value: number) => String(value).padStart(2, '0')
 const formatDate = (date: Date) => `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
 
 const toMinutes = (time: string) => {
-  const [hours, minutes] = time.split(':').map(Number)
+  const [hours = 0, minutes = 0] = time.split(':').map(Number)
   return hours * 60 + minutes
 }
 
