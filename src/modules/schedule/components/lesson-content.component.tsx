@@ -19,7 +19,15 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
   return (
     <div className={cn('flex flex-col', isSplit && 'divide-y divide-dashed divide-slate-200 dark:divide-slate-700')}>
       {parts.map((part, index) => (
-        <div key={index} className={cn('flex flex-col gap-0.5 text-left', isSplit && 'py-1 first:pt-0 last:pb-0')}>
+        <div
+          key={index}
+          className={cn(
+            'flex flex-col gap-0.5 text-left',
+            isSplit && 'py-1 first:pt-0 last:pb-0',
+            // Դատարկ կեսը ներկվում է մոխրագույն՝ ինչպես դատարկ վանդակները
+            isSplit && !part.subject.trim() && '-mx-2 rounded bg-slate-100 px-2 dark:bg-slate-800/70',
+          )}
+        >
           {isSplit && (
             <span
               className={cn(
@@ -47,7 +55,7 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
               )}
             </>
           ) : (
-            <span className="text-xs text-slate-400">—</span>
+            <span className="text-xs text-slate-400">Դատարկ</span>
           )}
         </div>
       ))}

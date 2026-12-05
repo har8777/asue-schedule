@@ -29,7 +29,19 @@ const MAX_VISIBLE_OPTIONS = 60
  * Մի քանի արժեքի ընտրություն (օր.՝ երկու դասախոս)։ Ցուցակում զբաղված տարբերակները
  * ոչ ակտիվ են և ցույց են տալիս, թե որտեղ են զբաղված։ Enter կամ ստորակետ՝ ավելացնելու համար։
  */
-export const TagInput = ({ value, onChange, options, placeholder, disabled, maxTags = 10, id, unknownLabel }: TagInputProps) => {
+export const TagInput = ({
+  value: rawValue,
+  onChange,
+  options: rawOptions,
+  placeholder,
+  disabled,
+  maxTags = 10,
+  id,
+  unknownLabel,
+}: TagInputProps) => {
+  // Դաշտը կարող է դեռ չլրացված լինել (react-hook-form-ի նոր տող)
+  const value = rawValue ?? []
+  const options = rawOptions ?? []
   const [draft, setDraft] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const [highlighted, setHighlighted] = useState(0)

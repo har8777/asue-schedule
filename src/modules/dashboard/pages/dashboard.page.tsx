@@ -130,10 +130,17 @@ export const DashboardPage = () => {
   const [isExportingAll, setIsExportingAll] = useState(false)
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
   const editable = data?.filter((faculty) => canEditFaculty(faculty.id)) ?? []
+  // Անունները պետք են՝ ազդանշանի մեջ հստակ երևա, թե ո՞ր կուրսն է չհրապարակված
   const draftCohorts = editable.flatMap((faculty) =>
-    faculty.isPublished ? faculty.cohorts.filter((cohort) => !cohort.isPublished) : [],
+    faculty.isPublished
+      ? faculty.cohorts
+          .filter((cohort) => !cohort.isPublished)
+          .map((cohort) => ({ id: cohort.id, name: cohort.name, parentName: faculty.name }))
+      : [],
   )
-  const draftFaculties = editable.filter((faculty) => !faculty.isPublished)
+  const draftFaculties = editable
+    .filter((faculty) => !faculty.isPublished)
+    .map((faculty) => ({ id: faculty.id, name: faculty.name }))
 
   /** Հրապարակում է կուրսը. դրանից հետո այն երևում է ուսանողներին։ */
   const publishCohort = async (cohortId: string) => {
@@ -257,7 +264,7 @@ export const DashboardPage = () => {
         </Link>
       </div>
 
-      {isSuperAdmin && <PublishBanner faculties={draftFaculties.length} cohorts={draftCohorts.length} />}
+      {isSuperAdmin && <PublishBanner faculties={draftFaculties} cohorts={draftCohorts} />}
 
       <h2 className="mb-3 text-lg font-bold">{isSuperAdmin ? 'Բոլոր ֆակուլտետները' : 'Իմ ֆակուլտետը'}</h2>
       {isLoading && !data && <PageLoader />}

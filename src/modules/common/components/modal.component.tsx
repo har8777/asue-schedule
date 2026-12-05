@@ -20,6 +20,11 @@ export interface ModalProps {
   description?: ReactNode
   size?: ModalSize
   footer?: ReactNode
+  /**
+   * Ֆոնին սեղմելը փակո՞ւմ է պատուհանը։ Լրացվող ձևերում անջատվում է՝ պատահական
+   * սեղմումը չկորցնի մուտքագրածը (մնում են ✕-ը, «Չեղարկել»-ը և Escape-ը)։
+   */
+  closeOnBackdrop?: boolean
   children: ReactNode
 }
 
@@ -30,7 +35,16 @@ const openModals: string[] = []
  * Պատուհան, որը հեռախոսում բացվում է ներքևից (bottom sheet), իսկ համակարգչում՝ կենտրոնում։
  * Փակվում է Escape-ով կամ ֆոնին սեղմելով։
  */
-export const Modal = ({ isOpen, onClose, title, description, size = 'md', footer, children }: ModalProps) => {
+export const Modal = ({
+  isOpen,
+  onClose,
+  title,
+  description,
+  size = 'md',
+  footer,
+  closeOnBackdrop = true,
+  children,
+}: ModalProps) => {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
@@ -62,15 +76,20 @@ export const Modal = ({ isOpen, onClose, title, description, size = 'md', footer
   if (!isOpen) return null
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
+    // Համակարգչում պատուհանը ամրացված է վերևից. պարունակության աճից դիրքը չի ցատկում
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto sm:items-start sm:py-[6vh]">
+      <div
+        className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px]"
+        onClick={closeOnBackdrop ? onClose : undefined}
+        aria-hidden
+      />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'animate-sheet-in relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl',
+          'animate-sheet-in relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:max-h-[88dvh] sm:rounded-2xl',
           'dark:bg-slate-900 dark:ring-1 dark:ring-slate-800',
           SIZE_CLASSES[size],
         )}

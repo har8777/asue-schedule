@@ -64,6 +64,60 @@ const normalizeName = (name: string): string => name.trim().replace(/\s+/g, ' ')
  * - նույն ժամին զբաղված է այլ վանդակում/ֆակուլտետում (ամբողջական դասը զբաղեցնում է երկու կեսն էլ),
  * - արդեն նշված է նույն վանդակի մյուս մասում։
  */
+/**
+ * Նույն օրվա/ժամի մյուս հոսքերում նույն առարկան արդեն ունի՞ լսարան և դասախոս։
+ * Հոսքերը սովորաբար միասին են լսում, ուստի լսարանը նույնն է՝ ավտոմատ լրացվում է
+ * (մնում է խմբագրելի)։
+ */
+export const siblingStreamPart = (
+  lessons: Lesson[],
+  key: LessonKey,
+  subject: string,
+): { lecturers: string[]; rooms: string[] } | null => {
+  const wanted = normalizeName(subject)
+  if (!wanted) return null
+  for (const lesson of lessons) {
+    if (lesson.day !== key.day || lesson.slot !== key.slot || lesson.streamId === key.streamId) continue
+    for (const part of lesson.parts) {
+      if (normalizeName(part.subject) !== wanted) continue
+      if (part.rooms.length > 0 || part.lecturers.length > 0) {
+        return { lecturers: part.lecturers, rooms: part.rooms }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Տվյալ առարկան արդեն ունեցած դասերի դասախոսները՝ ցուցակի սկզբում։ Նույն դասընթացը
+ * սովորաբար նույն մարդիկ են վարում, ուստի ընտրելը հեշտանում է։
+ */
+export const lecturersForSubject = (lessons: Lesson[], subject: string): string[] => {
+  const key = normalizeName(subject)
+  if (!key) return []
+  const names = new Map<string, string>()
+  for (const lesson of lessons) {
+    for (const part of lesson.parts) {
+      if (normalizeName(part.subject) !== key) continue
+      for (const name of part.lecturers) {
+        if (!names.has(normalizeName(name))) names.set(normalizeName(name), name)
+      }
+    }
+  }
+  return [...names.values()]
+}
+
+/** Առաջարկները դասավորում է այնպես, որ `preferred`-ի անունները լինեն սկզբում։ */
+export const sortByPreferred = <T extends { value: string }>(options: T[], preferred: string[]): T[] => {
+  if (preferred.length === 0) return options
+  const rank = new Map(preferred.map((name, index) => [normalizeName(name), index]))
+  return [...options].sort((a, b) => {
+    const left = rank.get(normalizeName(a.value)) ?? Number.MAX_SAFE_INTEGER
+    const right = rank.get(normalizeName(b.value)) ?? Number.MAX_SAFE_INTEGER
+    return left - right
+  })
+}
+
 export const buildResourceOptions = (
   catalogNames: string[],
   occupants: Occupant[],
@@ -85,10 +139,14 @@ export const buildResourceOptions = (
     )
     if (busy) return { value, disabledReason: `զբաղված է՝ ${formatLocation(busy.location)}` }
 
-    const otherPart = parts.findIndex(
-      (part, index) => index !== partIndex && part[field].some((item) => normalizeName(item) === key),
-    )
-    if (otherPart >= 0) return { value, disabledReason: `արդեն նշված է «${partLabel(otherPart)}»-ում` }
+    // Նույն լսարանը համարիչում և հայտարարում թույլատրվում է՝ դրանք տարբեր շաբաթներ են։
+    // Դասախոսի համար սահմանափակումը մնում է՝ կրկնակի գրելուց խուսափելու համար։
+    if (field === 'lecturers') {
+      const otherPart = parts.findIndex(
+        (part, index) => index !== partIndex && part[field].some((item) => normalizeName(item) === key),
+      )
+      if (otherPart >= 0) return { value, disabledReason: `արդեն նշված է «${partLabel(otherPart)}»-ում` }
+    }
     return { value }
   })
 }
