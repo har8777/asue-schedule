@@ -2,6 +2,7 @@ import { Fragment, useMemo } from 'react'
 import { useSettings } from '../../settings/settings.context'
 import { AsueLetterhead } from './asue-letterhead.component'
 import { ScheduleSignatures } from './schedule-signatures.component'
+import { subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
 import { buildDocumentSubtitle, buildOfficialSheet, formatSheetDay } from '../schedule.official'
 import { lessonKeyId } from '../schedule.utils'
@@ -155,7 +156,10 @@ export const OfficialScheduleTable = ({
                           <>
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>
                               <div className={CELL_BOX}>
-                                {slotCell.part?.subject ?? (clickable ? <span className="print-hidden text-slate-300">+</span> : '')}
+                                {/* «/կN» կոդը ցուցակի համար է, ձևաթղթում երևում է մաքուր անունը */}
+                                {slotCell.part?.subject
+                                  ? subjectWithoutGroup(slotCell.part.subject)
+                                  : clickable && <span className="print-hidden text-slate-300">+</span>}
                               </div>
                             </td>
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>

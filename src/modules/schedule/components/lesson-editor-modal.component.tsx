@@ -12,7 +12,7 @@ import { useToast } from '../../common/components/toast.context'
 import { useAsyncData } from '../../common/hooks/use-async-data'
 import { formatEntries } from '../../curriculum/curriculum.constants'
 import type { PlanSubject } from '../../curriculum/curriculum.types'
-import { buildSubjectQuotas, findQuota, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
+import { buildSubjectQuotas, findQuota, subjectGroupCode, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import { useConflictCheck } from '../hooks/use-conflict-check'
@@ -70,7 +70,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const { control, handleSubmit, reset, setValue, setError, formState } = useForm<LessonFormValues>({
     defaultValues: toFormValues(undefined),
   })
-  const { fields, append, remove } = useFieldArray({ control, name: 'parts' })
+  const { fields, append, remove, replace } = useFieldArray({ control, name: 'parts' })
   const mode = useWatch({ control, name: 'mode' })
   const watchedParts = useWatch({ control, name: 'parts' }) ?? []
 
@@ -97,6 +97,45 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
     // watchedParts-ը կարդացվում է, բայց կախվածությունը առարկաների բանալին է
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editKey, lessons, setValue, subjectsKey])
+
+  /**
+   * Ընտրովի խմբի անդամները ուսումնական պլանից՝ ըստ «/կN» կոդի։ Վանդակում խումբը
+   * ցույց է տրվում **ամբողջությամբ**՝ ամեն առարկա իր դասախոսով և լսարանով։
+   */
+  const groupMembers = useMemo(() => {
+    const byCode = new Map<string, string[]>()
+    for (const item of planSubjects) {
+      if (!item.group) continue
+      byCode.set(item.group, [...(byCode.get(item.group) ?? []), item.subject])
+    }
+    return byCode
+  }, [planSubjects])
+
+  /**
+   * Առաջին մասում ընտրովի առարկա նշելիս վանդակը լրացվում է **խմբի բոլոր
+   * տարբերակներով**։ Արդեն գրված դասախոսներն ու լսարանները պահպանվում են։
+   */
+  const firstSubject = watchedParts[0]?.subject ?? ''
+  useEffect(() => {
+    const code = subjectGroupCode(firstSubject)
+    const members = code ? groupMembers.get(code) : undefined
+    if (!members || members.length < 2) return
+    const current = watchedParts.map((part) => part?.subject ?? '')
+    // Արդեն լրացված է նույն խմբով — ձեռք չենք տալիս
+    if (current.length === members.length && members.every((name, index) => current[index] === name)) return
+    // Համարիչ/հայտարարը չի դիպչում. ընտրովին լրացվում է միայն մեկ մասից
+    if (current.filter(Boolean).length > 1) return
+    const byName = new Map(watchedParts.map((part) => [part?.subject ?? '', part]))
+    replace(
+      members.map((name) => ({
+        subject: name,
+        lecturers: byName.get(name)?.lecturers ?? [],
+        rooms: byName.get(name)?.rooms ?? [],
+      })),
+    )
+    // Կախվածությունը ընտրված առարկան է. մնացածը կարդացվում է ընթացիկ վիճակից
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstSubject, groupMembers, replace])
 
   const { conflicts, isChecking } = useConflictCheck(cohort.id, target?.key ?? null, cleanParts(watchedParts))
   // Նույն ժամին զբաղված դասախոսներ/լսարաններ. ցուցակում դրանք ոչ ակտիվ են
@@ -129,6 +168,12 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const stream = cohort.settings.streams.find((item) => item.id === key.streamId)
   const hasConflicts = conflicts.length > 0
   const currentParts = cleanParts(watchedParts)
+  // Վանդակը ընտրովի խումբ է, երբ բոլոր մասերը նույն «/կN» կոդն ունեն
+  const electiveCode = (() => {
+    const codes = currentParts.filter((part) => part.subject).map((part) => subjectGroupCode(part.subject))
+    const first = codes[0]
+    return codes.length > 1 && first && codes.every((code) => code === first) ? first : null
+  })()
   // Ուսումնական պլանի ժամաքանակից ավել նշել հնարավոր չէ
   const quotas = buildSubjectQuotas(planSubjects, lessons, key, currentParts)
   const overQuota = [...quotas.values()].filter((quota) => quota.isOver)
@@ -220,15 +265,22 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       }
     >
       <form id="lesson-editor-form" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
-        <SegmentedControl<LessonMode>
-          value={mode}
-          onChange={changeMode}
-          className="w-full"
-          options={[
-            { value: 'single', label: 'Հիմնական' },
-            { value: 'split', label: 'Համարիչ / Հայտարար' },
-          ]}
-        />
+        {electiveCode ? (
+          <p className="rounded-lg bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
+            Ընտրովի խումբ «{electiveCode}» — վանդակում խմբի բոլոր տարբերակներն են։ Ամեն առարկայի դիմաց նշեք իր
+            դասախոսն ու լսարանը։
+          </p>
+        ) : (
+          <SegmentedControl<LessonMode>
+            value={mode}
+            onChange={changeMode}
+            className="w-full"
+            options={[
+              { value: 'single', label: 'Հիմնական' },
+              { value: 'split', label: 'Համարիչ / Հայտարար' },
+            ]}
+          />
+        )}
 
         {fields.map((field, index) => {
           const hasSubject = Boolean(watchedParts[index]?.subject?.trim())
@@ -238,7 +290,12 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
               key={field.id}
               className="flex flex-col gap-3 rounded-xl border border-slate-200 p-3 sm:p-4 dark:border-slate-700"
             >
-              {mode === 'split' && (
+              {electiveCode && (
+                <legend className="px-1 text-xs font-bold text-violet-700 dark:text-violet-300">
+                  {subjectWithoutGroup(watchedParts[index]?.subject ?? '')}
+                </legend>
+              )}
+              {!electiveCode && mode === 'split' && (
                 <legend className="flex items-center gap-2 px-1 text-xs font-bold text-slate-500">
                   {partLabel(index)}
                   {index >= 2 && (

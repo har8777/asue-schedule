@@ -153,3 +153,45 @@ describe('Ընտրովի խմբի քվոտա', () => {
     assert.match(String(second.body.message ?? ''), /կ5/)
   })
 })
+
+describe('Ընտրովի վանդակը դասացուցակում', () => {
+  it('նույն խմբի մի քանի առարկա մեկ վանդակում թույլատրվում է', async () => {
+    const faculties = (await api('GET', '/faculties', { token: superToken })).body
+    const cohort = faculties.find((item: any) => item.id === 'management').cohorts[0]
+    const saved = await api('PUT', `/cohorts/${cohort.id}/lessons`, {
+      token: superToken,
+      body: {
+        day: 'wednesday',
+        slot: '5-6',
+        streamId: cohort.settings.streams[0].id,
+        parts: [
+          { subject: 'Առաջին ընտրովի /կ20', lecturers: ['Ա Ա'], rooms: [] },
+          { subject: 'Երկրորդ ընտրովի /կ20', lecturers: ['Բ Բ'], rooms: [] },
+          { subject: 'Երրորդ ընտրովի /կ20', lecturers: ['Գ Գ'], rooms: [] },
+        ],
+      },
+    })
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+    assert.equal(saved.body.lesson.parts.length, 3)
+  })
+
+  it('իրարից անկախ երեք առարկա մեկ վանդակում մերժվում է', async () => {
+    const faculties = (await api('GET', '/faculties', { token: superToken })).body
+    const cohort = faculties.find((item: any) => item.id === 'management').cohorts[0]
+    const denied = await api('PUT', `/cohorts/${cohort.id}/lessons`, {
+      token: superToken,
+      body: {
+        day: 'wednesday',
+        slot: '7-8',
+        streamId: cohort.settings.streams[0].id,
+        parts: [
+          { subject: 'Ա', lecturers: [], rooms: [] },
+          { subject: 'Բ', lecturers: [], rooms: [] },
+          { subject: 'Գ', lecturers: [], rooms: [] },
+        ],
+      },
+    })
+    assert.equal(denied.status, 400)
+    assert.match(String(denied.body.message ?? ''), /ընտրովի/i)
+  })
+})
