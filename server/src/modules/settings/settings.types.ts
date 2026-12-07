@@ -1,6 +1,16 @@
 import type { PlanSemester } from '../curriculum/curriculum.constants.ts'
 import type { SlotKey, SlotTime } from '../schedule-config/schedule-config.constants.ts'
 
+/**
+ * Համալսարանի պաշտոնյա՝ անուն և պաշտոն։ Ցուցակը վարվում է «Կարգավորումներ»
+ * բաժնից, որպեսզի պաշտոնների փոփոխությունը մեկ տեղից արվի։ Օգտատեր ստեղծելիս
+ * անունը գրելուց հետո պաշտոնը լրացվում է հենց այս ցուցակից։
+ */
+export interface Official {
+  name: string
+  position: string
+}
+
 /** Համալսարանի ընդհանուր կարգավորումներ, որոնք տեսանելի են բոլորին։ */
 export interface PublicSettings {
   universityName: string
@@ -51,4 +61,6 @@ export interface PublicSettings {
   /** Ցուցադրե՞լ ֆակուլտետի դեկանի ստորագրությունը։ */
   showDeanSignature: boolean
   slotTimes: Record<SlotKey, SlotTime>
+  /** Հիմնական պաշտոնյաները՝ անուն + պաշտոն։ */
+  officials: Official[]
 }

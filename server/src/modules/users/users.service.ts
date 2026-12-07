@@ -32,6 +32,7 @@ export class UsersService {
       id: createId(),
       username: dto.username,
       displayName: dto.displayName,
+      position: dto.position,
       passwordHash: await passwordHasher.hash(dto.password),
       role: dto.role,
       facultyId,
@@ -59,6 +60,7 @@ export class UsersService {
     const updated: UserRecord = {
       ...user,
       displayName: dto.displayName ?? user.displayName,
+      position: dto.position ?? user.position,
       role,
       isActive,
       facultyId: this.resolveFaculty(role, dto.facultyId === undefined ? user.facultyId : dto.facultyId),

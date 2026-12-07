@@ -6,6 +6,7 @@ interface UserRow {
   id: string
   username: string
   display_name: string
+  position: string
   password_hash: string
   role: UserRole
   faculty_id: string | null
@@ -18,6 +19,7 @@ const toRecord = (row: UserRow): UserRecord => ({
   id: row.id,
   username: row.username,
   displayName: row.display_name,
+  position: row.position ?? '',
   passwordHash: row.password_hash,
   role: row.role,
   facultyId: row.faculty_id,
@@ -60,11 +62,12 @@ export class UsersRepository {
 
   insert(user: UserRecord): void {
     this.db.run(
-      `INSERT INTO users (id, username, display_name, password_hash, role, faculty_id, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (id, username, display_name, position, password_hash, role, faculty_id, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       user.id,
       user.username,
       user.displayName,
+      user.position,
       user.passwordHash,
       user.role,
       user.facultyId,
@@ -76,9 +79,10 @@ export class UsersRepository {
 
   update(user: UserRecord): void {
     this.db.run(
-      `UPDATE users SET display_name = ?, password_hash = ?, role = ?, faculty_id = ?, is_active = ?, updated_at = ?
+      `UPDATE users SET display_name = ?, position = ?, password_hash = ?, role = ?, faculty_id = ?, is_active = ?, updated_at = ?
        WHERE id = ?`,
       user.displayName,
+      user.position,
       user.passwordHash,
       user.role,
       user.facultyId,

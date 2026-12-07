@@ -1,6 +1,6 @@
-import { TriangleAlert } from 'lucide-react'
+import { Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
-import { Controller, useForm, useWatch } from 'react-hook-form'
+import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
 import { FormField, SelectInput, TextInput } from '../../common/components/form-controls.component'
 import { ImageUploadField } from '../../common/components/image-upload-field.component'
@@ -25,6 +25,8 @@ export const SettingsPage = () => {
   const toast = useToast()
   const { settings, setSettings, error: settingsError, reload: reloadSettings } = useSettings()
   const { register, control, handleSubmit, reset, setValue, getValues, formState } = useForm<SettingsForm>()
+  // Պաշտոնյաների ցուցակը՝ ավելացվող/ջնջվող տողերով
+  const officials = useFieldArray({ control, name: 'officials' })
   // Ստորագրությունների բլոկի անունները՝ առանձին վանդակների պիտակների համար
   const approverName = useWatch({ control, name: 'approverName' })
   const partTimeHeadName = useWatch({ control, name: 'partTimeHeadName' })
@@ -275,6 +277,51 @@ export const SettingsPage = () => {
               </div>
             ))}
           </div>
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="mb-1 font-bold">Պաշտոնյաներ</h2>
+          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+            Անուն և պաշտոն զույգերը։ Օգտատեր ստեղծելիս կամ խմբագրելիս անունը գրելուց հետո պաշտոնը լրացվում է
+            ինքնաշխատ՝ այս ցուցակից։ Պաշտոնը փոխելու համար բավական է ուղղել այստեղ։
+          </p>
+          <div className="flex flex-col gap-2">
+            {officials.fields.map((item, index) => (
+              <div key={item.id} className="flex items-center gap-2">
+                <TextInput
+                  aria-label={`Պաշտոնյա ${index + 1}՝ անուն, ազգանուն`}
+                  placeholder="Անուն, ազգանուն"
+                  {...register(`officials.${index}.name`)}
+                />
+                <TextInput
+                  aria-label={`Պաշտոնյա ${index + 1}՝ պաշտոն`}
+                  placeholder="Պաշտոն"
+                  {...register(`officials.${index}.position`)}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0 text-red-500"
+                  aria-label={`Ջնջել ${index + 1}-րդ տողը`}
+                  onClick={() => officials.remove(index)}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+            ))}
+            {officials.fields.length === 0 && (
+              <p className="text-xs text-slate-400">Ցուցակը դատարկ է։ Ավելացրեք առաջին պաշտոնյային։</p>
+            )}
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            icon={<Plus className="size-4" />}
+            onClick={() => officials.append({ name: '', position: '' })}
+          >
+            Ավելացնել
+          </Button>
         </Card>
 
         <Button type="submit" className="self-start" isLoading={formState.isSubmitting}>
