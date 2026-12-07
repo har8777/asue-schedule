@@ -2,7 +2,7 @@ import { badRequest } from '../../core/http/http-error.ts'
 import { normalizeName } from '../../core/utils/id.ts'
 import { asRecord, requireArray, requireOneOf, requireString, stringList } from '../../core/validation/validators.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
-import { planGroupCode } from '../curriculum/curriculum.constants.ts'
+import { isLanguageSubject, planGroupCode } from '../curriculum/curriculum.constants.ts'
 import {
   buildDaySlots,
   DAY_KEYS,
@@ -69,7 +69,9 @@ export const assertPartsShape = (parts: LessonPart[]): void => {
   if (filled.length <= 2) return
   const codes = filled.map((part) => planGroupCode(part.subject))
   const first = codes[0]
-  if (!first || codes.some((code) => code !== first)) {
+  // Օտար լեզուները սովորական առարկաներ են՝ մեկ վանդակում խումբ չեն կազմում
+  const allElective = filled.every((part) => !isLanguageSubject(part.subject))
+  if (!first || !allElective || codes.some((code) => code !== first)) {
     throw badRequest(
       'Մեկ վանդակում երկուսից ավելի առարկա կարող է լինել միայն ընտրովի խմբի դեպքում (նույն «/կ» կոդով)',
     )

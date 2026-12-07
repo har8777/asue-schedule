@@ -115,19 +115,23 @@ interface QuotaLimit {
 }
 
 /**
- * Սահմանաչափերը՝ **ըստ ընտրովի/լեզվի խմբի, ապա ըստ անվան**։ Խմբի տարբերակները
+ * Սահմանաչափերը՝ **ըստ ընտրովի խմբի, ապա ըստ անվան**։ Ընտրովի խմբի տարբերակները
  * ուսանողի համար մեկ ընտրություն են, ուստի ցանցում խումբը զբաղեցնում է մեկ տեղ.
  * «/կ5»-ի բոլոր առարկաները միասին չեն կարող գերազանցել խմբի ժամաքանակը։
+ *
+ * Օտար լեզուները խումբ են միայն ժամաքանակի առումով՝ սահմանաչափը չեն կիսում։
  */
 const quotaLimits = (subjects: PlanSubject[]): Map<string, QuotaLimit> => {
   const byKey = new Map<string, QuotaLimit>()
   for (const item of subjects) {
     const name = normalizeName(item.subject)
-    const key = item.group ?? name
+    // Միայն ընտրովի խումբն է կիսում սահմանաչափը. օտար լեզուներից ամեն մեկը
+    // առանձին դաս է իր ուսանողների համար և ցանցում իր տեղը պետք է ունենա։
+    const key = item.isElective && item.group ? item.group : name
     const current = byKey.get(key)
     if (!current) {
       byKey.set(key, {
-        label: item.group ? `${item.isElective ? ELECTIVE_PREFIX : 'Օտար լեզու'} ${item.group}` : item.subject,
+        label: item.isElective && item.group ? `${ELECTIVE_PREFIX} ${item.group}` : item.subject,
         hours: item.hours,
         names: [name],
       })

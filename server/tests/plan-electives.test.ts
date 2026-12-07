@@ -195,3 +195,88 @@ describe('Ընտրովի վանդակը դասացուցակում', () => {
     assert.match(String(denied.body.message ?? ''), /ընտրովի/i)
   })
 })
+
+describe('Օտար լեզուները սովորական առարկաներ են', () => {
+  const lesson = (subject: string, day: string, slot: string) => ({
+    day,
+    slot,
+    streamId,
+    parts: [{ subject, lecturers: [], rooms: [] }],
+  })
+
+  before(async () => {
+    // Խմբում ժամերը գրված են միայն մեկի մոտ, ինչպես իրական ֆայլում
+    for (const [subject, hours] of [
+      ['Մասնագիտական օտար լեզու (գերմաներեն) /կ30', 32],
+      ['Մասնագիտական օտար լեզու (անգլերեն) /կ30', 0],
+      ['Մասնագիտական օտար լեզու (ֆրանսերեն) /կ30', 0],
+    ] as const) {
+      const added = await api('POST', `/cohorts/${cohortId}/plan/subjects`, {
+        token: superToken,
+        body: { subject, hours, semester: 1 },
+      })
+      assert.equal(added.status, 200)
+    }
+    assert.equal((await api('POST', `/cohorts/${cohortId}/plan/publish`, { token: superToken })).status, 200)
+  })
+
+  it('բոլոր լեզուները ստանում են նույն ժամաքանակը', async () => {
+    const view = await api('GET', `/cohorts/${cohortId}/plan`, { token: superToken })
+    const members = view.body.published.subjects.filter((item: any) => item.group === 'կ30')
+    assert.equal(members.length, 3)
+    assert.ok(members.every((item: any) => item.hours === 32), 'ժամ չունեցողները ստանում են խմբի 32 ժամը')
+  })
+
+  it('լեզուն ընտրովի չի նշվում', async () => {
+    const view = await api('GET', `/cohorts/${cohortId}/plan`, { token: superToken })
+    const members = view.body.published.subjects.filter((item: any) => item.group === 'կ30')
+    assert.ok(members.every((item: any) => item.isElective !== true))
+  })
+
+  it('ամեն լեզու իր տեղը ունի ցանցում՝ քվոտան չի կիսվում', async () => {
+    // 32 ժամ = 1 մուտք ամեն լեզվի համար. երեքն էլ պետք է տեղավորվեն
+    const first = await api('PUT', `/cohorts/${cohortId}/lessons`, {
+      token: superToken,
+      body: lesson('Մասնագիտական օտար լեզու (գերմաներեն) /կ30', 'thursday', '1-2'),
+    })
+    assert.equal(first.status, 200, JSON.stringify(first.body))
+
+    const second = await api('PUT', `/cohorts/${cohortId}/lessons`, {
+      token: superToken,
+      body: lesson('Մասնագիտական օտար լեզու (անգլերեն) /կ30', 'thursday', '3-4'),
+    })
+    assert.equal(second.status, 200, 'անգլերենը առանձին դաս է, ոչ թե գերմաներենի տարբերակ')
+
+    const third = await api('PUT', `/cohorts/${cohortId}/lessons`, {
+      token: superToken,
+      body: lesson('Մասնագիտական օտար լեզու (ֆրանսերեն) /կ30', 'thursday', '5-6'),
+    })
+    assert.equal(third.status, 200)
+  })
+
+  it('մեկ լեզվի սեփական սահմանաչափը պահպանվում է', async () => {
+    // Գերմաներենը արդեն լրացրել է իր 1 մուտքը (32 ժամ)
+    const extra = await api('PUT', `/cohorts/${cohortId}/lessons`, {
+      token: superToken,
+      body: lesson('Մասնագիտական օտար լեզու (գերմաներեն) /կ30', 'friday', '1-2'),
+    })
+    assert.equal(extra.status, 409)
+  })
+
+  it('երկու լեզու մեկ վանդակում խումբ չի համարվում', async () => {
+    const denied = await api('PUT', `/cohorts/${cohortId}/lessons`, {
+      token: superToken,
+      body: {
+        day: 'friday',
+        slot: '7-8',
+        streamId,
+        parts: [
+          { subject: 'Մասնագիտական օտար լեզու (գերմաներեն) /կ30', lecturers: [], rooms: [] },
+          { subject: 'Մասնագիտական օտար լեզու (անգլերեն) /կ30', lecturers: [], rooms: [] },
+          { subject: 'Մասնագիտական օտար լեզու (ֆրանսերեն) /կ30', lecturers: [], rooms: [] },
+        ],
+      },
+    })
+    assert.equal(denied.status, 400)
+  })
+})

@@ -99,13 +99,15 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   }, [editKey, lessons, setValue, subjectsKey])
 
   /**
-   * Ընտրովի խմբի անդամները ուսումնական պլանից՝ ըստ «/կN» կոդի։ Վանդակում խումբը
-   * ցույց է տրվում **ամբողջությամբ**՝ ամեն առարկա իր դասախոսով և լսարանով։
+   * **Ընտրովի** խմբի անդամները ուսումնական պլանից՝ ըստ «/կN» կոդի։ Վանդակում
+   * խումբը ցույց է տրվում ամբողջությամբ՝ ամեն առարկա իր դասախոսով և լսարանով։
+   * Օտար լեզուները այստեղ չեն մտնում։
    */
   const groupMembers = useMemo(() => {
     const byCode = new Map<string, string[]>()
     for (const item of planSubjects) {
-      if (!item.group) continue
+      // Օտար լեզուները սովորական առարկաներ են՝ վանդակը խմբով չի լրացվում
+      if (!item.group || !item.isElective) continue
       byCode.set(item.group, [...(byCode.get(item.group) ?? []), item.subject])
     }
     return byCode
@@ -147,14 +149,13 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const catalogNames = useMemo(
     () => ({
       // Եթե կուրսն ունի հաստատված ուսումնական պլան, առաջարկվում են միայն պլանի առարկաները
-      // Ընտրովի/լեզվի խմբի տարբերակները ցուցակում երևում են իրենց պիտակով
+      // Ընտրովի խմբի տարբերակները ցուցակում երևում են «Ընտրովի» պիտակով
       subjects:
         planSubjects.length > 0
           ? planSubjects.map((item) => ({
               value: item.subject,
-              label: item.group
-                ? `${item.isElective ? 'Ընտրովի' : 'Օտար լեզու'}՝ ${subjectWithoutGroup(item.subject)}`
-                : item.subject,
+              // Միայն ընտրովին է նշվում. օտար լեզուն սովորական առարկա է
+              label: item.isElective ? `Ընտրովի՝ ${subjectWithoutGroup(item.subject)}` : item.subject,
             }))
           : catalog.subjects.map((item) => ({ value: item.name })),
       lecturers: catalog.lecturers.map((item) => item.name),
