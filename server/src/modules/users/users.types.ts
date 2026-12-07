@@ -1,4 +1,4 @@
-import type { UserRole } from '../auth/auth.constants.ts'
+import type { Permission, UserRole } from '../auth/auth.constants.ts'
 
 export interface UserRecord {
   id: string
@@ -10,6 +10,8 @@ export interface UserRecord {
   passwordHash: string
   role: UserRole
   facultyId: string | null
+  /** Առանձին բացված թույլտվությունները (տե՛ս PERMISSIONS)։ */
+  permissions: Permission[]
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -24,11 +26,13 @@ export interface CreateUserDto {
   password: string
   role: UserRole
   facultyId: string | null
+  permissions: Permission[]
 }
 
 export interface UpdateUserDto {
   displayName?: string
   position?: string
+  permissions?: Permission[]
   password?: string
   role?: UserRole
   facultyId?: string | null

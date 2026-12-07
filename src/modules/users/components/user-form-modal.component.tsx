@@ -1,6 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { AUTH_CONSTANTS, ROLE_LABELS, USER_ROLES, type UserRole } from '../../auth/auth.constants'
+import {
+  AUTH_CONSTANTS,
+  PERMISSION_HINTS,
+  PERMISSION_LABELS,
+  PERMISSION_VALUES,
+  ROLE_LABELS,
+  USER_ROLES,
+  type Permission,
+  type UserRole,
+} from '../../auth/auth.constants'
+import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { FormField, SelectInput, TextInput } from '../../common/components/form-controls.component'
@@ -22,6 +32,7 @@ interface UserForm {
   password: string
   role: UserRole
   facultyId: string
+  permissions: Permission[]
 }
 
 interface UserFormModalProps {
@@ -39,12 +50,16 @@ const toFormValues = (user: User | null): UserForm => ({
   password: '',
   role: user?.role ?? USER_ROLES.ADMIN,
   facultyId: user?.facultyId ?? '',
+  permissions: user?.permissions ?? [],
 })
 
 export const UserFormModal = ({ isOpen, user, faculties, onClose, onSaved }: UserFormModalProps) => {
   const toast = useToast()
   const isEdit = user !== null
   const { settings } = useSettings()
+  // Դեր և թույլտվություն տալը միայն գլխավոր ադմինի իրավունքն է։ «Օգտատերեր»
+  // թույլտվությամբ հաշիվը տեսնում է ձևը, բայց այս երկու դաշտը՝ ոչ։
+  const { isSuperAdmin } = useAuth()
   const { control, register, handleSubmit, reset, setValue, getValues, formState } = useForm<UserForm>({
     defaultValues: toFormValues(user),
   })
@@ -79,7 +94,7 @@ export const UserFormModal = ({ isOpen, user, faculties, onClose, onSaved }: Use
         await usersRequests.update(user.id, {
           displayName: values.displayName.trim(),
           position: values.position.trim(),
-          role: values.role,
+          ...(isSuperAdmin ? { role: values.role, permissions: values.permissions } : {}),
           facultyId,
           password: values.password || undefined,
         })
@@ -91,6 +106,7 @@ export const UserFormModal = ({ isOpen, user, faculties, onClose, onSaved }: Use
           password: values.password,
           role: values.role,
           facultyId,
+          permissions: values.permissions,
         })
       }
       toast.success(isEdit ? 'Օգտատերը թարմացվեց' : 'Օգտատերը ստեղծվեց')
@@ -159,15 +175,17 @@ export const UserFormModal = ({ isOpen, user, faculties, onClose, onSaved }: Use
         >
           <TextInput {...register('position', { maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } })} />
         </FormField>
-        <FormField label="Դեր">
-          <SelectInput {...register('role')}>
-            {Object.values(USER_ROLES).map((value) => (
-              <option key={value} value={value}>
-                {ROLE_LABELS[value]}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
+        {isSuperAdmin && (
+          <FormField label="Դեր">
+            <SelectInput {...register('role')}>
+              {Object.values(USER_ROLES).map((value) => (
+                <option key={value} value={value}>
+                  {ROLE_LABELS[value]}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+        )}
         {role === USER_ROLES.ADMIN && (
           <FormField label="Ֆակուլտետ" error={formState.errors.facultyId?.message}>
             <SelectInput {...register('facultyId', { required: 'Ընտրեք ֆակուլտետը' })}>
@@ -179,6 +197,51 @@ export const UserFormModal = ({ isOpen, user, faculties, onClose, onSaved }: Use
               ))}
             </SelectInput>
           </FormField>
+        )}
+        {isSuperAdmin && role === USER_ROLES.ACADEMIC_STAFF && (
+          <div className="rounded-xl border border-slate-200 p-4 sm:col-span-2 dark:border-slate-800">
+            <p className="font-semibold">Ի՞նչ է թույլատրվում</p>
+            <p className="mt-0.5 mb-3 text-xs text-slate-500 dark:text-slate-400">
+              Այս հաշիվը տեսնում է ամբողջ համալսարանը, բայց փոփոխություն կարող է անել միայն նշված բաժիններում։
+              Նշումը ցանկացած պահի կարելի է հանել՝ առանց հաշիվը ջնջելու։
+            </p>
+            <Controller
+              control={control}
+              name="permissions"
+              render={({ field }) => (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {PERMISSION_VALUES.map((permission) => {
+                    const isChecked = field.value.includes(permission)
+                    return (
+                      <label
+                        key={permission}
+                        className="flex cursor-pointer items-start gap-2 rounded-lg p-2 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-brand-600"
+                          checked={isChecked}
+                          onChange={() =>
+                            field.onChange(
+                              isChecked
+                                ? field.value.filter((item) => item !== permission)
+                                : [...field.value, permission],
+                            )
+                          }
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">{PERMISSION_LABELS[permission]}</span>
+                          <span className="block text-xs text-slate-500 dark:text-slate-400">
+                            {PERMISSION_HINTS[permission]}
+                          </span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            />
+          </div>
         )}
         <FormField
           label={isEdit ? 'Նոր գաղտնաբառ' : 'Գաղտնաբառ'}

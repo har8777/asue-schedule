@@ -13,13 +13,15 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { APP_ROUTES } from '../../../app/app.routes'
-import { ADMIN_ROLES, USER_ROLES, type UserRole } from '../../auth/auth.constants'
+import { ADMIN_ROLES, FULL_SCOPE_ROLES, PERMISSIONS, type Permission, type UserRole } from '../../auth/auth.constants'
 
 export interface AdminNavItem {
   to: string
   label: string
   icon: LucideIcon
   roles: UserRole[]
+  /** Ոչ պարտադիր՝ կետը երևում է միայն այս թույլտվությունը բացված լինելիս։ */
+  permission?: Permission
   end?: boolean
 }
 
@@ -45,10 +47,28 @@ export const ADMIN_NAVIGATION: AdminNavSection[] = [
   {
     title: 'Համակարգ',
     items: [
-      { to: APP_ROUTES.admin.faculties, label: 'Ֆակուլտետներ', icon: Building2, roles: [USER_ROLES.SUPER_ADMIN] },
-      { to: APP_ROUTES.admin.users, label: 'Օգտատերեր', icon: Users, roles: [USER_ROLES.SUPER_ADMIN] },
-      { to: APP_ROUTES.admin.backup, label: 'Պահուստավորում', icon: Database, roles: [USER_ROLES.SUPER_ADMIN] },
-      { to: APP_ROUTES.admin.settings, label: 'Կարգավորումներ', icon: Settings, roles: [USER_ROLES.SUPER_ADMIN] },
+      {
+        to: APP_ROUTES.admin.faculties,
+        label: 'Ֆակուլտետներ',
+        icon: Building2,
+        roles: FULL_SCOPE_ROLES,
+        permission: PERMISSIONS.MANAGE_FACULTIES,
+      },
+      { to: APP_ROUTES.admin.users, label: 'Օգտատերեր', icon: Users, roles: FULL_SCOPE_ROLES, permission: PERMISSIONS.MANAGE_USERS },
+      {
+        to: APP_ROUTES.admin.backup,
+        label: 'Պահուստավորում',
+        icon: Database,
+        roles: FULL_SCOPE_ROLES,
+        permission: PERMISSIONS.MANAGE_BACKUP,
+      },
+      {
+        to: APP_ROUTES.admin.settings,
+        label: 'Կարգավորումներ',
+        icon: Settings,
+        roles: FULL_SCOPE_ROLES,
+        permission: PERMISSIONS.MANAGE_SETTINGS,
+      },
     ],
   },
 ]

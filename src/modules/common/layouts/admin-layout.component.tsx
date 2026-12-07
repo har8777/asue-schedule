@@ -32,7 +32,7 @@ export const useAdminHeaderLabel = (label?: string | null) => {
 }
 
 const SidebarContent = ({ onNavigate }: { onNavigate: () => void }) => {
-  const { user, hasRole, logout } = useAuth()
+  const { user, hasRole, can, logout } = useAuth()
   const { label } = useContext(AdminHeaderContext)
   const navigate = useNavigate()
   const [isPasswordOpen, setIsPasswordOpen] = useState(false)
@@ -48,7 +48,7 @@ const SidebarContent = ({ onNavigate }: { onNavigate: () => void }) => {
 
       <nav className="scrollbar-thin flex-1 overflow-y-auto px-3 pb-4">
         {ADMIN_NAVIGATION.map((section) => {
-          const items = section.items.filter((item) => hasRole(...item.roles))
+          const items = section.items.filter((item) => hasRole(...item.roles) && (!item.permission || can(item.permission)))
           if (items.length === 0) return null
           return (
             <div key={section.title} className="mt-4 first:mt-0">

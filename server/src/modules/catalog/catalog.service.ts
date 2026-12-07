@@ -1,8 +1,8 @@
 import type { Database } from '../../core/database/database.ts'
 import { badRequest, notFound } from '../../core/http/http-error.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
-import { assertFacultyAccess } from '../auth/auth.guards.ts'
-import { USER_ROLES } from '../auth/auth.constants.ts'
+import { assertFacultyAccess, hasPermission } from '../auth/auth.guards.ts'
+import { PERMISSIONS } from '../auth/auth.constants.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { RoomGrantRow, RoomGrantsRepository } from './catalog.repository.ts'
 import type { LessonPart } from '../lessons/lessons.types.ts'
@@ -16,10 +16,20 @@ import type {
   FacultyCatalog,
 } from './catalog.types.ts'
 
-/** Լսարանների տրամադրումը կառավարում է միայն գլխավոր ադմինիստրատորը։ */
-const assertSuperAdmin = (user: AuthUser): void => {
-  if (user.role !== USER_ROLES.SUPER_ADMIN) {
-    throw badRequest('Լսարանների տրամադրումը կառավարում է միայն գլխավոր ադմինիստրատորը')
+/**
+ * Լսարանների տրամադրումը կառավարում է գլխավոր ադմինը կամ այն հաշիվը, որին
+ * բացվել է «Լսարանների տրամադրում» թույլտվությունը։
+ */
+const assertCanGrantRooms = (user: AuthUser): void => {
+  if (!hasPermission(user, PERMISSIONS.GRANT_ROOMS)) {
+    throw badRequest('Լսարանների տրամադրումը բաց չէ Ձեր հաշվի համար')
+  }
+}
+
+/** Բոլոր ֆակուլտետներում ներմուծելը՝ համալսարանական գործողություն է։ */
+const assertCanImportEverywhere = (user: AuthUser): void => {
+  if (!hasPermission(user, PERMISSIONS.MANAGE_CATALOG)) {
+    throw badRequest('Բոլոր ֆակուլտետներում ներմուծելը բաց չէ Ձեր հաշվի համար')
   }
 }
 
@@ -123,7 +133,7 @@ export class CatalogService {
 
   /** Տրամադրում է լսարանը ուրիշ ֆակուլտետին (միայն գլխավոր ադմինը)։ */
   grantRoom(user: AuthUser, roomItemId: string, toFacultyId: string): FacultyCatalog {
-    assertSuperAdmin(user)
+    assertCanGrantRooms(user)
     const room = this.catalog.findById(roomItemId)
     if (!room || room.type !== 'room') throw notFound('Լսարանը չի գտնվել')
     if (!this.faculties.findById(toFacultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
@@ -134,14 +144,14 @@ export class CatalogService {
 
   /** Հետ է վերցնում տրամադրումը։ */
   revokeRoom(user: AuthUser, roomItemId: string, toFacultyId: string): FacultyCatalog {
-    assertSuperAdmin(user)
+    assertCanGrantRooms(user)
     this.grants.remove(roomItemId, toFacultyId)
     return this.getForFaculty(toFacultyId)
   }
 
   /** Բոլոր տրամադրումները՝ կառավարման էջի համար։ */
   listGrants(user: AuthUser): { room: string; ownerFacultyId: string; ownerShortName: string; toFacultyId: string; shownAs: string; roomItemId: string }[] {
-    assertSuperAdmin(user)
+    assertCanGrantRooms(user)
     const all = this.grants.findAll()
     const byFaculty = new Map<string, RoomGrantRow[]>()
     for (const grant of all) byFaculty.set(grant.toFacultyId, [...(byFaculty.get(grant.toFacultyId) ?? []), grant])
@@ -241,7 +251,7 @@ export class CatalogService {
 
     const mode = options.mode ?? 'merge'
     const scope = options.scope ?? 'faculty'
-    if (scope === 'all') assertSuperAdmin(user)
+    if (scope === 'all') assertCanImportEverywhere(user)
 
     // Դասախոսները համալսարանական են՝ գրվում են մեկ անգամ, ընտրված ֆակուլտետում
     const targets =

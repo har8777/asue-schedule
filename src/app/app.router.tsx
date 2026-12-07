@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, useParams } from 'react-router-dom'
-import { USER_ROLES } from '../modules/auth/auth.constants'
+import { FULL_SCOPE_ROLES, PERMISSIONS } from '../modules/auth/auth.constants'
 import { APP_ROUTES } from './app.routes'
 import { GuestOnlyGuard } from '../modules/auth/guards/guest-only.guard'
 import { RequireAuthGuard } from '../modules/auth/guards/require-auth.guard'
@@ -90,15 +90,28 @@ export const appRouter = createBrowserRouter(
             { path: 'free-rooms', element: lazyPage(() => import('../modules/reports/pages/free-rooms.page'), (m) => m.FreeRoomsPage) },
             { path: 'change-log', element: lazyPage(() => import('../modules/change-log/pages/change-log.page'), (m) => m.ChangeLogPage) },
             { path: 'catalog', element: lazyPage(() => import('../modules/catalog/pages/catalog.page'), (m) => m.CatalogPage) },
+            // «Համակարգ» բաժինը. գլխավոր ադմինը միշտ, ակադեմիական կազմի բաժինը՝
+            // միայն այն էջերը, որոնք իր համար բացված են
             {
-              element: <RequireRoleGuard roles={[USER_ROLES.SUPER_ADMIN]} />,
+              element: <RequireRoleGuard roles={FULL_SCOPE_ROLES} permission={PERMISSIONS.MANAGE_FACULTIES} />,
               children: [
                 {
                   path: 'faculties',
                   element: lazyPage(() => import('../modules/faculties/pages/faculties-manage.page'), (m) => m.FacultiesManagePage),
                 },
-                { path: 'users', element: lazyPage(() => import('../modules/users/pages/users.page'), (m) => m.UsersPage) },
-                { path: 'backup', element: lazyPage(() => import('../modules/backup/pages/backup.page'), (m) => m.BackupPage) },
+              ],
+            },
+            {
+              element: <RequireRoleGuard roles={FULL_SCOPE_ROLES} permission={PERMISSIONS.MANAGE_USERS} />,
+              children: [{ path: 'users', element: lazyPage(() => import('../modules/users/pages/users.page'), (m) => m.UsersPage) }],
+            },
+            {
+              element: <RequireRoleGuard roles={FULL_SCOPE_ROLES} permission={PERMISSIONS.MANAGE_BACKUP} />,
+              children: [{ path: 'backup', element: lazyPage(() => import('../modules/backup/pages/backup.page'), (m) => m.BackupPage) }],
+            },
+            {
+              element: <RequireRoleGuard roles={FULL_SCOPE_ROLES} permission={PERMISSIONS.MANAGE_SETTINGS} />,
+              children: [
                 { path: 'settings', element: lazyPage(() => import('../modules/settings/pages/settings.page'), (m) => m.SettingsPage) },
               ],
             },

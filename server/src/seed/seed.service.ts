@@ -74,6 +74,7 @@ export const seedDatabase = async (deps: SeedDependencies): Promise<void> => {
       position: '',
       passwordHash: await passwordHasher.hash(password),
       role,
+      permissions: [],
       facultyId,
       isActive: true,
       createdAt: now,

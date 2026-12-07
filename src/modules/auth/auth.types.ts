@@ -1,4 +1,4 @@
-import type { UserRole } from './auth.constants'
+import type { Permission, UserRole } from './auth.constants'
 
 export interface AuthUser {
   id: string
@@ -6,6 +6,8 @@ export interface AuthUser {
   displayName: string
   role: UserRole
   facultyId: string | null
+  /** Բացված թույլտվությունները։ Գլխավոր ադմինի մոտ՝ բոլորը։ */
+  permissions: Permission[]
 }
 
 export interface AuthSession {

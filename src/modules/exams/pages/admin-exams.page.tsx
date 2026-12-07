@@ -16,16 +16,16 @@ import { useExamSummary } from '../hooks/use-exam-summary'
  */
 export const AdminExamsPage = () => {
   useDocumentTitle('Քննագրաֆիկ — կառավարում')
-  const { user, isSuperAdmin } = useAuth()
+  const { user, hasFullScope } = useAuth()
   const { data: faculties, error, isLoading, reload } = useFaculties()
   const { data: summary } = useExamSummary()
   const counts = new Map((summary ?? []).map((entry) => [entry.cohortId, entry.count]))
 
   const visibleFaculties = useMemo(() => {
     if (!faculties) return null
-    if (isSuperAdmin) return faculties
+    if (hasFullScope) return faculties
     return user?.facultyId ? faculties.filter((faculty) => faculty.id === user.facultyId) : []
-  }, [faculties, isSuperAdmin, user?.facultyId])
+  }, [faculties, hasFullScope, user?.facultyId])
 
   return (
     <>

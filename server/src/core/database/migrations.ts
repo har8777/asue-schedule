@@ -226,6 +226,36 @@ const MIGRATIONS: Migration[] = [
     // գրվում էին `display_name`-ում («Անուն / պաշտոն»), ինչը խառնում էր դրանք։
     // Հին տողերը մնում են ինչպես կան՝ պաշտոնը դատարկ է, մինչև լրացվի։
     sql: `ALTER TABLE users ADD COLUMN position TEXT NOT NULL DEFAULT ''`,
+  },
+  {
+    version: 20,
+    name: 'user-permissions',
+    // Առանձին թույլտվություններ՝ JSON զանգված։ Դատարկը նշանակում է «ոչինչ չի
+    // թույլատրված», ուստի հին հաշիվների իրավունքները չեն փոխվում։
+    // SQLite-ում CHECK-ը ALTER-ով չի փոխվում, ուստի աղյուսակը վերակառուցվում է՝
+    // տվյալները պատճենելով։ Ավելանում է նաև `permissions` սյունակը (JSON զանգված,
+    // նախնականը՝ դատարկ, այսինքն՝ ոչինչ թույլատրված չէ)։
+    sql: `
+      CREATE TABLE users_new (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT NOT NULL,
+        position TEXT NOT NULL DEFAULT '',
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('SUPER_ADMIN', 'ACADEMIC_STAFF', 'ADMIN')),
+        permissions TEXT NOT NULL DEFAULT '[]',
+        faculty_id TEXT REFERENCES faculties(id) ON DELETE SET NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      INSERT INTO users_new (id, username, display_name, position, password_hash, role, permissions, faculty_id, is_active, created_at, updated_at)
+        SELECT id, username, display_name, position, password_hash, role, '[]', faculty_id, is_active, created_at, updated_at FROM users;
+
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+    `,
   }
 ]
 

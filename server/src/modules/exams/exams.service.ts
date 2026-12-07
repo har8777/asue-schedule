@@ -1,7 +1,7 @@
 import type { Database } from '../../core/database/database.ts'
 import { badRequest, conflict, notFound } from '../../core/http/http-error.ts'
 import { createId, normalizeName, nowIso } from '../../core/utils/id.ts'
-import { assertFacultyAccess, isSuperAdmin } from '../auth/auth.guards.ts'
+import { assertFacultyAccess, hasFullScope } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { ChangeLogAction } from '../change-log/change-log.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
@@ -85,7 +85,7 @@ export class ExamsService {
   getSchedule(cohortId: string, user: AuthUser): CohortExams {
     const { cohort, faculty } = this.getContext(cohortId)
     const isOwner = user.facultyId === faculty.id
-    if (!isSuperAdmin(user) && !isOwner && (!cohort.isPublished || !faculty.isPublished)) {
+    if (!hasFullScope(user) && !isOwner && (!cohort.isPublished || !faculty.isPublished)) {
       throw notFound('Կուրսը չի գտնվել')
     }
     return { faculty, cohort, exams: this.exams.findByCohort(cohortId) }
@@ -97,7 +97,7 @@ export class ExamsService {
    * ֆակուլտետը (ներառյալ սևագրերը), մյուս օգտատերերը՝ միայն հրապարակվածը։
    */
   summary(user: AuthUser): { cohortId: string; count: number }[] {
-    if (isSuperAdmin(user)) return this.exams.countsByCohort()
+    if (hasFullScope(user)) return this.exams.countsByCohort()
     if (user.facultyId) return this.exams.countsByCohort({ facultyId: user.facultyId })
     return this.exams.countsByCohort({ publishedOnly: true })
   }

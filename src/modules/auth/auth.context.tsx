@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { configureHttpAuth } from '../common/http/http-client'
-import { USER_ROLES, type UserRole } from './auth.constants'
+import { FULL_SCOPE_ROLES, USER_ROLES, type Permission, type UserRole } from './auth.constants'
 import { authRequests } from './auth.requests'
 import { authStorage } from './auth.storage'
 import type { AuthSession, AuthUser, LoginPayload } from './auth.types'
@@ -11,6 +11,13 @@ interface AuthContextValue {
   /** true, մինչև պահպանված սեսիան ստուգվի սերվերում։ */
   isInitializing: boolean
   isSuperAdmin: boolean
+  /**
+   * Տեսնո՞ւմ է ամբողջ համալսարանը՝ սևագրերով հանդերձ (գլխավոր ադմին կամ
+   * ակադեմիական կազմի բաժին)։ Սա **տեսանելիության** մասին է, ոչ թե իրավունքի։
+   */
+  hasFullScope: boolean
+  /** Բացվա՞ծ է տվյալ գործողությունը։ Գլխավոր ադմինի մոտ՝ միշտ այո։ */
+  can: (permission: Permission) => boolean
   hasRole: (...roles: UserRole[]) => boolean
   /** Արդյոք օգտատերը կարող է խմբագրել տվյալ ֆակուլտետի դասացուցակը։ */
   canEditFaculty: (facultyId: string | null | undefined) => boolean
@@ -74,9 +81,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       isAuthenticated: user !== null,
       isInitializing,
       isSuperAdmin: user?.role === USER_ROLES.SUPER_ADMIN,
+      hasFullScope: Boolean(user && FULL_SCOPE_ROLES.includes(user.role)),
+      can: (permission) =>
+        user?.role === USER_ROLES.SUPER_ADMIN || Boolean(user?.permissions?.includes(permission)),
       hasRole,
       canEditFaculty: (facultyId) =>
-        Boolean(user && facultyId && (user.role === USER_ROLES.SUPER_ADMIN || user.facultyId === facultyId)),
+        Boolean(
+          user &&
+            facultyId &&
+            (user.role === USER_ROLES.SUPER_ADMIN ||
+              (user.role === USER_ROLES.ACADEMIC_STAFF && Boolean(user.permissions?.includes('EDIT_SCHEDULES'))) ||
+              user.facultyId === facultyId),
+        ),
       login,
       logout,
     }
