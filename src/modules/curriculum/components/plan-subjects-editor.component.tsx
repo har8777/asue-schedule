@@ -130,6 +130,14 @@ export const PlanSubjectsEditor = ({
   const visible = subjects.filter((item) => item.semester === semester)
   // Ընտրովի/լեզվի խմբերը առանձին բաժնում են՝ մեկ տողով (նկար 12)
   const { plain, groups } = groupPlanSubjects(visible)
+
+  /**
+   * Տվյալ առարկան և իր խմբի մյուս անդամները։ Օտար լեզուները ցուցակում առանձին
+   * տողեր են, բայց ժամաքանակը ընդհանուր է, ուստի փոփոխությունը վերաբերում է
+   * բոլորին։ Խմբում չլինելու դեպքում վերադարձվում է միայն ինքը։
+   */
+  const sameGroupAs = (item: PlanSubject): PlanSubject[] =>
+    item.group ? visible.filter((other) => other.group === item.group && other.semester === item.semester) : [item]
   const hoursValue = watch('hours')
   const previewEntries = Number(hoursValue) > 0 ? entriesForHours(Number(hoursValue)) : 0
 
@@ -242,7 +250,11 @@ export const PlanSubjectsEditor = ({
                     <HoursField
                       hours={item.hours}
                       label={item.subject}
-                      onSave={(hours) => onAdd(item.subject, hours, item.semester)}
+                      // Օտար լեզուները նույն ժամաքանակն ունեն. մեկը փոխելիս
+                      // խմբի մյուս լեզուներինն էլ է փոխվում
+                      onSave={async (hours) => {
+                        for (const member of sameGroupAs(item)) await onAdd(member.subject, hours, member.semester)
+                      }}
                     />
                   ) : (
                     <span className="shrink-0 rounded-md bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">
@@ -294,7 +306,7 @@ export const PlanSubjectsEditor = ({
         <section className="mt-4">
           <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
             <ListTree className="size-4 text-slate-400" />
-            Ընտրովի և լեզվի խմբեր
+            Ընտրովի առարկաներ
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {groups.length}
             </span>

@@ -20,9 +20,16 @@ export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
    * Ընտրովի խումբը մեկ վանդակում ցույց է տալիս իր բոլոր տարբերակները, ուստի
    * «Համարիչ/Հայտարար» պիտակները այնտեղ տեղին չեն — դրանք միաժամանակ են։
    */
-  const codes = parts.filter((part) => part.subject).map((part) => subjectGroupCode(part.subject))
+  // Միայն ընտրովին է մեկ վանդակում ցույց տրվում խմբով. օտար լեզուները սովորական
+  // առարկաներ են, ուստի երկու լեզու համարիչ/հայտարարում խումբ չի համարվում
+  const filled = parts.filter((part) => part.subject)
+  const codes = filled.map((part) => subjectGroupCode(part.subject))
   const firstCode = codes[0]
-  const isElective = codes.length > 1 && Boolean(firstCode) && codes.every((code) => code === firstCode)
+  const isElective =
+    codes.length > 1 &&
+    Boolean(firstCode) &&
+    codes.every((code) => code === firstCode) &&
+    filled.every((part) => subjectGroupLabel(part.subject) === 'Ընտրովի')
   const isSplit = parts.length > 1 && !isElective
   return (
     <div
