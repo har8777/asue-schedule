@@ -38,7 +38,8 @@ export const createUsersController = (usersService: UsersService, guards: AuthGu
       const body = asRecord(ctx.body)
       const user = await usersService.create({
         username: readUsername(body.username),
-        displayName: requireString(body.displayName, 'Անուն', { max: 100 }),
+        displayName: requireString(body.displayName, 'Անուն, ազգանուն', { max: 100 }),
+        position: optionalString(body.position, 'Պաշտոն', 100) ?? '',
         password: requireString(body.password, 'Գաղտնաբառ', { max: 200 }),
         role: requireOneOf(body.role, USER_ROLE_VALUES, 'Դեր'),
         facultyId: readFacultyId(body.facultyId) ?? null,
@@ -50,7 +51,8 @@ export const createUsersController = (usersService: UsersService, guards: AuthGu
       return usersService.update(
         ctx.params.id,
         {
-          displayName: optionalString(body.displayName, 'Անուն', 100),
+          displayName: optionalString(body.displayName, 'Անուն, ազգանուն', 100),
+          position: optionalString(body.position, 'Պաշտոն', 100),
           password: optionalString(body.password, 'Գաղտնաբառ') || undefined,
           role: body.role === undefined ? undefined : requireOneOf(body.role, USER_ROLE_VALUES, 'Դեր'),
           facultyId: readFacultyId(body.facultyId),

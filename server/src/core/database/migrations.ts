@@ -218,6 +218,14 @@ const MIGRATIONS: Migration[] = [
       );
       CREATE INDEX idx_room_grants_faculty ON room_grants (to_faculty_id);
     `,
+  },
+  {
+    version: 19,
+    name: 'user-position',
+    // Օգտատիրոջ **անունը** և **պաշտոնը** առանձին դաշտեր են։ Մինչ այս երկուսն էլ
+    // գրվում էին `display_name`-ում («Անուն / պաշտոն»), ինչը խառնում էր դրանք։
+    // Հին տողերը մնում են ինչպես կան՝ պաշտոնը դատարկ է, մինչև լրացվի։
+    sql: `ALTER TABLE users ADD COLUMN position TEXT NOT NULL DEFAULT ''`,
   }
 ]
 

@@ -1,14 +1,15 @@
 import { badRequest } from '../../core/http/http-error.ts'
-import { asRecord, requireString } from '../../core/validation/validators.ts'
+import { asRecord, requireArray, requireString } from '../../core/validation/validators.ts'
 import { DEFAULT_SLOT_TIMES, SLOT_KEYS, type SlotKey, type SlotTime } from '../schedule-config/schedule-config.constants.ts'
 import { toPlanSemester } from '../curriculum/curriculum.constants.ts'
 import { readImageField } from './settings.images.ts'
 import type { SettingsRepository } from './settings.repository.ts'
-import type { PublicSettings } from './settings.types.ts'
+import type { Official, PublicSettings } from './settings.types.ts'
 
 const PUBLIC_SETTINGS_KEY = 'public_settings'
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const MAX_OFFICIALS = 100
 
 export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   universityName: 'ՀՊՏՀ',
@@ -32,6 +33,7 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   showPartTimeHeadSignature: false,
   showDeanSignature: false,
   slotTimes: DEFAULT_SLOT_TIMES,
+  officials: [],
 }
 
 export class SettingsService {
@@ -48,6 +50,7 @@ export class SettingsService {
       ...stored,
       activeSemester: toPlanSemester(stored.activeSemester),
       slotTimes: { ...DEFAULT_SLOT_TIMES, ...(stored.slotTimes ?? {}) },
+      officials: stored.officials ?? [],
     }
   }
 
@@ -92,6 +95,7 @@ export class SettingsService {
           ? current.showDeanSignature
           : this.readFlag(body.showDeanSignature, 'Դեկանի ստորագրության ցուցադրումը'),
       slotTimes: body.slotTimes === undefined ? current.slotTimes : this.readSlotTimes(body.slotTimes),
+      officials: body.officials === undefined ? current.officials : this.readOfficials(body.officials),
     }
     this.repository.set(PUBLIC_SETTINGS_KEY, next)
     return next
@@ -126,6 +130,25 @@ export class SettingsService {
       throw badRequest('Շաբաթների քանակը պետք է լինի 1-ից 30')
     }
     return value
+  }
+
+  /**
+   * Պաշտոնյաների ցուցակը։ Առանց անվան տողերը բաց են թողնվում, որպեսզի
+   * ձևում մնացած դատարկ տողը սխալ չառաջացնի։
+   */
+  private readOfficials(value: unknown): Official[] {
+    const rows = requireArray(value, 'Պաշտոնյաները', { max: MAX_OFFICIALS })
+    const result: Official[] = []
+    for (const row of rows) {
+      const record = asRecord(row, 'Պաշտոնյան')
+      const name = typeof record.name === 'string' ? record.name.trim() : ''
+      if (!name) continue
+      if (name.length > 100) throw badRequest('Պաշտոնյայի անունը չի կարող գերազանցել 100 նիշը')
+      const position = typeof record.position === 'string' ? record.position.trim() : ''
+      if (position.length > 100) throw badRequest('Պաշտոնը չի կարող գերազանցել 100 նիշը')
+      result.push({ name, position })
+    }
+    return result
   }
 
   private readSlotTimes(value: unknown): Record<SlotKey, SlotTime> {

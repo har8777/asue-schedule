@@ -6,6 +6,16 @@ export interface SlotTime {
   end: string
 }
 
+/**
+ * Համալսարանի պաշտոնյա՝ անուն և պաշտոն։ Ցուցակը վարվում է «Կարգավորումներ»
+ * բաժնից, որպեսզի պաշտոնների փոփոխությունը մեկ տեղից արվի։ Օգտատեր ստեղծելիս
+ * անունը գրելուց հետո պաշտոնը լրացվում է հենց այս ցուցակից։
+ */
+export interface Official {
+  name: string
+  position: string
+}
+
 export interface PublicSettings {
   universityName: string
   semesterLabel: string
@@ -35,4 +45,6 @@ export interface PublicSettings {
   showPartTimeHeadSignature: boolean
   showDeanSignature: boolean
   slotTimes: Record<SlotKey, SlotTime>
+  /** Հիմնական պաշտոնյաները՝ անուն + պաշտոն։ */
+  officials: Official[]
 }

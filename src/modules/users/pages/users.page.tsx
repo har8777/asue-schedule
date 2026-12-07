@@ -91,6 +91,7 @@ export const UsersPage = () => {
               <p className="font-semibold">
                 {user.displayName} <span className="font-mono text-xs text-slate-400">@{user.username}</span>
               </p>
+              {user.position && <p className="text-xs text-slate-500 dark:text-slate-400">{user.position}</p>}
               <div className="mt-1 flex flex-wrap gap-1.5">
                 <Badge className={user.role === USER_ROLES.SUPER_ADMIN ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : ''}>
                   {ROLE_LABELS[user.role]}

@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS: PublicSettings = {
   showPartTimeHeadSignature: false,
   showDeanSignature: false,
   slotTimes: DEFAULT_SLOT_TIMES,
+  officials: [],
 }
 
 interface SettingsContextValue {
