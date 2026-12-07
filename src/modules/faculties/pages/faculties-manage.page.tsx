@@ -1,5 +1,7 @@
 import { Eraser, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { PERMISSIONS } from '../../auth/auth.constants'
+import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { useConfirm } from '../../common/components/confirm.context'
 import { ErrorState, PageLoader } from '../../common/components/feedback.component'
@@ -21,6 +23,9 @@ export const FacultiesManagePage = () => {
   const { data, error, isLoading, reload } = useFaculties()
   const [editing, setEditing] = useState<FacultyWithCohorts | null>(null)
   const [publishingId, setPublishingId] = useState('')
+  // Հրապարակումը առանձին թույլտվություն է. էջը կարող է բաց լինել, կոճակը՝ ոչ
+  const { can } = useAuth()
+  const canPublish = can(PERMISSIONS.PUBLISH)
   const [isFormOpen, setIsFormOpen] = useState(false)
 
   const openForm = (faculty: FacultyWithCohorts | null) => {
@@ -135,15 +140,17 @@ export const FacultiesManagePage = () => {
               </div>
             </div>
             <div className="flex gap-1">
-              <Button
-                variant={faculty.isPublished ? 'ghost' : 'success'}
-                size="sm"
-                icon={faculty.isPublished ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                isLoading={publishingId === faculty.id}
-                onClick={() => togglePublished(faculty)}
-              >
-                {faculty.isPublished ? 'Թաքցնել' : 'Հրապարակել'}
-              </Button>
+              {canPublish && (
+                <Button
+                  variant={faculty.isPublished ? 'ghost' : 'success'}
+                  size="sm"
+                  icon={faculty.isPublished ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  isLoading={publishingId === faculty.id}
+                  onClick={() => togglePublished(faculty)}
+                >
+                  {faculty.isPublished ? 'Թաքցնել' : 'Հրապարակել'}
+                </Button>
+              )}
               <Button variant="ghost" size="sm" icon={<Pencil className="size-4" />} onClick={() => openForm(faculty)}>
                 Խմբագրել
               </Button>

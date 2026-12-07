@@ -6,7 +6,7 @@ import { nowIso } from '../../core/utils/id.ts'
 import type { UsersRepository } from '../users/users.repository.ts'
 import type { UsersService } from '../users/users.service.ts'
 import type { UserRecord } from '../users/users.types.ts'
-import { AUTH_CONSTANTS } from './auth.constants.ts'
+import { AUTH_CONSTANTS, PERMISSION_VALUES, USER_ROLES } from './auth.constants.ts'
 import type { AuthUser, LoginResult, TokenPayload } from './auth.types.ts'
 
 const toAuthUser = (user: UserRecord): AuthUser => ({
@@ -15,6 +15,8 @@ const toAuthUser = (user: UserRecord): AuthUser => ({
   displayName: user.displayName,
   role: user.role,
   facultyId: user.facultyId,
+  // Գլխավոր ադմինը միշտ ունի բոլոր թույլտվությունները՝ անկախ պահվածից
+  permissions: user.role === USER_ROLES.SUPER_ADMIN ? [...PERMISSION_VALUES] : user.permissions,
 })
 
 export class AuthService {

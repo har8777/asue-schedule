@@ -1,6 +1,7 @@
 import { CalendarClock, CheckCircle2, ClipboardList, FileSpreadsheet, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { PERMISSIONS } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { useConfirm } from '../../common/components/confirm.context'
@@ -36,7 +37,7 @@ type PlanTab = 'subjects' | 'grid'
  */
 export const CurriculumPage = () => {
   useDocumentTitle('Ուսումնական պլան')
-  const { user, isSuperAdmin } = useAuth()
+  const { user, hasFullScope, can } = useAuth()
   const { settings } = useSettings()
   const toast = useToast()
   const confirm = useConfirm()
@@ -49,7 +50,7 @@ export const CurriculumPage = () => {
   const [isSaving, setIsSaving] = useState(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
 
-  const facultyId = isSuperAdmin ? selectedFacultyId || faculties.data?.[0]?.id || '' : (user?.facultyId ?? '')
+  const facultyId = hasFullScope ? selectedFacultyId || faculties.data?.[0]?.id || '' : (user?.facultyId ?? '')
   const faculty = faculties.data?.find((item) => item.id === facultyId)
   const cohorts = useMemo(() => sortCohorts(faculty?.cohorts ?? []), [faculty])
   // «Բոլոր կուրսերը»՝ դիտման տեսք. ցույց է տալիս բոլոր պլանների վիճակը
@@ -92,9 +93,11 @@ export const CurriculumPage = () => {
     return keys
   }, [faculties.data])
 
-  const content: PlanContent | null = isSuperAdmin ? (plan.data?.draft ?? null) : (plan.data?.published ?? null)
+  const content: PlanContent | null = hasFullScope ? (plan.data?.draft ?? null) : (plan.data?.published ?? null)
   const hasPending = Boolean(plan.data?.hasPendingChanges)
-  const canEdit = isSuperAdmin && Boolean(cohort)
+  // Խմբագրելը և **հաստատելը** առանձին թույլտվություններ են
+  const canEdit = hasFullScope && can(PERMISSIONS.EDIT_PLAN) && Boolean(cohort)
+  const canConfirm = hasFullScope && can(PERMISSIONS.CONFIRM_PLAN) && Boolean(cohort)
 
   const run = async (action: () => Promise<unknown>, successMessage?: string) => {
     setIsSaving(true)
@@ -176,8 +179,9 @@ export const CurriculumPage = () => {
         title="Ուսումնական պլան"
         description="Կուրսի դասընթացները կիսամյակային ժամաքանակով, շաբաթվա օրերը և դասաժամերի ժամերը"
         actions={
-          canEdit && (
+          (canEdit || canConfirm) && (
             <>
+              {canEdit && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -187,20 +191,23 @@ export const CurriculumPage = () => {
               >
                 Ներմուծել Excel
               </Button>
-              {hasPending && plan.data?.published && (
+              )}
+              {canConfirm && hasPending && plan.data?.published && (
                 <Button variant="ghost" size="sm" icon={<Undo2 className="size-4" />} onClick={onDiscard} disabled={isSaving}>
                   Չեղարկել
                 </Button>
               )}
-              <Button
-                size="sm"
-                variant={hasPending ? 'success' : 'secondary'}
-                icon={<CheckCircle2 className="size-4" />}
-                onClick={onPublish}
-                disabled={isSaving || !hasPending}
-              >
-                {hasPending ? 'Հաստատել' : 'Հաստատված է'}
-              </Button>
+              {canConfirm && (
+                <Button
+                  size="sm"
+                  variant={hasPending ? 'success' : 'secondary'}
+                  icon={<CheckCircle2 className="size-4" />}
+                  onClick={onPublish}
+                  disabled={isSaving || !hasPending}
+                >
+                  {hasPending ? 'Հաստատել' : 'Հաստատված է'}
+                </Button>
+              )}
             </>
           )
         }
@@ -208,7 +215,7 @@ export const CurriculumPage = () => {
 
       <Card className="mb-4 flex flex-col gap-3 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          {isSuperAdmin ? (
+          {hasFullScope ? (
             <SelectInput
               value={facultyId}
               onChange={(event) => setSelectedFacultyId(event.target.value)}
@@ -238,7 +245,7 @@ export const CurriculumPage = () => {
               </option>
             ))}
           </SelectInput>
-          {isSuperAdmin && (
+          {hasFullScope && (
             <SegmentedControl<PlanTab>
               value={tab}
               onChange={setTab}
@@ -251,13 +258,13 @@ export const CurriculumPage = () => {
           )}
         </div>
 
-        {isSuperAdmin && hasPending && (
+        {hasFullScope && hasPending && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
             Կան չհաստատված փոփոխություններ։ Մինչև «Հաստատել» սեղմելը դրանք չեն երևում ոչ ֆակուլտետի ադմինների, ոչ էլ ուսանողների
             մոտ։
           </p>
         )}
-        {!isSuperAdmin && !plan.data?.published && !plan.isLoading && (
+        {!hasFullScope && !plan.data?.published && !plan.isLoading && (
           <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             Այս կուրսի ուսումնական պլանը դեռ հաստատված չէ։
           </p>
@@ -272,7 +279,7 @@ export const CurriculumPage = () => {
 
       {!isAllCohorts && plan.data && cohort && (
         <Card className="p-4">
-          {tab === 'subjects' || !isSuperAdmin ? (
+          {tab === 'subjects' || !hasFullScope ? (
             <PlanSubjectsEditor
               subjects={content?.subjects ?? []}
               usage={plan.data.usage}
@@ -314,7 +321,7 @@ export const CurriculumPage = () => {
         />
       )}
 
-      {isSuperAdmin && plan.data?.publishedAt && (
+      {hasFullScope && plan.data?.publishedAt && (
         <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-400">
           <CalendarClock className="size-3.5" />
           Վերջին հաստատումը՝ {new Date(plan.data.publishedAt).toLocaleString('hy-AM')}

@@ -1,5 +1,5 @@
 import type { Database } from '../../core/database/database.ts'
-import type { UserRole } from '../auth/auth.constants.ts'
+import { PERMISSION_VALUES, type Permission, type UserRole } from '../auth/auth.constants.ts'
 import type { UserRecord } from './users.types.ts'
 
 interface UserRow {
@@ -9,10 +9,27 @@ interface UserRow {
   position: string
   password_hash: string
   role: UserRole
+  permissions: string | null
   faculty_id: string | null
   is_active: number
   created_at: string
   updated_at: string
+}
+
+/**
+ * Թույլտվությունները պահվում են JSON զանգվածով։ Անճանաչելի կամ վնասված
+ * արժեքը կարդացվում է որպես դատարկ ցուցակ՝ ավելի շուտ ոչինչ չթույլատրել,
+ * քան սխալմամբ իրավունք տալ։
+ */
+const parsePermissions = (value: string | null): Permission[] => {
+  if (!value) return []
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!Array.isArray(parsed)) return []
+    return PERMISSION_VALUES.filter((permission) => parsed.includes(permission))
+  } catch {
+    return []
+  }
 }
 
 const toRecord = (row: UserRow): UserRecord => ({
@@ -22,6 +39,7 @@ const toRecord = (row: UserRow): UserRecord => ({
   position: row.position ?? '',
   passwordHash: row.password_hash,
   role: row.role,
+  permissions: parsePermissions(row.permissions),
   facultyId: row.faculty_id,
   isActive: row.is_active === 1,
   createdAt: row.created_at,
@@ -62,14 +80,15 @@ export class UsersRepository {
 
   insert(user: UserRecord): void {
     this.db.run(
-      `INSERT INTO users (id, username, display_name, position, password_hash, role, faculty_id, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (id, username, display_name, position, password_hash, role, permissions, faculty_id, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       user.id,
       user.username,
       user.displayName,
       user.position,
       user.passwordHash,
       user.role,
+      JSON.stringify(user.permissions),
       user.facultyId,
       user.isActive ? 1 : 0,
       user.createdAt,
@@ -79,12 +98,13 @@ export class UsersRepository {
 
   update(user: UserRecord): void {
     this.db.run(
-      `UPDATE users SET display_name = ?, position = ?, password_hash = ?, role = ?, faculty_id = ?, is_active = ?, updated_at = ?
+      `UPDATE users SET display_name = ?, position = ?, password_hash = ?, role = ?, permissions = ?, faculty_id = ?, is_active = ?, updated_at = ?
        WHERE id = ?`,
       user.displayName,
       user.position,
       user.passwordHash,
       user.role,
+      JSON.stringify(user.permissions),
       user.facultyId,
       user.isActive ? 1 : 0,
       user.updatedAt,

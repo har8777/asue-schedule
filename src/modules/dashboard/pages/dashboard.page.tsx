@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
-import { ROLE_LABELS } from '../../auth/auth.constants'
+import { PERMISSIONS, ROLE_LABELS } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { ErrorState, PageLoader } from '../../common/components/feedback.component'
@@ -120,7 +120,7 @@ const NewCohortModal = ({
 /** Ադմինի մեկնարկային էջը. իր ֆակուլտետի (կամ բոլոր ֆակուլտետների) կուրսերը՝ խմբագրման համար։ */
 export const DashboardPage = () => {
   useDocumentTitle('Վահանակ')
-  const { user, isSuperAdmin, canEditFaculty } = useAuth()
+  const { user, hasFullScope, can, canEditFaculty } = useAuth()
   const { data, error, isLoading, reload } = useFaculties()
   const { settings } = useSettings()
   const toast = useToast()
@@ -264,9 +264,9 @@ export const DashboardPage = () => {
         </Link>
       </div>
 
-      {isSuperAdmin && <PublishBanner faculties={draftFaculties} cohorts={draftCohorts} />}
+      {can(PERMISSIONS.PUBLISH) && <PublishBanner faculties={draftFaculties} cohorts={draftCohorts} />}
 
-      <h2 className="mb-3 text-lg font-bold">{isSuperAdmin ? 'Բոլոր ֆակուլտետները' : 'Իմ ֆակուլտետը'}</h2>
+      <h2 className="mb-3 text-lg font-bold">{hasFullScope ? 'Բոլոր ֆակուլտետները' : 'Իմ ֆակուլտետը'}</h2>
       {isLoading && !data && <PageLoader />}
       {error && <ErrorState message={error} onRetry={reload} />}
 
@@ -284,7 +284,7 @@ export const DashboardPage = () => {
                   </span>
                 )}
               </div>
-              {isSuperAdmin && !faculty.isPublished && (
+              {can(PERMISSIONS.PUBLISH) && !faculty.isPublished && (
                 <Button
                   variant="success"
                   size="sm"
@@ -306,7 +306,7 @@ export const DashboardPage = () => {
               >
                 Excel
               </Button>
-              {isSuperAdmin && (
+              {can(PERMISSIONS.EDIT_SCHEDULES) && (
                 <Button variant="ghost" size="sm" icon={<Plus className="size-4" />} onClick={() => setNewCohortFaculty(faculty)}>
                   Կուրս
                 </Button>
@@ -318,7 +318,7 @@ export const DashboardPage = () => {
                 <div className="mb-1.5 flex items-center gap-2">
                   <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">{group.division.name}</p>
                   {!group.division.isPublished && <EyeOff className="size-3.5 text-amber-600" />}
-                  {isSuperAdmin && !group.division.isPublished && faculty.isPublished && (
+                  {can(PERMISSIONS.PUBLISH) && !group.division.isPublished && faculty.isPublished && (
                     <Button
                       variant="success"
                       size="sm"
@@ -349,7 +349,7 @@ export const DashboardPage = () => {
                     {!cohort.isPublished && <EyeOff className="size-4 shrink-0 text-amber-600" />}
                     <Pencil className="size-4 shrink-0 text-slate-400" />
                   </Link>
-                  {isSuperAdmin && faculty.isPublished && !cohort.isPublished && (
+                  {can(PERMISSIONS.PUBLISH) && faculty.isPublished && !cohort.isPublished && (
                     <Button
                       variant="success"
                       size="sm"

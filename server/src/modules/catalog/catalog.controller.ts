@@ -6,7 +6,7 @@ import {
   requireOneOf,
   requireString,
 } from '../../core/validation/validators.ts'
-import { USER_ROLES } from '../auth/auth.constants.ts'
+import { PERMISSIONS } from '../auth/auth.constants.ts'
 import { requireUser, type AuthGuards } from '../auth/auth.guards.ts'
 import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import type { CatalogService } from './catalog.service.ts'
@@ -100,7 +100,7 @@ export const createCatalogController = (
       // Դիտվող ֆակուլտետը՝ պատասխանում ճիշտ տեղեկատուն վերադարձնելու համար
       return catalogService.removeMany(requireUser(ctx), itemIds, optionalString(body.facultyId, 'Ֆակուլտետ', 60))
     })
-    .post('/catalog/import', guards.authenticate, guards.requireRoles(USER_ROLES.SUPER_ADMIN), (ctx) => {
+    .post('/catalog/import', guards.authenticate, guards.requirePermission(PERMISSIONS.MANAGE_CATALOG), (ctx) => {
       const rows = requireArray(asRecord(ctx.body).rows, 'Տողեր', { min: 1, max: MAX_IMPORT_ROWS }).map(
         (raw): CatalogImportRow => {
           const row = asRecord(raw, 'Տողը')

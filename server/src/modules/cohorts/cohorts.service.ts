@@ -2,7 +2,7 @@ import type { Database } from '../../core/database/database.ts'
 import { badRequest, conflict, notFound } from '../../core/http/http-error.ts'
 import { createId } from '../../core/utils/id.ts'
 import { asRecord, requireArray, requireOneOf, requireString, optionalString } from '../../core/validation/validators.ts'
-import { assertFacultyAccess, isSuperAdmin } from '../auth/auth.guards.ts'
+import { assertFacultyAccess, hasFullScope } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
@@ -62,7 +62,7 @@ export class CohortsService {
   /** Սևագիր կուրսը տեսնում է միայն գլխավոր ադմինը. մնացածի համար այն չկա։ */
   getVisible(id: string, user: AuthUser | null): Cohort {
     const cohort = this.getById(id)
-    if (!isSuperAdmin(user) && !this.isVisible(cohort)) throw notFound('Կուրսը չի գտնվել')
+    if (!hasFullScope(user) && !this.isVisible(cohort)) throw notFound('Կուրսը չի գտնվել')
     return cohort
   }
 

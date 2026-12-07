@@ -16,14 +16,14 @@ import type { RoomStatus } from '../reports.types'
 /** Լսարանների զբաղվածության քարտեզ՝ ըստ հարկերի։ */
 export const FreeRoomsPage = () => {
   useDocumentTitle('Ազատ լսարաններ')
-  const { user, isSuperAdmin } = useAuth()
+  const { user, hasFullScope } = useAuth()
   const faculties = useFaculties()
   const [facultyId, setFacultyId] = useState<string>(user?.facultyId ?? '')
   const [day, setDay] = useState<DayKey>(() => pickInitialDay([...DAY_KEYS.slice(0, 6)]))
   const [slot, setSlot] = useState<SlotKey | 'all'>('1-2')
   const [selectedRoom, setSelectedRoom] = useState<RoomStatus | null>(null)
   // Ֆակուլտետի ադմինը տեսնում է միայն իր ֆակուլտետը. ընտրիչը մնում է միայն գլխավոր ադմինին
-  const activeFacultyId = isSuperAdmin ? (facultyId || faculties.data?.[0]?.id || '') : (user?.facultyId ?? '')
+  const activeFacultyId = hasFullScope ? (facultyId || faculties.data?.[0]?.id || '') : (user?.facultyId ?? '')
   const activeFacultyName = faculties.data?.find((faculty) => faculty.id === activeFacultyId)?.name ?? ''
 
   const rooms = useAsyncData(
@@ -36,7 +36,7 @@ export const FreeRoomsPage = () => {
       <PageHeader title="Ազատ լսարաններ" description="Կանաչը՝ ազատ, կարմիրը՝ զբաղված։ Սեղմեք լսարանի վրա՝ մանրամասների համար։" />
 
       <Card className="mb-5 grid gap-3 p-4 sm:grid-cols-3">
-        {isSuperAdmin ? (
+        {hasFullScope ? (
           <FormField label="Ֆակուլտետ">
             <SelectInput value={activeFacultyId} onChange={(event) => setFacultyId(event.target.value)}>
               {faculties.data?.map((faculty) => (

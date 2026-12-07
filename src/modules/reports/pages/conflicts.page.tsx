@@ -13,10 +13,10 @@ import { reportsRequests } from '../reports.requests'
 /** Համալսարանի խաչվող դասերի հաշվետվություն (նույն դասախոսը/լսարանը նույն ժամին)։ */
 export const ConflictsPage = () => {
   useDocumentTitle('Խաչվող դասեր')
-  const { user, isSuperAdmin } = useAuth()
+  const { user, hasFullScope } = useAuth()
   // Ֆակուլտետի ադմինը տեսնում է միայն իր ֆակուլտետի բախումները, գլխավոր ադմինը՝ ամբողջ համալսարանը
-  const facultyId = isSuperAdmin ? undefined : (user?.facultyId ?? undefined)
-  const canLoad = isSuperAdmin || Boolean(user?.facultyId)
+  const facultyId = hasFullScope ? undefined : (user?.facultyId ?? undefined)
+  const canLoad = hasFullScope || Boolean(user?.facultyId)
   const { data, error, isLoading, reload } = useAsyncData(
     () => (canLoad ? reportsRequests.conflicts(facultyId) : Promise.resolve([])),
     [facultyId, canLoad],

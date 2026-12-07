@@ -1,4 +1,4 @@
-import type { UserRole } from './auth.constants.ts'
+import type { Permission, UserRole } from './auth.constants.ts'
 
 /** Մուտք գործած օգտատերը, որը guard-երը կցում են հարցմանը։ */
 export interface AuthUser {
@@ -7,6 +7,8 @@ export interface AuthUser {
   displayName: string
   role: UserRole
   facultyId: string | null
+  /** Բացված թույլտվությունները։ Գլխավոր ադմինի մոտ՝ բոլորը։ */
+  permissions: Permission[]
 }
 
 export interface TokenPayload {

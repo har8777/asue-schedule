@@ -2,7 +2,7 @@ import type { Database } from '../../core/database/database.ts'
 import { conflict, notFound } from '../../core/http/http-error.ts'
 import { createId, nowIso } from '../../core/utils/id.ts'
 import { asRecord, optionalString, requireString } from '../../core/validation/validators.ts'
-import { isSuperAdmin } from '../auth/auth.guards.ts'
+import { hasFullScope } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
 import { createDefaultCohortSettings, DEFAULT_YEAR_COHORTS } from '../cohorts/cohorts.constants.ts'
@@ -42,7 +42,7 @@ export class FacultiesService {
    * համար (ֆակուլտետների ադմիններ և ուսանողներ) դրանք կարծես գոյություն չունեն։
    */
   list(user: AuthUser | null = null): FacultyWithCohorts[] {
-    const showDrafts = isSuperAdmin(user)
+    const showDrafts = hasFullScope(user)
     const cohorts = this.cohorts.findAll()
     return this.faculties
       .findAll()
@@ -59,7 +59,7 @@ export class FacultiesService {
   }
 
   getById(id: string, user: AuthUser | null = null): FacultyWithCohorts {
-    const showDrafts = isSuperAdmin(user)
+    const showDrafts = hasFullScope(user)
     const faculty = this.faculties.findById(id)
     if (!faculty || (!showDrafts && !faculty.isPublished)) throw notFound('Ֆակուլտետը չի գտնվել')
     return {

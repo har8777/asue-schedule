@@ -2,7 +2,8 @@ import type { Database } from '../../core/database/database.ts'
 import { badRequest, conflict, notFound } from '../../core/http/http-error.ts'
 import { normalizeName, nowIso } from '../../core/utils/id.ts'
 import { asRecord, optionalString, requireArray, requireOneOf, requireString } from '../../core/validation/validators.ts'
-import { USER_ROLES } from '../auth/auth.constants.ts'
+import { PERMISSIONS } from '../auth/auth.constants.ts'
+import { hasFullScope, hasPermission } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
 import { ALLOWED_DAY_STARTS } from '../cohorts/cohorts.service.ts'
@@ -52,10 +53,20 @@ import {
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
-const isSuperAdmin = (user: AuthUser | null): boolean => user?.role === USER_ROLES.SUPER_ADMIN
+/** Սևագիրը և չհրապարակվածը տեսնում են միայն համալսարանական մակարդակի հաշիվները։ */
+const canSeeEverything = (user: AuthUser | null): boolean => hasFullScope(user)
 
-const assertSuperAdmin = (user: AuthUser): void => {
-  if (!isSuperAdmin(user)) throw badRequest('Ուսումնական պլանը խմբագրում է միայն գլխավոր ադմինիստրատորը')
+const assertCanEditPlan = (user: AuthUser): void => {
+  if (!hasPermission(user, PERMISSIONS.EDIT_PLAN)) {
+    throw badRequest('Ուսումնական պլանի խմբագրումը բաց չէ Ձեր հաշվի համար')
+  }
+}
+
+/** Վերջնական հաստատումը առանձին թույլտվություն է՝ խմբագրելուց անկախ։ */
+const assertCanConfirmPlan = (user: AuthUser): void => {
+  if (!hasPermission(user, PERMISSIONS.CONFIRM_PLAN)) {
+    throw badRequest('Ուսումնական պլանի հաստատումը բաց չէ Ձեր հաշվի համար')
+  }
 }
 
 const sameContent = (a: PlanContent, b: PlanContent | null): boolean =>
@@ -217,7 +228,7 @@ export class CurriculumService {
    * Ֆակուլտետի ադմինը տեսնում է միայն իր ֆակուլտետը, առանց սևագրի մանրամասների։
    */
   getStatusOverview(user: AuthUser): FacultyPlanStatus[] {
-    const canSeeDraft = isSuperAdmin(user)
+    const canSeeDraft = canSeeEverything(user)
     const plansByCohort = new Map(this.plans.findAll().map((plan) => [plan.cohortId, plan]))
 
     return this.faculties
@@ -255,13 +266,13 @@ export class CurriculumService {
     const cohort = this.getCohort(cohortId)
     // Սևագիր կուրսի (կամ չհրապարակված ֆակուլտետի) պլանը դրսից գոյություն չունի՝
     // ինչպես և նրա դասացուցակը
-    if (!isSuperAdmin(user)) {
+    if (!canSeeEverything(user)) {
       const faculty = this.faculties.findById(cohort.facultyId)
       if (!cohort.isPublished || !faculty?.isPublished) throw notFound('Կուրսը չի գտնվել')
     }
     const stored = this.plans.findByCohort(cohort.id)
     const plan = stored ?? this.getOrCreatePlan(cohort)
-    const canSeeDraft = isSuperAdmin(user)
+    const canSeeDraft = canSeeEverything(user)
     return {
       cohortId: cohort.id,
       published: plan.published,
@@ -293,7 +304,7 @@ export class CurriculumService {
   }
 
   updateDraft(user: AuthUser, cohortId: string, input: unknown): CohortPlanView {
-    assertSuperAdmin(user)
+    assertCanEditPlan(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
     const body = asRecord(input)
@@ -309,7 +320,7 @@ export class CurriculumService {
 
   /** Ավելացնում է մեկ առարկա սևագրին (կամ թարմացնում ժամաքանակը)։ */
   setSubject(user: AuthUser, cohortId: string, input: unknown): CohortPlanView {
-    assertSuperAdmin(user)
+    assertCanEditPlan(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
     const body = asRecord(input)
@@ -326,7 +337,7 @@ export class CurriculumService {
   }
 
   removeSubject(user: AuthUser, cohortId: string, subject: string, semester?: unknown): CohortPlanView {
-    assertSuperAdmin(user)
+    assertCanEditPlan(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
     // Կիսամյակը չնշելու դեպքում (հին հաճախորդ) ջնջվում են երկուսն էլ
@@ -353,7 +364,7 @@ export class CurriculumService {
    * ցուցակում՝ ֖այլի տողի համարով, որպեսզի օգտատերը կարողանա ուղղել։
    */
   importSubjects(user: AuthUser, input: unknown): PlanImportResult {
-    assertSuperAdmin(user)
+    assertCanEditPlan(user)
     const body = asRecord(input)
     const mode: PlanImportMode =
       body.mode === undefined ? 'merge' : requireOneOf(body.mode, PLAN_IMPORT_MODES, 'Ռեժիմ')
@@ -528,7 +539,7 @@ export class CurriculumService {
   }
 
   publish(user: AuthUser, cohortId: string): CohortPlanView & { removedLessons: number; keptUnknownLessons: number } {
-    assertSuperAdmin(user)
+    assertCanConfirmPlan(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
     if (plan.draft.days.length === 0) throw badRequest('Ընտրեք շաբաթվա առնվազն մեկ օր')
@@ -579,7 +590,7 @@ export class CurriculumService {
 
   /** Չեղարկում է չհաստատված փոփոխությունները՝ վերադառնալով հաստատված տարբերակին։ */
   discardDraft(user: AuthUser, cohortId: string): CohortPlanView {
-    assertSuperAdmin(user)
+    assertCanConfirmPlan(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
     if (!plan.published) throw badRequest('Հաստատված պլան դեռ չկա')

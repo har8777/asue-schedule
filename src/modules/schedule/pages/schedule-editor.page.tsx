@@ -2,6 +2,7 @@ import { Eye, EyeOff, Redo2, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
+import { PERMISSIONS } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { catalogRequests } from '../../catalog/catalog.requests'
 import { EMPTY_CATALOG } from '../../catalog/catalog.types'
@@ -34,7 +35,7 @@ export const ScheduleEditorPage = () => {
   const { cohortId } = useParams<{ cohortId: string }>()
   const navigate = useNavigate()
   const toast = useToast()
-  const { canEditFaculty, isSuperAdmin } = useAuth()
+  const { canEditFaculty, can } = useAuth()
   // Դասացուցակը կազմվում է ընթացիկ կիսամյակի համար՝ պլանը պահում է երկուսն էլ
   const { settings } = useSettings()
   const { schedule, lessonMap, error, isLoading, reload, applyLesson, applyCohort } = useCohortSchedule(cohortId)
@@ -205,7 +206,7 @@ export const ScheduleEditorPage = () => {
           <p className="flex-1 font-semibold text-amber-900 dark:text-amber-200">
             Այս կուրսը դեռ հրապարակված չէ՝ տեսնում եք միայն Դուք։
           </p>
-          {isSuperAdmin && (
+          {can(PERMISSIONS.PUBLISH) && (
             <Button variant="success" size="sm" icon={<Eye className="size-4" />} isLoading={isPublishing} onClick={publishCohort}>
               Հրապարակել
             </Button>
