@@ -251,7 +251,24 @@ const MIGRATIONS: Migration[] = [
       );
 
       INSERT INTO users_new (id, username, display_name, position, password_hash, role, permissions, faculty_id, is_active, created_at, updated_at)
-        SELECT id, username, display_name, position, password_hash, role, '[]', faculty_id, is_active, created_at, updated_at FROM users;
+        SELECT
+          id,
+          username,
+          display_name,
+          position,
+          password_hash,
+          -- Հին բազաներում կարող են մնացած լինել այլևս գոյություն չունեցող դերեր
+          -- (օր.՝ 'EDITOR')։ Այդպիսի հաշիվը չի կորչում. դառնում է ակադեմիական
+          -- կազմի բաժին՝ **զրո թույլտվությամբ**, այսինքն՝ տեսնում է, բայց ոչինչ
+          -- չի կարող փոխել, քանի դեռ գլխավոր ադմինը չի բացել։
+          CASE WHEN role IN ('SUPER_ADMIN', 'ACADEMIC_STAFF', 'ADMIN') THEN role ELSE 'ACADEMIC_STAFF' END,
+          '[]',
+          -- Ֆակուլտետին կապված է միայն ֆակուլտետի ադմինը
+          CASE WHEN role = 'ADMIN' THEN faculty_id ELSE NULL END,
+          is_active,
+          created_at,
+          updated_at
+        FROM users;
 
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
