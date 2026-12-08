@@ -70,13 +70,23 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
     setConflicts([])
     const payload: ExamPayload = {
       streamId: values.streamId || null,
+      // Պաշտոնական ձևի դաշտերը խմբագրվում են նոր աղյուսակում. այստեղ
+      // պահպանվում են եղածը, որպեսզի հին ձևը ոչինչ չջնջի։
+      groupId: exam?.groupId ?? null,
       subject: values.subject.trim(),
       lecturer: values.lecturer.trim(),
+      assistant: exam?.assistant ?? '',
+      assistant2: exam?.assistant2 ?? '',
       room: values.room.trim(),
       date: values.date,
       startTime: values.startTime,
       endTime: values.endTime,
       kind: values.kind,
+      form: exam?.form ?? 'oral',
+      retake1Date: exam?.retake1Date ?? '',
+      retake1Time: exam?.retake1Time ?? '',
+      retake2Date: exam?.retake2Date ?? '',
+      retake2Time: exam?.retake2Time ?? '',
       note: values.note.trim(),
     }
     try {

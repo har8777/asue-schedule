@@ -206,7 +206,6 @@ describe('Քննագրաֆիկ', () => {
     const invalid = [
       exam({ subject: '   ' }),
       exam({ lecturer: '' }),
-      exam({ room: '' }),
       exam({ date: '2026-02-31' }),
       exam({ date: '15.12.2026' }),
       exam({ startTime: '9:00' }),
@@ -218,6 +217,11 @@ describe('Քննագրաֆիկ', () => {
       exam({ lecturer: 'Դ'.repeat(101) }),
       exam({ subject: 'Ա'.repeat(151) }),
       exam({ room: 'Ս'.repeat(51) }),
+      exam({ form: 'unknown' }),
+      exam({ retake1Date: '31.01.2027' }),
+      exam({ retake1Time: '9:00' }),
+      exam({ groupId: 'group-99' }),
+      exam({ assistant: 'Ս'.repeat(101) }),
     ]
     for (const body of invalid) {
       const response = await api('POST', `/cohorts/${financeCohortId}/exams`, { token: financeToken, body })

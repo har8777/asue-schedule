@@ -17,6 +17,13 @@ import { parseExamInput, timesOverlap } from './exams.validation.ts'
 const streamNameOf = (cohort: Cohort, streamId: string | null): string | null =>
   streamId ? (cohort.settings.streams.find((stream) => stream.id === streamId)?.name ?? streamId) : null
 
+/** Խմբի անվանումը՝ ընթացիկ կուրսի կարգավորումներից։ */
+const groupNameOf = (cohort: Cohort, streamId: string | null, groupId: string | null): string | null =>
+  groupId
+    ? (cohort.settings.streams.find((stream) => stream.id === streamId)?.groups?.find((group) => group.id === groupId)?.name ??
+      groupId)
+    : null
+
 const toLocation = (exam: ExamWithContext): ExamLocation => ({
   examId: exam.id,
   facultyId: exam.facultyId,
@@ -117,6 +124,8 @@ export class ExamsService {
       facultyName: faculty.name,
       cohortName: cohort.name,
       streamName: streamNameOf(cohort, exam.streamId),
+      groupName: groupNameOf(cohort, exam.streamId, exam.groupId),
+      programName: cohort.settings.programName ?? '',
     })
     return this.db.transaction(() => {
       this.exams.insert(exam)
@@ -138,6 +147,8 @@ export class ExamsService {
       facultyName: faculty.name,
       cohortName: cohort.name,
       streamName: streamNameOf(cohort, exam.streamId),
+      groupName: groupNameOf(cohort, exam.streamId, exam.groupId),
+      programName: cohort.settings.programName ?? '',
     })
     return this.db.transaction(() => {
       this.exams.update(exam)
