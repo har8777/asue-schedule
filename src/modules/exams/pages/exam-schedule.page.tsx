@@ -13,7 +13,7 @@ import { ForbiddenPage } from '../../common/pages/status.page'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { ScheduleHeader } from '../../schedule/components/schedule-header.component'
 import { ExamFormModal } from '../components/exam-form-modal.component'
-import { ExamScheduleList } from '../components/exam-schedule-list.component'
+import { OfficialExamTable } from '../components/official-exam-table.component'
 import { ExamExportMenu } from '../components/exam-schedule-export-menu.component'
 import { examsRequests } from '../exams.requests'
 import type { Exam } from '../exams.types'
@@ -115,6 +115,12 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         </div>
       )}
 
+      {canManage && exams.length > 0 && (
+        <p className="print-hidden mb-2 text-xs text-slate-500 dark:text-slate-400">
+          Տողի վրա սեղմելով՝ բացվում է խմբագրման պատուհանը։
+        </p>
+      )}
+
       {exams.length === 0 ? (
         <EmptyState
           icon={<FileCheck2 className="size-10" />}
@@ -127,13 +133,15 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           action={canManage ? addButton : undefined}
         />
       ) : (
-        <ExamScheduleList
+        <OfficialExamTable
           cohort={cohort}
           facultyName={examFaculty.name}
+          deanName={faculty?.dean}
+          deanSignature={faculty?.deanSignature}
+          divisionName={faculty?.divisions.find((division) => division.id === cohort.divisionId)?.name ?? ''}
           exams={exams}
           isEditable={canManage}
-          onEdit={(exam) => setFormTarget({ exam })}
-          onDelete={(exam) => setDeleteTarget(exam)}
+          onRowClick={(exam) => setFormTarget({ exam })}
         />
       )}
 
@@ -147,6 +155,10 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           applyExam(exam)
           toast.success(isNew ? 'Քննությունը ավելացվեց' : 'Քննությունը թարմացվեց')
           setFormTarget(null)
+        }}
+        onDelete={(exam) => {
+          setFormTarget(null)
+          setDeleteTarget(exam)
         }}
       />
 

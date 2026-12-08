@@ -1,5 +1,6 @@
+import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
 import { FormField, inputClassName, SelectInput, TextInput } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
@@ -7,7 +8,15 @@ import { useToast } from '../../common/components/toast.context'
 import { getApiError, getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import type { Cohort } from '../../schedule/schedule.types'
-import { EXAM_KINDS, EXAM_KIND_LABELS, MAX_EXAMS_PER_COHORT, type ExamKind } from '../exams.constants'
+import {
+  EXAM_FORMS,
+  EXAM_FORM_LABELS,
+  EXAM_KINDS,
+  EXAM_KIND_LABELS,
+  MAX_EXAMS_PER_COHORT,
+  type ExamForm,
+  type ExamKind,
+} from '../exams.constants'
 import { examsRequests } from '../exams.requests'
 import type { Exam, ExamConflict, ExamConflictDetails, ExamPayload } from '../exams.types'
 import { isRealExamDate } from '../exams.utils'
@@ -16,24 +25,40 @@ import { ExamConflictList } from './exam-conflict-list.component'
 interface ExamFormValues {
   subject: string
   lecturer: string
+  assistant: string
+  assistant2: string
   room: string
   date: string
   startTime: string
   endTime: string
   kind: ExamKind
+  form: ExamForm
   streamId: string
+  groupId: string
+  retake1Date: string
+  retake1Time: string
+  retake2Date: string
+  retake2Time: string
   note: string
 }
 
 const toFormValues = (exam: Exam | null): ExamFormValues => ({
   subject: exam?.subject ?? '',
   lecturer: exam?.lecturer ?? '',
+  assistant: exam?.assistant ?? '',
+  assistant2: exam?.assistant2 ?? '',
   room: exam?.room ?? '',
   date: exam?.date ?? '',
   startTime: exam?.startTime ?? '09:00',
-  endTime: exam?.endTime ?? '10:30',
+  endTime: exam?.endTime ?? '',
   kind: exam?.kind ?? 'exam',
+  form: exam?.form ?? 'oral',
   streamId: exam?.streamId ?? '',
+  groupId: exam?.groupId ?? '',
+  retake1Date: exam?.retake1Date ?? '',
+  retake1Time: exam?.retake1Time ?? '',
+  retake2Date: exam?.retake2Date ?? '',
+  retake2Time: exam?.retake2Time ?? '',
   note: exam?.note ?? '',
 })
 
@@ -45,6 +70,8 @@ interface ExamFormModalProps {
   examCount: number
   onClose: () => void
   onSaved: (exam: Exam, isNew: boolean) => void
+  /** Խմբագրման ժամանակ՝ ջնջելու կոճակը։ Չտրվելու դեպքում կոճակը չկա։ */
+  onDelete?: (exam: Exam) => void
 }
 
 /**
@@ -52,13 +79,16 @@ interface ExamFormModalProps {
  * ստուգվում են այստեղ, իսկ դասախոսի/լսարանի բախումը վերադարձնում է սերվերը
  * (409)՝ ցուցադրվելով ձևի ներսում։
  */
-export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSaved }: ExamFormModalProps) => {
+export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSaved, onDelete }: ExamFormModalProps) => {
   const toast = useToast()
   const [conflicts, setConflicts] = useState<ExamConflict[]>([])
-  const { register, handleSubmit, reset, getValues, formState } = useForm<ExamFormValues>({
+  const { register, control, handleSubmit, reset, getValues, setValue, formState } = useForm<ExamFormValues>({
     defaultValues: toFormValues(exam),
   })
   const isEdit = exam !== null
+  // Խմբերը կախված են ընտրված հոսքից
+  const streamId = useWatch({ control, name: 'streamId' })
+  const groups = cohort.settings.streams.find((stream) => stream.id === streamId)?.groups ?? []
 
   useEffect(() => {
     if (!isOpen) return
@@ -70,23 +100,22 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
     setConflicts([])
     const payload: ExamPayload = {
       streamId: values.streamId || null,
-      // Պաշտոնական ձևի դաշտերը խմբագրվում են նոր աղյուսակում. այստեղ
-      // պահպանվում են եղածը, որպեսզի հին ձևը ոչինչ չջնջի։
-      groupId: exam?.groupId ?? null,
+      groupId: values.groupId || null,
       subject: values.subject.trim(),
       lecturer: values.lecturer.trim(),
-      assistant: exam?.assistant ?? '',
-      assistant2: exam?.assistant2 ?? '',
+      assistant: values.assistant.trim(),
+      assistant2: values.assistant2.trim(),
       room: values.room.trim(),
       date: values.date,
       startTime: values.startTime,
-      endTime: values.endTime,
+      // Դատարկ ավարտը սերվերը լրացնում է՝ սկզբից 2 ժամ հետո
+      endTime: values.endTime || undefined,
       kind: values.kind,
-      form: exam?.form ?? 'oral',
-      retake1Date: exam?.retake1Date ?? '',
-      retake1Time: exam?.retake1Time ?? '',
-      retake2Date: exam?.retake2Date ?? '',
-      retake2Time: exam?.retake2Time ?? '',
+      form: values.form,
+      retake1Date: values.retake1Date,
+      retake1Time: values.retake1Time,
+      retake2Date: values.retake2Date,
+      retake2Time: values.retake2Time,
       note: values.note.trim(),
     }
     try {
@@ -112,6 +141,16 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
       description={`${cohort.name} • Քննագրաֆիկ`}
       footer={
         <>
+          {isEdit && onDelete && exam && (
+            <Button
+              variant="ghost"
+              className="mr-auto text-red-600"
+              icon={<Trash2 className="size-4" />}
+              onClick={() => onDelete(exam)}
+            >
+              Ջնջել
+            </Button>
+          )}
           <Button variant="secondary" onClick={onClose}>
             Չեղարկել
           </Button>
@@ -145,13 +184,16 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
             })}
           />
         </FormField>
-        <FormField label="Լսարան" error={formState.errors.room?.message}>
+        <FormField label="Սեմինարավար" error={formState.errors.assistant?.message} hint="Ոչ պարտադիր">
           <TextInput
-            placeholder="Օր.՝ 201"
-            {...register('room', {
-              required: 'Մուտքագրեք լսարանը',
-              maxLength: { value: 50, message: 'Առավելագույնը 50 նիշ' },
-            })}
+            placeholder="Օր.՝ Մինասյան Աննա"
+            {...register('assistant', { maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } })}
+          />
+        </FormField>
+        <FormField label="Երկրորդ սեմինարավար" error={formState.errors.assistant2?.message} hint="Ոչ պարտադիր">
+          <TextInput
+            placeholder="Ոչ պարտադիր"
+            {...register('assistant2', { maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } })}
           />
         </FormField>
         <FormField label="Ամսաթիվ" error={formState.errors.date?.message}>
@@ -175,17 +217,35 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
         <FormField label="Սկիզբ" error={formState.errors.startTime?.message}>
           <TextInput type="time" {...register('startTime', { required: 'Նշեք սկիզբը' })} />
         </FormField>
-        <FormField label="Ավարտ" error={formState.errors.endTime?.message}>
+        <FormField
+          label="Ավարտ"
+          error={formState.errors.endTime?.message}
+          hint="Ոչ պարտադիր. դատարկի դեպքում՝ սկզբից 2 ժամ հետո"
+        >
           <TextInput
             type="time"
             {...register('endTime', {
-              required: 'Նշեք ավարտը',
-              validate: (value) => value > (getValues('startTime') ?? '') || 'Ավարտը պետք է լինի սկզբից ուշ',
+              validate: (value) =>
+                !value || value > (getValues('startTime') ?? '') || 'Ավարտը պետք է լինի սկզբից ուշ',
             })}
           />
         </FormField>
+        <FormField label="Քննության ձև">
+          <SelectInput {...register('form')}>
+            {EXAM_FORMS.map((form) => (
+              <option key={form} value={form}>
+                {EXAM_FORM_LABELS[form]}
+              </option>
+            ))}
+          </SelectInput>
+        </FormField>
         <FormField label="Հոսք" hint="Դատարկ՝ քննությունը ընդհանուր է կուրսի բոլոր հոսքերի համար">
-          <SelectInput {...register('streamId')}>
+          <SelectInput
+            {...register('streamId', {
+              // Հոսքը փոխելիս խումբը զրոյացվում է, որ օտար խումբ չմնա
+              onChange: () => setValue('groupId', ''),
+            })}
+          >
             <option value="">— Ամբողջ կուրսը —</option>
             {cohort.settings.streams.map((stream) => (
               <option key={stream.id} value={stream.id}>
@@ -194,6 +254,50 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
             ))}
           </SelectInput>
         </FormField>
+        <FormField
+          label="Խումբ"
+          hint={groups.length === 0 ? 'Այս հոսքը խմբերի բաժանված չէ' : 'Դատարկ՝ ամբողջ հոսքը'}
+        >
+          <SelectInput {...register('groupId')} disabled={groups.length === 0}>
+            <option value="">— Ամբողջ հոսքը —</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </SelectInput>
+        </FormField>
+
+        <div className="rounded-xl border border-slate-200 p-4 sm:col-span-2 dark:border-slate-800">
+          <p className="mb-3 font-semibold">Լուծարքներ</p>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <FormField label="1-ին լուծարքի օր" error={formState.errors.retake1Date?.message}>
+              <TextInput
+                type="date"
+                {...register('retake1Date', {
+                  validate: (value) => !value || isRealExamDate(value) || 'Ամսաթիվը անվավեր է',
+                })}
+              />
+            </FormField>
+            <FormField label="1-ին լուծարքի ժամ">
+              <TextInput type="time" {...register('retake1Time')} />
+            </FormField>
+            <FormField label="2-րդ լուծարքի օր" error={formState.errors.retake2Date?.message}>
+              <TextInput
+                type="date"
+                {...register('retake2Date', {
+                  validate: (value) => !value || isRealExamDate(value) || 'Ամսաթիվը անվավեր է',
+                })}
+              />
+            </FormField>
+            <FormField label="2-րդ լուծարքի ժամ">
+              <TextInput type="time" {...register('retake2Time')} />
+            </FormField>
+          </div>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            Ոչ պարտադիր են։ Դատարկ թողնելու դեպքում պաշտոնական ձևում այդ վանդակները դատարկ են մնում։
+          </p>
+        </div>
         <FormField label="Նշում" hint="Ոչ պարտադիր, օր.՝ «Գրավոր աշխատանք»" className="sm:col-span-2">
           <textarea
             rows={3}
