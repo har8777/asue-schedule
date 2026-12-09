@@ -1,4 +1,4 @@
-import { Eye, EyeOff, FileCheck2, Pencil, Plus, Upload } from 'lucide-react'
+import { Eye, EyeOff, FileCheck2, Pencil, Plus, Settings2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
@@ -90,6 +90,12 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
     </Button>
   )
 
+  const manageButton = canManage && faculty && (
+    <Button variant="secondary" icon={<Settings2 className="size-4" />} onClick={() => setIsCohortManagerOpen(true)}>
+      Կառավարել էջերը
+    </Button>
+  )
+
   return (
     <>
       <nav className="print-hidden mb-3 flex flex-wrap items-center gap-1.5 text-sm">
@@ -117,6 +123,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           <>
             {isAdmin && addButton}
             {isAdmin && importButton}
+            {isAdmin && manageButton}
             {!isAdmin && canEdit && (
               <ButtonLink to={APP_ROUTES.admin.examsEditor(cohort.id)} icon={<Pencil className="size-4" />}>
                 Խմբագրել
@@ -132,13 +139,12 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         }
       />
 
-      {faculty && (faculty.cohorts.length > 1 || canManage) && (
+      {faculty && faculty.cohorts.length > 1 && (
         <div className="-mt-1 mb-4">
           <ExamCohortTabs
             cohorts={faculty.cohorts}
             divisions={faculty.divisions}
             buildLink={buildLink}
-            onManage={canManage ? () => setIsCohortManagerOpen(true) : undefined}
           />
         </div>
       )}
@@ -172,6 +178,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {addButton}
                 {importButton}
+                {manageButton}
               </div>
             ) : undefined
           }

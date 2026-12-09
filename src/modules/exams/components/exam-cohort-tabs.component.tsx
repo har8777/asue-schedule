@@ -1,4 +1,3 @@
-import { Settings2 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '../../common/utils/classnames'
 import type { FacultyDivision } from '../../faculties/faculties.types'
@@ -9,8 +8,6 @@ interface ExamCohortTabsProps {
   cohorts: Cohort[]
   divisions: FacultyDivision[]
   buildLink: (cohortId: string) => string
-  /** Լրացված՝ երևում է «Կառավարել էջերը» կոճակը։ */
-  onManage?: () => void
 }
 
 interface TabGroup {
@@ -25,7 +22,7 @@ interface TabGroup {
  * «Հեռակա», «Մագիստրատուրա» …), որպեսզի շատ կուրս ունեցող ֆակուլտետում
  * ամեն էջ միանգամից երևա՝ առանց հորիզոնական ոլորման։
  */
-export const ExamCohortTabs = ({ cohorts, divisions, buildLink, onManage }: ExamCohortTabsProps) => {
+export const ExamCohortTabs = ({ cohorts, divisions, buildLink }: ExamCohortTabsProps) => {
   const ordered = [...divisions].sort((a, b) => a.sortOrder - b.sortOrder)
   const groups: TabGroup[] = []
 
@@ -44,7 +41,7 @@ export const ExamCohortTabs = ({ cohorts, divisions, buildLink, onManage }: Exam
 
   const hasGroupLabels = groups.length > 1
 
-  if (cohorts.length === 0 && !onManage) return null
+  if (cohorts.length === 0) return null
 
   return (
     <nav className="print-hidden flex flex-col gap-2" aria-label="Կուրսեր">
@@ -76,19 +73,6 @@ export const ExamCohortTabs = ({ cohorts, divisions, buildLink, onManage }: Exam
           ))}
         </div>
       ))}
-
-      {onManage && (
-        <div>
-          <button
-            type="button"
-            onClick={onManage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-600 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:bg-brand-950/40 dark:hover:text-brand-200"
-          >
-            <Settings2 className="size-3.5" />
-            Կառավարել էջերը՝ ավելացնել / ջնջել
-          </button>
-        </div>
-      )}
     </nav>
   )
 }
