@@ -345,6 +345,20 @@ describe('Կուրսի կարգավորումներ', () => {
     assert.equal(status, 403, 'Պետք է պահանջվի MANAGE_FACULTIES թույլտվությունը')
   })
 
+  it('գլխավոր ադմինը ստեղծում և ջնջում է կուրսը', async () => {
+    const created = await api('POST', '/faculties/finance/cohorts', {
+      token: superToken,
+      body: { name: 'Ջնջվելու կուրս', kind: 'program' },
+    })
+    assert.equal(created.status, 201)
+
+    const removed = await api('DELETE', `/cohorts/${created.body.id}`, { token: superToken })
+    assert.equal(removed.status, 204, 'Ջնջումը պետք է հաջողվի')
+
+    const after = await api('GET', `/cohorts/${created.body.id}`, { token: superToken })
+    assert.equal(after.status, 404, 'Ջնջվածը այլևս չպետք է գտնվի')
+  })
+
   it('ֆակուլտետի ադմինը չի կարող կուրս ստեղծել կամ ջնջել', async () => {
     const created = await api('POST', '/faculties/finance/cohorts', {
       token: financeToken,

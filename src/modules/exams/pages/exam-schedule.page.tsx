@@ -94,7 +94,12 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   // Էջ ավելացնելը/ջնջելը ֆակուլտետի կառավարում է, ոչ թե դասացուցակի խմբագրում
   const canManagePages = canManage && can(PERMISSIONS.MANAGE_FACULTIES)
   const manageButton = canManagePages && faculty && (
-    <Button variant="secondary" icon={<Settings2 className="size-4" />} onClick={() => setIsCohortManagerOpen(true)}>
+    <Button
+      variant="secondary"
+      size="sm"
+      icon={<Settings2 className="size-3.5" />}
+      onClick={() => setIsCohortManagerOpen(true)}
+    >
       Կառավարել էջերը
     </Button>
   )

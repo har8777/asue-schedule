@@ -217,16 +217,12 @@ export const ExamCohortManagerModal = ({
         message={
           deleteTarget ? (
             <>
-              <p>
-                «{deleteTarget.name}» էջը կջնջվի անվերադարձ՝ <b>իր դասացուցակով և քննագրաֆիկով միասին</b>։
-              </p>
-              <p className="mt-2">Հաստատելու համար գրեք էջի անվանումը։</p>
+              <b>«{deleteTarget.name}»</b> էջը կջնջվի անվերադարձ՝ իր դասացուցակով և քննագրաֆիկով միասին։
             </>
           ) : (
             ''
           )
         }
-        phrase={deleteTarget?.name}
         confirmText="Ջնջել էջը"
         onConfirm={remove}
         onClose={() => setDeleteTarget(null)}
