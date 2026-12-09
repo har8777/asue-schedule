@@ -94,8 +94,10 @@ export const ExamCohortManagerModal = ({
     try {
       await scheduleRequests.deleteCohort(deleteTarget.id)
       toast.success(`«${deleteTarget.name}» էջը ջնջվեց`)
-      onChanged({ kind: 'deleted', cohort: deleteTarget })
+      // Հաստատման պատուհանը փակվում է առաջինը. onChanged-ը կարող է
+      // փակել մայր պատուհանը կամ տանել այլ էջ։
       setDeleteTarget(null)
+      onChanged({ kind: 'deleted', cohort: deleteTarget })
     } catch (error) {
       toast.error(getErrorMessage(error))
     }

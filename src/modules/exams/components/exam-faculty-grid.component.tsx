@@ -60,7 +60,7 @@ export const ExamFacultyGrid = ({
             </div>
           </Link>
 
-          <div className="mt-auto flex flex-col gap-3">
+          <div className="flex flex-col gap-3">
             {groupCohorts(faculty).map((group) => (
               <div key={group.division?.id ?? 'main'}>
                 {group.division && (

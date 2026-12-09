@@ -53,8 +53,12 @@ export const Modal = ({
   useEffect(() => {
     if (!isOpen) return
     openModals.push(titleId)
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    // Էջի ոլորումը կողպվում է միայն առաջին պատուհանի բացվելիս և բացվում՝
+    // վերջինի փակվելիս։ Նախկինում ամեն պատուհան պահում էր «նախորդ արժեքը».
+    // ներդրված պատուհանի դեպքում այդ արժեքը արդեն 'hidden' էր, ու եթե
+    // մայր պատուհանը փակվեր առաջինը (օր.՝ նավիգացիայի պատճառով), վերջում
+    // վերականգնվում էր 'hidden'-ը և էջն ընդմիշտ մնում էր առանց ոլորման։
+    if (openModals.length === 1) document.body.style.overflow = 'hidden'
     const previouslyFocused = document.activeElement as HTMLElement | null
     const focusable = panelRef.current?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close])')
     focusable?.focus()
@@ -67,7 +71,7 @@ export const Modal = ({
     return () => {
       const index = openModals.lastIndexOf(titleId)
       if (index >= 0) openModals.splice(index, 1)
-      document.body.style.overflow = previousOverflow
+      if (openModals.length === 0) document.body.style.overflow = ''
       window.removeEventListener('keydown', handleKey)
       previouslyFocused?.focus?.()
     }
