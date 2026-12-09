@@ -24,6 +24,9 @@ import { semesterName, type PlanSemester } from '../curriculum.constants'
 import type { PlanContent } from '../curriculum.types'
 import { useCohortPlan } from '../hooks/use-cohort-plan'
 import { PlanStatusOverview } from '../components/plan-status-overview.component'
+import { PlanExportMenu } from '../components/plan-export-menu.component'
+import { PlanPrintable } from '../components/plan-printable.component'
+import type { PlanExportOptions } from '../services/plan-export.service'
 
 /** Կուրսի ընտրիչի «Բոլորը» արժեքը՝ բոլոր պլանները մեկ հայացքով տեսնելու համար։ */
 const ALL_COHORTS = '__all__'
@@ -98,6 +101,24 @@ export const CurriculumPage = () => {
   // Խմբագրելը և **հաստատելը** առանձին թույլտվություններ են
   const canEdit = hasFullScope && can(PERMISSIONS.EDIT_PLAN) && Boolean(cohort)
   const canConfirm = hasFullScope && can(PERMISSIONS.CONFIRM_PLAN) && Boolean(cohort)
+
+  /**
+   * Արտահանվում է հենց այն, ինչ երևում է էկրանին՝ գլխավոր ադմինին սևագիրը,
+   * մյուսներին՝ հաստատվածը։ «Բոլոր կուրսերը» տեսքում արտահանում չկա, քանի որ
+   * կոնկրետ պլան ընտրված չէ։
+   */
+  const exportOptions: PlanExportOptions | null =
+    faculty && cohort && content
+      ? {
+          facultyName: faculty.name,
+          cohortName: cohort.name,
+          universityName: settings.universityName,
+          content,
+          usage: plan.data?.usage ?? [],
+          isPublished: !hasFullScope || !hasPending,
+          defaultSlotTimes: settings.slotTimes,
+        }
+      : null
 
   const run = async (action: () => Promise<unknown>, successMessage?: string) => {
     setIsSaving(true)
@@ -179,8 +200,9 @@ export const CurriculumPage = () => {
         title="Ուսումնական պլան"
         description="Կուրսի դասընթացները կիսամյակային ժամաքանակով, շաբաթվա օրերը և դասաժամերի ժամերը"
         actions={
-          (canEdit || canConfirm) && (
+          (canEdit || canConfirm || exportOptions) && (
             <>
+              {exportOptions && <PlanExportMenu options={exportOptions} />}
               {canEdit && (
               <Button
                 variant="ghost"
@@ -294,6 +316,18 @@ export const CurriculumPage = () => {
             content && <PlanScheduleGrid content={content} canEdit={canEdit} onChange={onChangeGrid} />
           )}
         </Card>
+      )}
+
+      {exportOptions && (
+        <PlanPrintable
+          universityName={exportOptions.universityName}
+          facultyName={exportOptions.facultyName}
+          cohortName={exportOptions.cohortName}
+          content={exportOptions.content}
+          usage={exportOptions.usage}
+          isPublished={exportOptions.isPublished}
+          defaultSlotTimes={exportOptions.defaultSlotTimes}
+        />
       )}
 
       {!isAllCohorts && plan.data && !cohort && (
