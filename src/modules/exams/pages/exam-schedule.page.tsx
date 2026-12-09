@@ -2,6 +2,7 @@ import { Eye, EyeOff, FileCheck2, Pencil, Plus, Settings2, Upload } from 'lucide
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
+import { PERMISSIONS } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { Button, ButtonLink } from '../../common/components/button.component'
 import { DangerConfirmModal } from '../../common/components/danger-confirm-modal.component'
@@ -40,7 +41,7 @@ interface FormTarget {
  */
 export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => {
   const { cohortId } = useParams<{ cohortId: string }>()
-  const { canEditFaculty } = useAuth()
+  const { canEditFaculty, can } = useAuth()
   const toast = useToast()
   const { schedule, error, isLoading, reload, applyExam, removeExam } = useCohortExams(cohortId)
   const { data: faculty, reload: reloadFaculty } = useFaculty(schedule?.faculty.id)
@@ -90,7 +91,9 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
     </Button>
   )
 
-  const manageButton = canManage && faculty && (
+  // Էջ ավելացնելը/ջնջելը ֆակուլտետի կառավարում է, ոչ թե դասացուցակի խմբագրում
+  const canManagePages = canManage && can(PERMISSIONS.MANAGE_FACULTIES)
+  const manageButton = canManagePages && faculty && (
     <Button variant="secondary" icon={<Settings2 className="size-4" />} onClick={() => setIsCohortManagerOpen(true)}>
       Կառավարել էջերը
     </Button>
@@ -241,7 +244,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         />
       )}
 
-      {faculty && canManage && (
+      {faculty && canManagePages && (
         <ExamCohortManagerModal
           isOpen={isCohortManagerOpen}
           facultyId={faculty.id}

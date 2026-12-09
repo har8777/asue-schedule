@@ -13,10 +13,18 @@ export const createCohortsController = (cohortsService: CohortsService, guards: 
     .post('/cohorts/:id/unpublish', guards.authenticate, guards.requirePermission(PERMISSIONS.PUBLISH), (ctx) =>
       cohortsService.setPublished(ctx.params.id, false),
     )
-    .post('/faculties/:facultyId/cohorts', guards.authenticate, (ctx) =>
-      HttpResult.created(cohortsService.create(requireUser(ctx), ctx.params.facultyId, ctx.body)),
+    // Կուրս ստեղծելը, կառուցվածքը փոխելը և ջնջելը ֆակուլտետի կառավարում է.
+    // դասացուցակ խմբագրելու իրավունքը բավարար չէ։ Թույլտվությունը տալիս է
+    // գլխավոր ադմինը՝ կետ առ կետ։
+    .post(
+      '/faculties/:facultyId/cohorts',
+      guards.authenticate,
+      guards.requirePermission(PERMISSIONS.MANAGE_FACULTIES),
+      (ctx) => HttpResult.created(cohortsService.create(requireUser(ctx), ctx.params.facultyId, ctx.body)),
     )
-    .patch('/cohorts/:id', guards.authenticate, (ctx) => cohortsService.update(requireUser(ctx), ctx.params.id, ctx.body))
-    .delete('/cohorts/:id', guards.authenticate, (ctx) => {
+    .patch('/cohorts/:id', guards.authenticate, guards.requirePermission(PERMISSIONS.MANAGE_FACULTIES), (ctx) =>
+      cohortsService.update(requireUser(ctx), ctx.params.id, ctx.body),
+    )
+    .delete('/cohorts/:id', guards.authenticate, guards.requirePermission(PERMISSIONS.MANAGE_FACULTIES), (ctx) => {
       cohortsService.delete(requireUser(ctx), ctx.params.id)
     })
