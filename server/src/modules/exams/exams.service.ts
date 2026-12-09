@@ -10,6 +10,13 @@ import type { Cohort } from '../cohorts/cohorts.types.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { Faculty } from '../faculties/faculties.types.ts'
 import { MAX_EXAMS_PER_COHORT } from './exams.constants.ts'
+import {
+  parseExamImportInput,
+  resolveUnits,
+  toExamRecord,
+  type ExamImportCohortResult,
+  type ExamImportResult,
+} from './exams.import.ts'
 import type { ExamsRepository } from './exams.repository.ts'
 import type { CohortExams, Exam, ExamConflict, ExamLocation, ExamWithContext } from './exams.types.ts'
 import { parseExamInput, timesOverlap } from './exams.validation.ts'
@@ -157,6 +164,74 @@ export class ExamsService {
     })
   }
 
+  /**
+   * Պաշտոնական Excel ֆայլի ներմուծումը՝ մեկ ֆակուլտետի բոլոր կուրսերով։
+   *
+   * Ֆայլը համարվում է **հաստատված փաստաթուղթ**, ուստի բախումների ստուգում
+   * չի արվում։ Ֆայլում հանդիպող, բայց կայքում չգոյություն ունեցող հոսքերն ու
+   * խմբերը ստեղծվում են — քանիսը, երևում է արդյունքում։
+   */
+  importExams(user: AuthUser, facultyId: string, input: unknown): ExamImportResult {
+    const faculty = this.faculties.findById(facultyId)
+    if (!faculty) throw notFound('Ֆակուլտետը չի գտնվել')
+    assertFacultyAccess(user, facultyId)
+
+    const { mode, sheets } = parseExamImportInput(input)
+    const prepared = sheets.map((sheet) => {
+      const cohort = this.cohorts.findById(sheet.cohortId)
+      if (!cohort) throw badRequest(`Կուրսը չի գտնվել՝ ${sheet.cohortId}`)
+      if (cohort.facultyId !== facultyId) throw badRequest(`«${cohort.name}»-ը այս ֆակուլտետի կուրսը չէ`)
+      if (sheet.rows.length > MAX_EXAMS_PER_COHORT) {
+        throw badRequest(`«${cohort.name}»՝ մեկ կուրսի համար առավելագույնը ${MAX_EXAMS_PER_COHORT} քննություն է`)
+      }
+      return { cohort, sheet }
+    })
+
+    return this.db.transaction(() => {
+      const results: ExamImportCohortResult[] = []
+      for (const { cohort, sheet } of prepared) {
+        const { streams, streamsCreated, groupsCreated, idOf } = resolveUnits(cohort, sheet.rows)
+        if (streamsCreated.length > 0 || groupsCreated.length > 0) {
+          this.cohorts.update({ ...cohort, settings: { ...cohort.settings, streams } })
+        }
+
+        const removed = mode === 'replace' ? this.exams.deleteByCohort(cohort.id) : 0
+        for (const row of sheet.rows) {
+          this.exams.insert(toExamRecord(cohort.id, row, idOf(row), user))
+        }
+
+        this.changeLog.insert({
+          userId: user.id,
+          userName: user.displayName,
+          facultyId: faculty.id,
+          cohortId: cohort.id,
+          cohortName: cohort.name,
+          action: 'exam.import',
+          day: '',
+          slot: `${sheet.rows.length} քննություն${removed > 0 ? `, ջնջվեց ${removed}` : ''}`,
+          streamId: '',
+          before: null,
+          after: null,
+        })
+
+        results.push({
+          cohortId: cohort.id,
+          cohortName: cohort.name,
+          created: sheet.rows.length,
+          removed,
+          streamsCreated,
+          groupsCreated,
+        })
+      }
+
+      return {
+        cohorts: results,
+        totalCreated: results.reduce((sum, item) => sum + item.created, 0),
+        totalRemoved: results.reduce((sum, item) => sum + item.removed, 0),
+      }
+    })
+  }
+
   remove(user: AuthUser, cohortId: string, examId: string): void {
     const { cohort, faculty } = this.getContext(cohortId)
     assertFacultyAccess(user, faculty.id)
@@ -210,8 +285,31 @@ export class ExamsService {
 
     const lecturerKey = normalizeName(candidate.lecturer)
     const roomKey = normalizeName(candidate.room)
-    collect('lecturer', candidate.lecturer, overlapping.filter((exam) => normalizeName(exam.lecturer) === lecturerKey))
-    collect('room', candidate.room, overlapping.filter((exam) => normalizeName(exam.room) === roomKey))
+    const subjectKey = normalizeName(candidate.subject)
+    /**
+     * **Մեկ նիստ՝ մի քանի խմբի համար։** Պաշտոնական քննագրաֆիկում նույն առարկան
+     * նույն օրն ու ժամին գրվում է ամեն խմբի համար առանձին տողով — դասախոսը մեկն
+     * է, քննությունը՝ նույնը։ Դա բախում չէ, այլ աղյուսակի գրելաձև։
+     *
+     * Բախում է միայն այն, երբ նույն դասախոսը նույն ժամին **ուրիշ առարկայի**
+     * քննություն ունի։
+     */
+    const isSameSession = (exam: ExamWithContext): boolean =>
+      normalizeName(exam.subject) === subjectKey && exam.date === candidate.date && exam.startTime === candidate.startTime
+
+    collect(
+      'lecturer',
+      candidate.lecturer,
+      overlapping.filter((exam) => normalizeName(exam.lecturer) === lecturerKey && !isSameSession(exam)),
+    )
+    // Լսարանը պաշտոնական ձևում չկա. դատարկի դեպքում ստուգելու բան չկա
+    if (roomKey) {
+      collect(
+        'room',
+        candidate.room,
+        overlapping.filter((exam) => normalizeName(exam.room) === roomKey && !isSameSession(exam)),
+      )
+    }
     if (conflicts.length === 0) return
 
     throw conflict(

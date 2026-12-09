@@ -1,4 +1,4 @@
-import { Eye, EyeOff, FileCheck2, Pencil, Plus } from 'lucide-react'
+import { Eye, EyeOff, FileCheck2, Pencil, Plus, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
@@ -13,6 +13,7 @@ import { ForbiddenPage } from '../../common/pages/status.page'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { ScheduleHeader } from '../../schedule/components/schedule-header.component'
 import { ExamFormModal } from '../components/exam-form-modal.component'
+import { ExamImportModal } from '../components/exam-import-modal.component'
 import { OfficialExamTable } from '../components/official-exam-table.component'
 import { ExamExportMenu } from '../components/exam-schedule-export-menu.component'
 import { examsRequests } from '../exams.requests'
@@ -45,6 +46,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   useAdminHeaderLabel(isAdmin ? (schedule?.faculty.name ?? null) : undefined)
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Exam | null>(null)
+  const [isImportOpen, setIsImportOpen] = useState(false)
 
   useDocumentTitle(schedule ? `Քննագրաֆիկ — ${schedule.cohort.name}` : 'Քննագրաֆիկ')
 
@@ -77,6 +79,13 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
     </Button>
   )
 
+  // Ներմուծումը ֆակուլտետի մակարդակով է՝ մեկ ֆայլը բոլոր կուրսերով
+  const importButton = canManage && faculty && (
+    <Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => setIsImportOpen(true)}>
+      Ներմուծել Excel-ից
+    </Button>
+  )
+
   return (
     <>
       <nav className="print-hidden mb-3 text-sm">
@@ -91,7 +100,9 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         buildLink={buildLink}
         actions={
           <>
-            {isAdmin && addButton}            {!isAdmin && canEdit && (
+            {isAdmin && addButton}
+            {isAdmin && importButton}
+            {!isAdmin && canEdit && (
               <ButtonLink to={APP_ROUTES.admin.examsEditor(cohort.id)} icon={<Pencil className="size-4" />}>
                 Խմբագրել
               </ButtonLink>
@@ -127,10 +138,17 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           title="Քննագրաֆիկը դեռ կազմված չէ"
           description={
             canManage
-              ? 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Սկսեք «Ավելացնել քննություն» կոճակից։'
+              ? 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Ավելացրեք ձեռքով կամ ներմուծեք պաշտոնական Excel ֆայլից։'
               : 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Փորձեք ավելի ուշ։'
           }
-          action={canManage ? addButton : undefined}
+          action={
+            canManage ? (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {addButton}
+                {importButton}
+              </div>
+            ) : undefined
+          }
         />
       ) : (
         <OfficialExamTable
@@ -174,6 +192,21 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         onConfirm={deleteExam}
         onClose={() => setDeleteTarget(null)}
       />
+
+      {faculty && (
+        <ExamImportModal
+          isOpen={isImportOpen}
+          faculty={faculty}
+          onClose={() => setIsImportOpen(false)}
+          onImported={(result) => {
+            setIsImportOpen(false)
+            const created = result.totalCreated
+            const courses = result.cohorts.length
+            toast.success(`Ներմուծվեց ${created} քննություն՝ ${courses} կուրսում`)
+            reload()
+          }}
+        />
+      )}
     </>
   )
 }

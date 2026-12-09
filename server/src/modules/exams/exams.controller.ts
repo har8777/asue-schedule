@@ -20,3 +20,9 @@ export const createExamsController = (examsService: ExamsService, guards: AuthGu
 /** «Քննագրաֆիկ» բաժնի ցանկը. քանի քննություն կա յուրաքանչյուր կուրսում։ */
 export const createExamsSummaryController = (examsService: ExamsService, guards: AuthGuards): Router =>
   new Router('/exams').get('/summary', guards.authenticate, (ctx) => examsService.summary(requireUser(ctx)))
+
+/** Պաշտոնական Excel ֆայլի ներմուծումը՝ մեկ ֆակուլտետի բոլոր կուրսերով։ */
+export const createExamsImportController = (examsService: ExamsService, guards: AuthGuards): Router =>
+  new Router('/faculties/:facultyId').post('/exams/import', guards.authenticate, (ctx) =>
+    examsService.importExams(requireUser(ctx), ctx.params.facultyId, ctx.body),
+  )

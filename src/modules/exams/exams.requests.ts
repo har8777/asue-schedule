@@ -1,5 +1,5 @@
 import { httpClient } from '../common/http/http-client'
-import type { CohortExams, Exam, ExamCohortSummary, ExamPayload } from './exams.types'
+import type { CohortExams, Exam, ExamCohortSummary, ExamImportResult, ExamPayload } from './exams.types'
 
 export const examsRequests = {
   get: async (cohortId: string): Promise<CohortExams> =>
@@ -17,4 +17,11 @@ export const examsRequests = {
   remove: async (cohortId: string, examId: string): Promise<void> => {
     await httpClient.delete(`/cohorts/${cohortId}/exams/${examId}`)
   },
+
+  /** Պաշտոնական Excel ֆայլի ներմուծումը՝ մեկ ֆակուլտետի բոլոր կուրսերով։ */
+  import: async (
+    facultyId: string,
+    payload: { mode: 'append' | 'replace'; sheets: { cohortId: string; rows: unknown[] }[] },
+  ): Promise<ExamImportResult> =>
+    (await httpClient.post<ExamImportResult>(`/faculties/${facultyId}/exams/import`, payload)).data,
 }

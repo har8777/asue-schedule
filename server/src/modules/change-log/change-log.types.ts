@@ -13,6 +13,7 @@ export type ChangeLogAction =
   | 'exam.create'
   | 'exam.update'
   | 'exam.delete'
+  | 'exam.import'
 
 export interface ChangeLogEntry {
   id: string

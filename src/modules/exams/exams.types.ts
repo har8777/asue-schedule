@@ -97,3 +97,19 @@ export interface ExamConflict {
 export interface ExamConflictDetails {
   conflicts: ExamConflict[]
 }
+
+/** Ներմուծման արդյունքը՝ ըստ կուրսերի։ */
+export interface ExamImportCohortResult {
+  cohortId: string
+  cohortName: string
+  created: number
+  removed: number
+  streamsCreated: string[]
+  groupsCreated: string[]
+}
+
+export interface ExamImportResult {
+  cohorts: ExamImportCohortResult[]
+  totalCreated: number
+  totalRemoved: number
+}
