@@ -45,6 +45,10 @@ export const scheduleRequests = {
   ): Promise<UpdateCohortResult> =>
     (await httpClient.patch<UpdateCohortResult>(`/cohorts/${cohortId}`, payload)).data,
 
+  /** Ֆակուլտետի էջերի հերթականությունը՝ ուղարկվում է ամբողջ ցանկը։ */
+  reorderCohorts: async (facultyId: string, cohortIds: string[]): Promise<Cohort[]> =>
+    (await httpClient.patch<Cohort[]>(`/faculties/${facultyId}/cohorts/order`, { cohortIds })).data,
+
   deleteCohort: async (cohortId: string): Promise<void> => {
     await httpClient.delete(`/cohorts/${cohortId}`)
   },

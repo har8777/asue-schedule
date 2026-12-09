@@ -345,6 +345,51 @@ describe('Կուրսի կարգավորումներ', () => {
     assert.equal(status, 403, 'Պետք է պահանջվի MANAGE_FACULTIES թույլտվությունը')
   })
 
+  it('էջերի հերթականությունը պահպանվում է ադմինի դասավորածով', async () => {
+    const before = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
+    const reversed = [...before].reverse().map((cohort: any) => cohort.id)
+
+    const saved = await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: superToken,
+      body: { cohortIds: reversed },
+    })
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+
+    const after = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
+    assert.deepEqual(
+      after.map((cohort: any) => cohort.id),
+      reversed,
+      'Ցանկը վերադարձվում է ուղարկված կարգով',
+    )
+
+    // Վերադարձնում ենք սկզբնական կարգը, որ մյուս թեստերը չխաթարվեն
+    await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: superToken,
+      body: { cohortIds: before.map((cohort: any) => cohort.id) },
+    })
+  })
+
+  it('հերթականությունը պահանջում է ամբողջ ցանկը և չի ընդունում օտար էջ', async () => {
+    const cohorts = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
+    const partial = await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: superToken,
+      body: { cohortIds: [cohorts[0].id] },
+    })
+    assert.equal(partial.status, 400)
+
+    const duplicated = await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: superToken,
+      body: { cohortIds: cohorts.map(() => cohorts[0].id) },
+    })
+    assert.equal(duplicated.status, 400)
+
+    const forbidden = await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: financeToken,
+      body: { cohortIds: cohorts.map((cohort: any) => cohort.id) },
+    })
+    assert.equal(forbidden.status, 403, 'Պահանջվում է MANAGE_FACULTIES')
+  })
+
   it('գլխավոր ադմինը ստեղծում և ջնջում է կուրսը', async () => {
     const created = await api('POST', '/faculties/finance/cohorts', {
       token: superToken,

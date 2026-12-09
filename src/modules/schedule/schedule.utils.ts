@@ -53,44 +53,13 @@ export const formatParts = (parts: LessonPart[] | null): string => {
     .join(' | ')
 }
 
-/** «1-ին», «2-րդ»… — կուրսի համարը անունից։ */
-const ORDINAL_PATTERN = /(\d+)\s*-\s*(?:ին|րդ)/u
-
 /**
- * Անունը բաժանում է «ընտանիքի» և համարի. «Հեռակա Սերվիս 2-րդ կուրս» →
- * ընտանիք՝ «հեռակա սերվիս կուրս», համար՝ 2։ Առանց համարի անունը մնում է
- * ամբողջությամբ և դասվում է ընտանիքի վերջում։
+ * Կուրսերը դասավորվում են **ճիշտ այնպես, ինչպես ադմինը դասավորել է**
+ * «Կառավարել էջերը» պատուհանում (`sortOrder`)։ Ոչ մի ավտոմատ խմբավորում կամ
+ * վերադասավորում չի կիրառվում, որպեսզի արդյունքը կանխատեսելի լինի։
  */
-const splitCohortName = (name: string): { family: string; order: number } => {
-  const normalized = name.trim().replace(/\s+/g, ' ')
-  const match = ORDINAL_PATTERN.exec(normalized)
-  if (!match) return { family: normalized.toLocaleLowerCase('hy'), order: Number.MAX_SAFE_INTEGER }
-  const family = `${normalized.slice(0, match.index)} ${normalized.slice(match.index + match[0].length)}`
-  return { family: family.replace(/\s+/g, ' ').trim().toLocaleLowerCase('hy'), order: Number(match[1]) }
-}
-
-/**
- * Կուրսերը դասավորվում են ընտանիքներով. «Սերվիս 1-ին», «Սերվիս 2-րդ»… իրար
- * հետևից, այլ ոչ թե ցրված ցանկի սկզբում ու վերջում։ Ընտանիքների հերթը որոշում
- * է առաջին հանդիպածի `sortOrder`-ը, որպեսզի ադմինի ընտրած կարգը պահպանվի։
- */
-export const sortCohorts = (cohorts: Cohort[]): Cohort[] => {
-  const byOrder = [...cohorts].sort((a, b) =>
-    a.kind === b.kind ? a.sortOrder - b.sortOrder : a.kind === 'year' ? -1 : 1,
-  )
-  const keyOf = (cohort: Cohort): string => `${cohort.kind}|${splitCohortName(cohort.name).family}`
-  const familyRank = new Map<string, number>()
-  for (const cohort of byOrder) {
-    const key = keyOf(cohort)
-    if (!familyRank.has(key)) familyRank.set(key, familyRank.size)
-  }
-  return byOrder.sort((a, b) => {
-    const rank = (familyRank.get(keyOf(a)) ?? 0) - (familyRank.get(keyOf(b)) ?? 0)
-    if (rank !== 0) return rank
-    const order = splitCohortName(a.name).order - splitCohortName(b.name).order
-    return order !== 0 ? order : a.sortOrder - b.sortOrder
-  })
-}
+export const sortCohorts = (cohorts: Cohort[]): Cohort[] =>
+  [...cohorts].sort((a, b) => (a.sortOrder !== b.sortOrder ? a.sortOrder - b.sortOrder : a.name.localeCompare(b.name, 'hy')))
 
 const normalizeName = (name: string): string => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
 

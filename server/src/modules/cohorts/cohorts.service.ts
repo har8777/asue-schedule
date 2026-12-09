@@ -173,6 +173,35 @@ export class CohortsService {
   }
 
   /**
+   * Ֆակուլտետի էջերի հերթականությունը՝ ադմինի դասավորածով։ Կայքը ոչ մի
+   * ավտոմատ խմբավորում չի անում. ցանկացած ցուցակում էջերը երևում են հենց
+   * այս կարգով։ Ուղարկվում է ամբողջ ցանկը՝ ճիշտ ուզած հերթականությամբ։
+   */
+  reorder(user: AuthUser, facultyId: string, body: unknown): Cohort[] {
+    assertFacultyAccess(user, facultyId)
+    const payload = (body ?? {}) as { cohortIds?: unknown }
+    if (!Array.isArray(payload.cohortIds)) throw badRequest('Ուղարկեք էջերի ցանկը')
+
+    const existing = this.cohorts.findByFaculty(facultyId)
+    const ids = payload.cohortIds.map((id) => (typeof id === 'string' ? id : ''))
+    if (new Set(ids).size !== ids.length) throw badRequest('Ցանկում կրկնվող էջ կա')
+    if (ids.length !== existing.length) throw badRequest('Ուղարկեք ֆակուլտետի բոլոր էջերը')
+
+    const byId = new Map(existing.map((cohort) => [cohort.id, cohort]))
+    const ordered = ids.map((id) => {
+      const cohort = byId.get(id)
+      if (!cohort) throw badRequest('Էջը այս ֆակուլտետինը չէ')
+      return cohort
+    })
+
+    return this.db.transaction(() => {
+      const saved = ordered.map((cohort, index) => ({ ...cohort, sortOrder: index + 1 }))
+      for (const cohort of saved) this.cohorts.update(cohort)
+      return saved
+    })
+  }
+
+  /**
    * Կարգավորումների վավերացում։ `allowEmptyDays`-ը միայն պահուստից վերականգնելու
    * համար է. հեռակա կուրսերը պահվում են առանց շաբաթվա օրերի (դասերը՝ ամսաթվերով),
    * և դրանք վերականգնելիս չպետք է «սխալ» համարվեն։

@@ -1,5 +1,5 @@
-import { Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Button } from '../../common/components/button.component'
 import { DangerConfirmModal } from '../../common/components/danger-confirm-modal.component'
 import { FormField, SegmentedControl, SelectInput, TextInput } from '../../common/components/form-controls.component'
@@ -21,7 +21,7 @@ interface ExamCohortManagerModalProps {
   currentCohortId?: string
   onClose: () => void
   /** Կանչվում է ամեն հաջող ավելացումից/ջնջումից հետո։ */
-  onChanged: (change: { kind: 'created' | 'deleted'; cohort: Cohort }) => void
+  onChanged: (change: { kind: 'created' | 'deleted'; cohort: Cohort } | { kind: 'reordered' }) => void
 }
 
 const KIND_OPTIONS: { value: CohortKind; label: string }[] = [
@@ -58,6 +58,44 @@ export const ExamCohortManagerModal = ({
   const [divisionId, setDivisionId] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Cohort | null>(null)
+  // Հերթականությունը խմբագրվում է տեղում և պահպանվում մեկ կոճակով
+  const [order, setOrder] = useState<Cohort[]>(() => sortCohorts(cohorts))
+  const [isSavingOrder, setIsSavingOrder] = useState(false)
+
+  useEffect(() => {
+    setOrder(sortCohorts(cohorts))
+  }, [cohorts])
+
+  const move = (index: number, step: -1 | 1) => {
+    setOrder((current) => {
+      const target = index + step
+      if (target < 0 || target >= current.length) return current
+      const next = [...current]
+      const moved = next[index]!
+      next[index] = next[target]!
+      next[target] = moved
+      return next
+    })
+  }
+
+  const savedOrder = sortCohorts(cohorts)
+  const isOrderChanged = order.some((cohort, index) => cohort.id !== savedOrder[index]?.id)
+
+  const saveOrder = async () => {
+    setIsSavingOrder(true)
+    try {
+      await scheduleRequests.reorderCohorts(
+        facultyId,
+        order.map((cohort) => cohort.id),
+      )
+      toast.success('Հերթականությունը պահպանվեց')
+      onChanged({ kind: 'reordered' })
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    } finally {
+      setIsSavingOrder(false)
+    }
+  }
 
   const ordered = [...divisions].sort((a, b) => a.sortOrder - b.sortOrder)
   const divisionName = (id: string | null): string =>
@@ -126,11 +164,12 @@ export const ExamCohortManagerModal = ({
                   <th className="px-3 py-2 font-semibold">Էջ</th>
                   <th className="px-3 py-2 font-semibold">Բաժին</th>
                   <th className="px-3 py-2 font-semibold">Ուսուցում</th>
+                  <th className="px-3 py-2 font-semibold">Հերթ</th>
                   <th className="px-3 py-2 text-right font-semibold">Գործողություն</th>
                 </tr>
               </thead>
               <tbody>
-                {sortCohorts(cohorts).map((cohort) => (
+                {order.map((cohort, index) => (
                   <tr key={cohort.id} className="border-t border-slate-200 dark:border-slate-800">
                     <td className="px-3 py-2 font-medium">
                       {cohort.name}
@@ -143,6 +182,28 @@ export const ExamCohortManagerModal = ({
                     <td className="px-3 py-2 text-slate-600 dark:text-slate-400">{divisionName(cohort.divisionId)}</td>
                     <td className="px-3 py-2 text-slate-600 dark:text-slate-400">
                       {cohort.studyForm === 'part_time' ? 'Հեռակա' : 'Առկա'}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`«${cohort.name}»՝ վեր`}
+                          disabled={index === 0}
+                          onClick={() => move(index, -1)}
+                          className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-slate-800 dark:hover:text-white"
+                        >
+                          <ArrowUp className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`«${cohort.name}»՝ վար`}
+                          disabled={index === order.length - 1}
+                          onClick={() => move(index, 1)}
+                          className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-slate-800 dark:hover:text-white"
+                        >
+                          <ArrowDown className="size-4" />
+                        </button>
+                      </div>
                     </td>
                     <td className="px-3 py-2 text-right">
                       <button
@@ -159,13 +220,30 @@ export const ExamCohortManagerModal = ({
                 ))}
                 {cohorts.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
+                    <td colSpan={5} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
                       Այս ֆակուլտետում էջեր դեռ չկան
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Սլաքներով դասավորեք էջերը ուզած կարգով։ Այս հերթականությամբ դրանք կերևան ամենուր՝ ներդիրներում,
+              ցանկերում, ուսումնական պլանում։
+            </p>
+            {isOrderChanged && (
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setOrder(savedOrder)}>
+                  Վերականգնել
+                </Button>
+                <Button size="sm" isLoading={isSavingOrder} onClick={saveOrder}>
+                  Պահպանել հերթականությունը
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
