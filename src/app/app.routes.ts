@@ -6,6 +6,8 @@ export const APP_ROUTES = {
   schedule: (cohortId: string) => `/schedule/${cohortId}`,
   /** Քննագրաֆիկը առանձին բաժին է, ոչ թե դասացուցակի ներդիր։ */
   examsList: '/exams',
+  /** Մեկ ֆակուլտետի քննագրաֆիկների էջը՝ իր կուրսերով։ */
+  examsFaculty: (facultyId: string) => `/exams/faculty/${facultyId}`,
   exams: (cohortId: string) => `/exams/${cohortId}`,
   lecturers: '/lecturers',
   login: '/login',
@@ -14,6 +16,7 @@ export const APP_ROUTES = {
     dashboard: '/admin',
     editor: (cohortId: string) => `/admin/schedule/${cohortId}`,
     exams: '/admin/exams',
+    examsFaculty: (facultyId: string) => `/admin/exams/faculty/${facultyId}`,
     examsEditor: (cohortId: string) => `/admin/schedule/${cohortId}/exams`,
     curriculum: '/admin/curriculum',
     conflicts: '/admin/conflicts',

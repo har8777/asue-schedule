@@ -318,10 +318,12 @@ describe('Դասեր և բախումներ', () => {
 })
 
 describe('Կուրսի կարգավորումներ', () => {
+  // Կուրսի կառուցվածքը փոխելը ֆակուլտետի կառավարում է՝ MANAGE_FACULTIES
+  // թույլտվությամբ։ Դասացուցակ խմբագրելու իրավունքը բավարար չէ։
   it('հոսքը հեռացնելիս ջնջվում են նրա դասերը', async () => {
     const cohort = (await api('GET', `/cohorts/${financeCohortId}`)).body
     const settings = { ...cohort.settings, streams: cohort.settings.streams.slice(0, 3) }
-    const { status, body } = await api('PATCH', `/cohorts/${financeCohortId}`, { token: financeToken, body: { settings } })
+    const { status, body } = await api('PATCH', `/cohorts/${financeCohortId}`, { token: superToken, body: { settings } })
     assert.equal(status, 200)
     assert.equal(body.removedLessons, 1)
   })
@@ -329,9 +331,43 @@ describe('Կուրսի կարգավորումներ', () => {
   it('ավելացնում է շաբաթ օրը և փոխում դասաժամերի սկիզբը', async () => {
     const cohort = (await api('GET', `/cohorts/${financeCohortId}`)).body
     const settings = { ...cohort.settings, days: [...cohort.settings.days, 'saturday'], daySlotStart: { saturday: '3-4' } }
-    const { body } = await api('PATCH', `/cohorts/${financeCohortId}`, { token: financeToken, body: { settings } })
+    const { body } = await api('PATCH', `/cohorts/${financeCohortId}`, { token: superToken, body: { settings } })
     assert.ok(body.cohort.settings.days.includes('saturday'))
     assert.equal(body.cohort.settings.daySlotStart.saturday, '3-4')
+  })
+
+  it('ֆակուլտետի ադմինը չի կարող փոխել կուրսի կառուցվածքը', async () => {
+    const cohort = (await api('GET', `/cohorts/${financeCohortId}`)).body
+    const { status } = await api('PATCH', `/cohorts/${financeCohortId}`, {
+      token: financeToken,
+      body: { settings: cohort.settings },
+    })
+    assert.equal(status, 403, 'Պետք է պահանջվի MANAGE_FACULTIES թույլտվությունը')
+  })
+
+  it('գլխավոր ադմինը ստեղծում և ջնջում է կուրսը', async () => {
+    const created = await api('POST', '/faculties/finance/cohorts', {
+      token: superToken,
+      body: { name: 'Ջնջվելու կուրս', kind: 'program' },
+    })
+    assert.equal(created.status, 201)
+
+    const removed = await api('DELETE', `/cohorts/${created.body.id}`, { token: superToken })
+    assert.equal(removed.status, 204, 'Ջնջումը պետք է հաջողվի')
+
+    const after = await api('GET', `/cohorts/${created.body.id}`, { token: superToken })
+    assert.equal(after.status, 404, 'Ջնջվածը այլևս չպետք է գտնվի')
+  })
+
+  it('ֆակուլտետի ադմինը չի կարող կուրս ստեղծել կամ ջնջել', async () => {
+    const created = await api('POST', '/faculties/finance/cohorts', {
+      token: financeToken,
+      body: { name: 'Արգելված կուրս', kind: 'program' },
+    })
+    assert.equal(created.status, 403)
+
+    const removed = await api('DELETE', `/cohorts/${financeCohortId}`, { token: financeToken })
+    assert.equal(removed.status, 403)
   })
 })
 

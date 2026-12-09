@@ -306,7 +306,7 @@ export const DashboardPage = () => {
               >
                 Excel
               </Button>
-              {can(PERMISSIONS.EDIT_SCHEDULES) && (
+              {can(PERMISSIONS.MANAGE_FACULTIES) && (
                 <Button variant="ghost" size="sm" icon={<Plus className="size-4" />} onClick={() => setNewCohortFaculty(faculty)}>
                   Կուրս
                 </Button>

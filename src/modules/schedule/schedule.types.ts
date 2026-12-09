@@ -4,9 +4,17 @@ import type { DayKey, SlotKey } from './schedule.constants'
 
 export type CohortKind = 'year' | 'program'
 
+/** Հոսքի ներսի խումբը՝ քննագրաֆիկի «Խումբը» սյունակը։ */
+export interface CohortGroup {
+  id: string
+  name: string
+}
+
 export interface CohortStream {
   id: string
   name: string
+  /** Խմբերը։ Բացակայությունը նշանակում է, որ հոսքը խմբերի բաժանված չէ։ */
+  groups?: CohortGroup[]
 }
 
 export interface CohortSettings {

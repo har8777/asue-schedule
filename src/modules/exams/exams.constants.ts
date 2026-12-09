@@ -16,5 +16,15 @@ export const EXAM_KIND_BADGE_CLASSES: Record<ExamKind, string> = {
   defense: 'bg-amber-50 text-amber-800 dark:bg-amber-900/40 dark:text-amber-100',
 }
 
+/** Քննության ձևը՝ պաշտոնական քննագրաֆիկի «Քննության ձև» սյունակը։ */
+export const EXAM_FORMS = ['oral', 'written', 'computer'] as const
+export type ExamForm = (typeof EXAM_FORMS)[number]
+
+export const EXAM_FORM_LABELS: Record<ExamForm, string> = {
+  oral: 'Բանավոր',
+  written: 'Գրավոր',
+  computer: 'Համակարգչային',
+}
+
 /** Սերվերի նույն սահմանաչափը՝ ձևում նախապես զգուշացնելու համար։ */
 export const MAX_EXAMS_PER_COHORT = 200

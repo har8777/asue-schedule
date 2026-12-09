@@ -27,6 +27,23 @@ const legacyDatabase = (roles: { username: string; role: string; facultyId: stri
       position TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);
+    -- Հետագա միգրացիաները դիպչում են այս աղյուսակին, ուստի fixture-ում էլ պետք է լինի
+    CREATE TABLE cohorts (id TEXT PRIMARY KEY, faculty_id TEXT NOT NULL, name TEXT NOT NULL, settings TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE cohort_exams (
+      id TEXT PRIMARY KEY,
+      cohort_id TEXT NOT NULL REFERENCES cohorts(id) ON DELETE CASCADE,
+      stream_id TEXT,
+      subject TEXT NOT NULL,
+      lecturer TEXT NOT NULL,
+      room TEXT NOT NULL,
+      exam_date TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    );
   `)
   db.exec(`INSERT INTO faculties VALUES ('f1', 'Կառավարման')`)
   // Բոլոր նախորդ միգրացիաները համարվում են կիրառված

@@ -49,6 +49,10 @@ export const appRouter = createBrowserRouter(
               element: lazyPage(() => import('../modules/exams/pages/exams-index.page'), (m) => m.ExamsIndexPage),
             },
             {
+              path: 'exams/faculty/:facultyId',
+              element: lazyPage(() => import('../modules/exams/pages/exam-faculty.page'), (m) => m.ExamFacultyPage),
+            },
+            {
               path: 'exams/:cohortId',
               element: lazyPage(() => import('../modules/exams/pages/exam-schedule.page'), (m) => m.ExamSchedulePage),
             },
@@ -77,6 +81,10 @@ export const appRouter = createBrowserRouter(
             {
               path: 'exams',
               element: lazyPage(() => import('../modules/exams/pages/admin-exams.page'), (m) => m.AdminExamsPage),
+            },
+            {
+              path: 'exams/faculty/:facultyId',
+              element: lazyPage(() => import('../modules/exams/pages/exam-faculty.page'), (m) => () => <m.ExamFacultyPage isAdmin />),
             },
             {
               path: 'schedule/:cohortId/exams',

@@ -10,6 +10,7 @@ import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import { splitLessonsByGrid } from '../lessons/lessons.validation.ts'
 import {
   DAY_KEYS,
+  MAX_GROUPS,
   MAX_STREAMS,
   MIN_STREAMS,
   SLOT_KEYS,
@@ -18,12 +19,14 @@ import {
 } from '../schedule-config/schedule-config.constants.ts'
 import { createDefaultCohortSettings } from './cohorts.constants.ts'
 import type { CohortsRepository } from './cohorts.repository.ts'
-import type { Cohort, CohortKind, CohortSettings, CohortStream } from './cohorts.types.ts'
+import type { Cohort, CohortGroup, CohortKind, CohortSettings, CohortStream } from './cohorts.types.ts'
 
 const COHORT_KINDS: CohortKind[] = ['year', 'program']
 /** Օրվա առաջին դասաժամը կարող է լինել մինչև 13-14 (ինչպես հին տարբերակում)։ */
 export const ALLOWED_DAY_STARTS: SlotKey[] = SLOT_KEYS.slice(0, 7)
 const STREAM_ID_PATTERN = /^stream-\d{1,2}$/
+/** Խմբի id-ն՝ `group-1`, `group-2`… ։ */
+const GROUP_ID_PATTERN = /^group-\d{1,2}$/
 
 export interface UpdateCohortResult {
   cohort: Cohort
@@ -182,7 +185,20 @@ export class CohortsService {
         const stream = asRecord(raw, 'Հոսքը')
         const id = requireString(stream.id, 'Հոսքի id', { max: 20 })
         if (!STREAM_ID_PATTERN.test(id)) throw badRequest('Հոսքի id-ն անվավեր է')
-        return { id, name: requireString(stream.name, 'Հոսքի անվանում', { max: 60 }) }
+        const name = requireString(stream.name, 'Հոսքի անվանում', { max: 60 })
+        if (stream.groups === undefined) return { id, name }
+
+        // Խմբերը ոչ պարտադիր են. հին կուրսերը դրանք չունեն
+        const groups = requireArray(stream.groups, 'Խմբեր', { min: 0, max: MAX_GROUPS }).map((rawGroup): CohortGroup => {
+          const group = asRecord(rawGroup, 'Խումբը')
+          const groupId = requireString(group.id, 'Խմբի id', { max: 20 })
+          if (!GROUP_ID_PATTERN.test(groupId)) throw badRequest('Խմբի id-ն անվավեր է')
+          return { id: groupId, name: requireString(group.name, 'Խմբի անվանում', { max: 60 }) }
+        })
+        if (new Set(groups.map((group) => group.id)).size !== groups.length) {
+          throw badRequest('Խմբերի id-ները կրկնվում են')
+        }
+        return { id, name, groups }
       },
     )
     if (new Set(streams.map((stream) => stream.id)).size !== streams.length) throw badRequest('Հոսքերի id-ները կրկնվում են')

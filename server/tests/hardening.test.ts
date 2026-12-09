@@ -208,13 +208,13 @@ describe('Կուրսի բաժինը պետք է պատկաներ նույն ֆա
     assert.equal(managementDivision.status, 201)
 
     const crossFaculty = await api(app.baseUrl, 'POST', '/faculties/finance/cohorts', {
-      token: financeToken,
+      token: superToken,
       body: { name: 'Խորհրդավոր կուրս', divisionId: managementDivision.body.id },
     })
     assert.equal(crossFaculty.status, 400, 'Այլ ֆակուլտետի բաժինը չպետք է կցվի')
 
     const unknown = await api(app.baseUrl, 'POST', '/faculties/finance/cohorts', {
-      token: financeToken,
+      token: superToken,
       body: { name: 'Անհայտ բաժնով կուրս', divisionId: 'no-such-division' },
     })
     assert.equal(unknown.status, 400)
@@ -224,7 +224,7 @@ describe('Կուրսի բաժինը պետք է պատկաներ նույն ֆա
       body: { name: 'Սեփական փորձարկում' },
     })
     const own = await api(app.baseUrl, 'POST', '/faculties/finance/cohorts', {
-      token: financeToken,
+      token: superToken,
       body: { name: 'Սեփական կուրս', divisionId: ownDivision.body.id },
     })
     assert.equal(own.status, 201, 'Սեփական ֆակուլտետի բաժինը թույլատրելի է')
@@ -594,7 +594,7 @@ describe('Կուրսի կարգավորումները պահպանում են հ
     app.db.run('UPDATE cohorts SET settings = ? WHERE id = ?', JSON.stringify(sessionSettings), cohortId)
 
     const updated = await api(app.baseUrl, 'PATCH', `/cohorts/${cohortId}`, {
-      token: financeToken,
+      token: superToken,
       body: {
         settings: {
           streams: [

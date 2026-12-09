@@ -273,6 +273,23 @@ const MIGRATIONS: Migration[] = [
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
     `,
+  },
+  {
+    version: 21,
+    name: 'exam-official-fields',
+    // Պաշտոնական քննագրաֆիկի սյունակները՝ խումբ, երկու սեմինարավար,
+    // երկու լուծարքի օր/ժամ և քննության ձև։ Հին տողերում դատարկ են։
+    sql: `
+      ALTER TABLE cohort_exams ADD COLUMN group_id TEXT;
+      ALTER TABLE cohort_exams ADD COLUMN assistant TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN assistant2 TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake1_date TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake1_time TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake2_date TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake2_time TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN exam_form TEXT NOT NULL DEFAULT 'oral';
+      CREATE INDEX idx_cohort_exams_group ON cohort_exams (cohort_id, stream_id, group_id);
+    `,
   }
 ]
 
