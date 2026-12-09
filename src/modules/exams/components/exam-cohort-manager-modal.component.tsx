@@ -124,7 +124,7 @@ export const ExamCohortManagerModal = ({
                   <th className="px-3 py-2 font-semibold">Էջ</th>
                   <th className="px-3 py-2 font-semibold">Բաժին</th>
                   <th className="px-3 py-2 font-semibold">Ուսուցում</th>
-                  <th className="w-10 px-3 py-2" />
+                  <th className="px-3 py-2 text-right font-semibold">Գործողություն</th>
                 </tr>
               </thead>
               <tbody>
@@ -147,9 +147,10 @@ export const ExamCohortManagerModal = ({
                         type="button"
                         aria-label={`Ջնջել «${cohort.name}»`}
                         onClick={() => setDeleteTarget(cohort)}
-                        className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-red-600 ring-1 ring-red-200 transition-colors hover:bg-red-600 hover:text-white hover:ring-red-600 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-600 dark:hover:text-white"
                       >
-                        <Trash2 className="size-4" />
+                        <Trash2 className="size-3.5" />
+                        Ջնջել
                       </button>
                     </td>
                   </tr>

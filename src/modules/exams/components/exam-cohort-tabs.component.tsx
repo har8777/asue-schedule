@@ -82,10 +82,10 @@ export const ExamCohortTabs = ({ cohorts, divisions, buildLink, onManage }: Exam
           <button
             type="button"
             onClick={onManage}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-600 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:bg-brand-950/40 dark:hover:text-brand-200"
           >
             <Settings2 className="size-3.5" />
-            Կառավարել էջերը
+            Կառավարել էջերը՝ ավելացնել / ջնջել
           </button>
         </div>
       )}
