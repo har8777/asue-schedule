@@ -1,6 +1,6 @@
 import { Eye, EyeOff, FileCheck2, Pencil, Plus, Upload } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
 import { Button, ButtonLink } from '../../common/components/button.component'
@@ -13,6 +13,8 @@ import { ForbiddenPage } from '../../common/pages/status.page'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { ScheduleHeader } from '../../schedule/components/schedule-header.component'
 import { ExamFormModal } from '../components/exam-form-modal.component'
+import { ExamCohortManagerModal } from '../components/exam-cohort-manager-modal.component'
+import { ExamCohortTabs } from '../components/exam-cohort-tabs.component'
 import { ExamImportModal } from '../components/exam-import-modal.component'
 import { OfficialExamTable } from '../components/official-exam-table.component'
 import { ExamExportMenu } from '../components/exam-schedule-export-menu.component'
@@ -41,12 +43,14 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   const { canEditFaculty } = useAuth()
   const toast = useToast()
   const { schedule, error, isLoading, reload, applyExam, removeExam } = useCohortExams(cohortId)
-  const { data: faculty } = useFaculty(schedule?.faculty.id)
+  const { data: faculty, reload: reloadFaculty } = useFaculty(schedule?.faculty.id)
+  const navigate = useNavigate()
   // Ադմինի բաժնում վերնագիրը ցույց է տալիս ընթացիկ ֆակուլտետի անունը
   useAdminHeaderLabel(isAdmin ? (schedule?.faculty.name ?? null) : undefined)
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Exam | null>(null)
   const [isImportOpen, setIsImportOpen] = useState(false)
+  const [isCohortManagerOpen, setIsCohortManagerOpen] = useState(false)
 
   useDocumentTitle(schedule ? `Քննագրաֆիկ — ${schedule.cohort.name}` : 'Քննագրաֆիկ')
 
@@ -96,7 +100,8 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
       <ScheduleHeader
         facultyName={examFaculty.name}
         cohortName={cohort.name}
-        cohorts={faculty?.cohorts ?? []}
+        // Ներդիրները նկարում է ExamCohortTabs-ը՝ փաթաթվող և բաժիններով խմբավորված
+        cohorts={[]}
         buildLink={buildLink}
         actions={
           <>
@@ -116,6 +121,17 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           </>
         }
       />
+
+      {faculty && (faculty.cohorts.length > 1 || canManage) && (
+        <div className="-mt-1 mb-4">
+          <ExamCohortTabs
+            cohorts={faculty.cohorts}
+            divisions={faculty.divisions}
+            buildLink={buildLink}
+            onManage={canManage ? () => setIsCohortManagerOpen(true) : undefined}
+          />
+        </div>
+      )}
 
       {isAdmin && !cohort.isPublished && (
         <div className="print-hidden mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm dark:bg-amber-950/40">
@@ -204,6 +220,27 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
             const courses = result.cohorts.length
             toast.success(`Ներմուծվեց ${created} քննություն՝ ${courses} կուրսում`)
             reload()
+          }}
+        />
+      )}
+
+      {faculty && canManage && (
+        <ExamCohortManagerModal
+          isOpen={isCohortManagerOpen}
+          facultyId={faculty.id}
+          facultyName={faculty.name}
+          cohorts={faculty.cohorts}
+          divisions={faculty.divisions}
+          currentCohortId={cohort.id}
+          onClose={() => setIsCohortManagerOpen(false)}
+          onChanged={(change) => {
+            void reloadFaculty()
+            // Ընթացիկ էջը ջնջվեց — տանում ենք հարևան էջ, որ դատարկ էկրան չմնա
+            if (change.kind === 'deleted' && change.cohort.id === cohort.id) {
+              const next = faculty.cohorts.find((item) => item.id !== cohort.id)
+              setIsCohortManagerOpen(false)
+              navigate(next ? buildLink(next.id) : APP_ROUTES.examsList, { replace: true })
+            }
           }}
         />
       )}
