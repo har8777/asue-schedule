@@ -175,16 +175,24 @@ export const ExamImportModal = ({ isOpen, faculty, onClose, onImported }: ExamIm
             <table className="w-full text-sm">
               <thead className="bg-slate-100 text-left text-xs dark:bg-slate-800">
                 <tr>
-                  <th className="px-3 py-2 font-semibold">Թերթ</th>
+                  <th className="px-3 py-2 font-semibold">Թերթ ֆայլում</th>
                   <th className="px-3 py-2 font-semibold">Տող</th>
-                  <th className="px-3 py-2 font-semibold">Կուրս</th>
+                  <th className="px-3 py-2 font-semibold">Ո՞ր էջի մեջ</th>
                 </tr>
               </thead>
               <tbody>
                 {workbook.sheets.map((sheet) => (
-                  <tr key={sheet.sheetName} className="border-t border-slate-200 dark:border-slate-800">
+                  <tr
+                    key={sheet.sheetName}
+                    className={cn(
+                      'border-t border-slate-200 dark:border-slate-800',
+                      !sheet.cohortId && 'bg-slate-50/80 dark:bg-slate-800/40',
+                    )}
+                  >
                     <td className="px-3 py-2">
-                      <span className="font-medium">{sheet.sheetName}</span>
+                      <span className={cn('font-medium', !sheet.cohortId && 'text-slate-400 dark:text-slate-500')}>
+                        {sheet.sheetName}
+                      </span>
                       {sheet.problems.length > 0 && (
                         <span className="mt-0.5 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
                           <TriangleAlert className="size-3 shrink-0" />
@@ -192,8 +200,15 @@ export const ExamImportModal = ({ isOpen, faculty, onClose, onImported }: ExamIm
                         </span>
                       )}
                     </td>
-                    <td className={cn('px-3 py-2 tabular-nums', sheet.rows.length === 0 && 'text-slate-400')}>
-                      {sheet.rows.length}
+                    <td className="px-3 py-2">
+                      <span
+                        className={cn('tabular-nums', (!sheet.cohortId || sheet.rows.length === 0) && 'text-slate-400')}
+                      >
+                        {sheet.rows.length}
+                      </span>
+                      {!sheet.cohortId && sheet.rows.length > 0 && (
+                        <span className="block text-xs text-slate-400">չի ներմուծվի</span>
+                      )}
                     </td>
                     <td className="px-3 py-2">
                       <SelectInput
@@ -234,7 +249,9 @@ export const ExamImportModal = ({ isOpen, faculty, onClose, onImported }: ExamIm
           )}
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Ֆայլում հանդիպող, բայց կայքում չգոյություն ունեցող հոսքերն ու խմբերը կստեղծվեն ինքնաշխատ։
+            Ձախ սյունակը ֆայլի թերթերն են, ոչ թե կայքի էջերը։ Թերթը, որի դիմաց «Բաց թողնել» է, կայքում
+            համապատասխան էջ չունի և չի ներմուծվի — ընտրեք էջը ցանկից, եթե ուզում եք ներմուծել։ Ֆայլում հանդիպող,
+            բայց կայքում չգոյություն ունեցող հոսքերն ու խմբերը կստեղծվեն ինքնաշխատ։
           </p>
         </div>
       )}
