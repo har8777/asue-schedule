@@ -5,8 +5,8 @@ import { useAuth } from '../../auth/auth.context'
 import { ErrorState, PageLoader } from '../../common/components/feedback.component'
 import { PageHeader } from '../../common/components/page-header.component'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
-import { CohortLinkGrid } from '../../faculties/components/cohort-link-grid.component'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
+import { ExamFacultyGrid } from '../components/exam-faculty-grid.component'
 import { useExamSummary } from '../hooks/use-exam-summary'
 
 /**
@@ -36,15 +36,19 @@ export const AdminExamsPage = () => {
             Քննագրաֆիկ
           </span>
         }
-        description="Ընտրեք կուրսը՝ քննությունները խմբագրելու համար։ Սևագիր կուրսերի քննագրաֆիկը հանրությանը չի երևում։"
+        description="Սեղմեք ֆակուլտետի անվան վրա՝ բոլոր կուրսերը տեսնելու համար, կամ ընտրեք կուրսը ուղիղ այստեղից։ Սևագիր կուրսերի քննագրաֆիկը հանրությանը չի երևում։"
       />
 
       {isLoading && !faculties && <PageLoader />}
       {error && <ErrorState message={error} onRetry={reload} />}
       {visibleFaculties && (
-        <CohortLinkGrid
+        <ExamFacultyGrid
           faculties={visibleFaculties}
+          buildFacultyLink={APP_ROUTES.admin.examsFaculty}
           buildLink={APP_ROUTES.admin.examsEditor}
+          facultyCount={(faculty) =>
+            faculty.cohorts.reduce((sum, cohort) => sum + (counts.get(cohort.id) ?? 0), 0)
+          }
           isDimmed={(cohort) => (counts.get(cohort.id) ?? 0) === 0}
           renderBadge={(cohort) => {
             const count = counts.get(cohort.id) ?? 0

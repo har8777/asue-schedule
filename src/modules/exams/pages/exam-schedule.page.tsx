@@ -92,9 +92,19 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
 
   return (
     <>
-      <nav className="print-hidden mb-3 text-sm">
-        <Link to={APP_ROUTES.examsList} className="font-semibold text-brand-600 hover:underline">
+      <nav className="print-hidden mb-3 flex flex-wrap items-center gap-1.5 text-sm">
+        <Link
+          to={isAdmin ? APP_ROUTES.admin.exams : APP_ROUTES.examsList}
+          className="font-semibold text-brand-600 hover:underline"
+        >
           ← Քննագրաֆիկ
+        </Link>
+        <span className="text-slate-300 dark:text-slate-600">/</span>
+        <Link
+          to={isAdmin ? APP_ROUTES.admin.examsFaculty(examFaculty.id) : APP_ROUTES.examsFaculty(examFaculty.id)}
+          className="font-semibold text-brand-600 hover:underline"
+        >
+          {examFaculty.name}
         </Link>
       </nav>
       <ScheduleHeader
@@ -239,7 +249,14 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
             if (change.kind === 'deleted' && change.cohort.id === cohort.id) {
               const next = faculty.cohorts.find((item) => item.id !== cohort.id)
               setIsCohortManagerOpen(false)
-              navigate(next ? buildLink(next.id) : APP_ROUTES.examsList, { replace: true })
+              navigate(
+                next
+                  ? buildLink(next.id)
+                  : isAdmin
+                    ? APP_ROUTES.admin.examsFaculty(faculty.id)
+                    : APP_ROUTES.examsFaculty(faculty.id),
+                { replace: true },
+              )
             }
           }}
         />
