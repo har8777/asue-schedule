@@ -16,6 +16,7 @@ import {
   toExamRecord,
   type ExamImportCohortResult,
   type ExamImportResult,
+  type ExamImportRow,
 } from './exams.import.ts'
 import type { ExamsRepository } from './exams.repository.ts'
 import type { CohortExams, Exam, ExamConflict, ExamLocation, ExamWithContext } from './exams.types.ts'
@@ -177,14 +178,25 @@ export class ExamsService {
     assertFacultyAccess(user, facultyId)
 
     const { mode, sheets } = parseExamImportInput(input)
-    const prepared = sheets.map((sheet) => {
+
+    // Մի քանի թերթ կարող է ուղղված լինել նույն էջին (օր.՝ մագիստրատուրայի
+    // 1,5-տարյա և 2-տարյա ծրագրերը)։ Տողերը միավորվում են, որպեսզի
+    // «փոխարինել» ռեժիմում երկրորդ թերթը չջնջի առաջինի ներմուծածը։
+    const merged = new Map<string, { cohort: Cohort; rows: ExamImportRow[] }>()
+    for (const sheet of sheets) {
       const cohort = this.cohorts.findById(sheet.cohortId)
       if (!cohort) throw badRequest(`Կուրսը չի գտնվել՝ ${sheet.cohortId}`)
       if (cohort.facultyId !== facultyId) throw badRequest(`«${cohort.name}»-ը այս ֆակուլտետի կուրսը չէ`)
-      if (sheet.rows.length > MAX_EXAMS_PER_COHORT) {
+      const entry = merged.get(cohort.id) ?? { cohort, rows: [] }
+      entry.rows.push(...sheet.rows)
+      merged.set(cohort.id, entry)
+    }
+
+    const prepared = [...merged.values()].map(({ cohort, rows }) => {
+      if (rows.length > MAX_EXAMS_PER_COHORT) {
         throw badRequest(`«${cohort.name}»՝ մեկ կուրսի համար առավելագույնը ${MAX_EXAMS_PER_COHORT} քննություն է`)
       }
-      return { cohort, sheet }
+      return { cohort, sheet: { cohortId: cohort.id, rows } }
     })
 
     return this.db.transaction(() => {

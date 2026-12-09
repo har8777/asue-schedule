@@ -165,6 +165,23 @@ describe('Քննագրաֆիկի ներմուծում', () => {
     assert.equal(response.body.cohorts.length, 2)
   })
 
+  it('նույն էջին ուղղված երկու թերթը միավորվում են', async () => {
+    const response = await api('POST', `/faculties/${facultyId}/exams/import`, {
+      mode: 'replace',
+      sheets: [
+        { cohortId, rows: [row({ subject: 'Առաջին թերթից' })] },
+        { cohortId, rows: [row({ subject: 'Երկրորդ թերթից', date: '2026-12-26' })] },
+      ],
+    })
+    assert.equal(response.status, 200, JSON.stringify(response.body))
+    assert.equal(response.body.cohorts.length, 1, 'Կուրսը մեկ անգամ է մշակվում')
+    assert.equal(response.body.totalCreated, 2)
+
+    const schedule = (await api('GET', `/cohorts/${cohortId}/exams`)).body
+    const subjects = schedule.exams.map((exam: any) => exam.subject).sort()
+    assert.deepEqual(subjects, ['Առաջին թերթից', 'Երկրորդ թերթից'], 'Երկրորդ թերթը չի ջնջում առաջինը')
+  })
+
   it('ուրիշ ֆակուլտետի կուրսը մերժվում է', async () => {
     const faculties = (await api('GET', '/faculties')).body
     const other = faculties.find((item: any) => item.id !== facultyId)

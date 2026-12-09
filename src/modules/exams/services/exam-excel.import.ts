@@ -34,28 +34,36 @@ export interface ParsedExamWorkbook {
 const normalize = (value: string): string => value.toLowerCase().replace(/[\s.]+/g, ' ').trim()
 
 /**
- * Թերթը կապվում է կուրսին երեք հատկանիշով՝ կուրսի անունը, ուսուցման ձևը և
- * աստիճանը (բակալավր/մագիստրատուրա)։ Աստիճանը կայքում առանձին դաշտ չէ, ուստի
- * կարդացվում է կուրսի և բաժնի անուններից։
+ * Թերթը կապվում է կուրսին երեք հատկանիշով՝ ուսուցման ձևը, աստիճանը
+ * (բակալավր/մագիստրատուրա) և կուրսի անունը։
+ *
+ * Ուսուցման ձևը և աստիճանը **պարտադիր** են. կայքում կուրսերը կոչվում են
+ * «Հեռակա 1-ին կուրս», իսկ թերթում՝ «Հեռակա բակ. 1-ին կուրս», ուստի միայն
+ * անունով համեմատելիս հեռակա թերթը կընկներ առկա «1-ին կուրս» էջի մեջ։
+ * Երբ վստահ համընկեցում չկա, վերադարձվում է դատարկ՝ էջը ընտրվում է ձեռքով։
  */
 export const matchCohort = (sheet: ParsedExamSheet, cohorts: Cohort[], divisionNames: Map<string, string>): string => {
-  const courseKey = normalize(sheet.courseName)
-  if (!courseKey) return ''
-
-  const candidates = cohorts.filter((cohort) => normalize(cohort.name) === courseKey)
-  if (candidates.length === 0) return ''
-  if (candidates.length === 1) return candidates[0]!.id
-
-  const byStudyForm = sheet.studyForm
-    ? candidates.filter((cohort) => cohort.studyForm === sheet.studyForm)
-    : candidates
-  const pool = byStudyForm.length > 0 ? byStudyForm : candidates
-  if (pool.length === 1) return pool[0]!.id
-
   const isMaster = (cohort: Cohort): boolean =>
     /մագ/iu.test(`${cohort.name} ${cohort.divisionId ? (divisionNames.get(cohort.divisionId) ?? '') : ''}`)
-  const byDegree = sheet.degree ? pool.filter((cohort) => isMaster(cohort) === (sheet.degree === 'master')) : pool
-  return (byDegree.length > 0 ? byDegree : pool)[0]!.id
+
+  let pool = sheet.studyForm ? cohorts.filter((cohort) => cohort.studyForm === sheet.studyForm) : [...cohorts]
+  if (sheet.degree) pool = pool.filter((cohort) => isMaster(cohort) === (sheet.degree === 'master'))
+  if (pool.length === 0) return ''
+
+  const courseKey = normalize(sheet.courseName)
+  if (courseKey) {
+    const exact = pool.filter((cohort) => normalize(cohort.name) === courseKey)
+    if (exact.length === 1) return exact[0]!.id
+
+    // «Հեռակա 1-ին կուրս» պարունակում է «1-ին կուրս»-ը. ամենակարճը ամենաքիչ
+    // ավելորդ բառ ունեցողն է, ուստի ամենահարմարը
+    const contains = pool.filter((cohort) => normalize(cohort.name).includes(courseKey))
+    if (contains.length > 0) return [...contains].sort((a, b) => a.name.length - b.name.length)[0]!.id
+  }
+
+  // Մագիստրատուրան հաճախ մեկ էջ է՝ առանց կուրսի համարի («Հեռակա մագիստրատուրա»)
+  if (sheet.degree === 'master' && pool.length === 1) return pool[0]!.id
+  return ''
 }
 
 /** Կարդում է ամբողջ ֆայլը՝ բոլոր թերթերով։ */
