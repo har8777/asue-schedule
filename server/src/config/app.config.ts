@@ -15,6 +15,8 @@ export const APP_CONFIG = {
   port: readNumber(process.env.PORT, 4000),
   host: process.env.HOST ?? '0.0.0.0',
   isProduction: process.env.NODE_ENV === 'production',
+  /** Սխալի մանրամասները հաճախորդին ուղարկվում են միայն այս ռեժիմում։ */
+  isDevelopment: process.env.NODE_ENV === 'development',
   /** true, եթե սերվերը աշխատում է reverse proxy-ի (nginx) հետևում և պետք է վստահել X-Forwarded-For-ին։ */
   trustProxy: process.env.TRUST_PROXY === 'true',
   databaseFile: resolve(process.env.DATABASE_FILE ?? './data/schedule.db'),

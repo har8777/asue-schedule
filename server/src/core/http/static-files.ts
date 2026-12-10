@@ -28,7 +28,7 @@ export class StaticFiles {
     this.isEnabled = existsSync(join(this.rootDir, 'index.html'))
   }
 
-  serve(path: string, res: ServerResponse, method = 'GET'): void {
+  serve(path: string, res: ServerResponse, method = 'GET', securityHeaders: Record<string, string> = {}): void {
     const resolved = this.resolveFile(path)
     // SPA fallback-ը վերաբերում է միայն էջերին (առանց ընդարձակման կամ .html)։
     // Բացակայող /assets/... ֆայլի համար index.html վերադարձնելը կթաքցներ թերի
@@ -55,6 +55,7 @@ export class StaticFiles {
     }
 
     res.writeHead(200, {
+      ...securityHeaders,
       'Content-Type': CONTENT_TYPES[extension] ?? 'application/octet-stream',
       'Content-Length': String(size),
       'X-Content-Type-Options': 'nosniff',
@@ -93,9 +94,17 @@ export class StaticFiles {
     } catch {
       return null
     }
+    // NUL-ը ճանապարհում կտրում է տողը ցածր մակարդակի կանչերում
+    if (decoded.includes('\0')) return null
     const safePath = normalize(decoded).replace(/^(\.\.[/\\])+/, '')
-    const candidate = join(this.rootDir, safePath)
-    if (!candidate.startsWith(this.rootDir)) return null
+    const candidate = normalize(join(this.rootDir, safePath))
+    /**
+     * Պարզապես `startsWith(rootDir)`-ը բավարար չէ. «/app/dist» արմատի դեպքում
+     * «/app/dist-backup/...»-ը նույնպես կանցներ։ Ուստի պահանջում ենք կա՛մ ճիշտ
+     * արմատը, կա՛մ արմատ + բաժանարար։
+     */
+    const root = this.rootDir.endsWith(sep) ? this.rootDir.slice(0, -1) : this.rootDir
+    if (candidate !== root && !candidate.startsWith(root + sep)) return null
     try {
       if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
     } catch {

@@ -176,6 +176,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     maxBodyBytes: config.maxBodyBytes,
     staticFiles,
     isProduction: config.isProduction,
+    isDevelopment: config.isDevelopment,
     trustProxy: config.trustProxy,
   })
 

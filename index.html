@@ -12,22 +12,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Ակադեմիական դասացուցակ</title>
-    <script>
-      // Մութ թեման կիրառվում է մինչև React-ի բեռնումը, որպեսզի էջը չթարթի
-      try {
-        var rawTheme = localStorage.getItem('asue.theme')
-        var theme = null
-        if (rawTheme) {
-          try {
-            theme = JSON.parse(rawTheme)
-          } catch (parseError) {
-            theme = rawTheme
-          }
-        }
-        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-        if (theme === 'dark' || (!theme && prefersDark)) document.documentElement.classList.add('dark')
-      } catch (e) {}
-    </script>
+    <!-- Թեման կիրառվում է մինչև React-ը. առանձին ֆայլ է՝ CSP-ն inline սկրիպտ չի թույլատրում -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
