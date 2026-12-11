@@ -10,18 +10,18 @@ import type { Cohort } from '../../schedule/schedule.types'
 import {
   EXAM_CELL_LABELS,
   examCellValue,
+  examDaysOfSameStudents,
   isExamDateField,
   isExamStaffField,
   isExamTimeField,
   lecturerSuggestions,
-  scheduledDatesOf,
   toExamPayload,
   type ExamCellField,
 } from '../exams.cells'
 import { EXAM_FORMS, EXAM_FORM_LABELS, EXAM_KINDS, EXAM_KIND_LABELS, type ExamForm, type ExamKind } from '../exams.constants'
 import { formatOfficialDate } from '../exams.official'
 import { examsRequests } from '../exams.requests'
-import type { Exam, ExamConflict, ExamConflictDetails, ExamPayload, SubjectLecturers } from '../exams.types'
+import type { Exam, ExamConflict, ExamConflictDetails, ExamPayload, ExamRules, SubjectLecturers } from '../exams.types'
 import { isRealExamDate } from '../exams.utils'
 import { ExamConflictList } from './exam-conflict-list.component'
 
@@ -35,9 +35,11 @@ interface ExamCellEditorModalProps {
   cohort: Cohort
   /** null՝ պատուհանը փակ է։ */
   target: ExamCellTarget | null
-  /** Կուրսի բոլոր տողերը՝ նույն հոսքի նույն առարկայի օրերը ցույց տալու համար։ */
+  /** Կուրսի բոլոր տողերը՝ նույն ուսանողների մյուս քննությունների օրերը ցույց տալու համար։ */
   exams: Exam[]
   subjectLecturers: SubjectLecturers[]
+  /** Կուրսի կանոնները (առկա բակալավրիատ՝ մեկ օր հանգիստ քննությունների միջև)։ */
+  rules?: ExamRules
   onClose: () => void
   onSaved: (exam: Exam) => void
   /** Բացում է ամբողջ տողի ձևը (բոլոր դաշտերը և ջնջելը)։ */
@@ -122,6 +124,7 @@ export const ExamCellEditorModal = ({
   target,
   exams,
   subjectLecturers,
+  rules,
   onClose,
   onSaved,
   onOpenRow,
@@ -252,7 +255,7 @@ export const ExamCellEditorModal = ({
       )
     }
     if (isExamDateField(field)) {
-      const taken = scheduledDatesOf(exams, exam, field)
+      const taken = examDaysOfSameStudents(exams, exam, field, rules)
       return (
         <div className="flex flex-col gap-3">
           <FormField label={EXAM_CELL_LABELS[field]} hint="Դատարկ թողնելիս վանդակը մաքրվում է">
@@ -260,8 +263,8 @@ export const ExamCellEditorModal = ({
           </FormField>
           {taken.length > 0 && (
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-              Նույն հոսքում այս առարկան արդեն նշանակված է՝ <b>{taken.map(formatOfficialDate).join(', ')}</b>։ Դրանց նախորդ և
-              հաջորդ օրերը փակ են՝ պետք է առնվազն մեկ օր հանգիստ։ Նույն օրը թույլատրվում է։
+              Այս ուսանողները արդեն քննություն ունեն՝ <b>{taken.map(formatOfficialDate).join(', ')}</b>։ Այդ օրերը և դրանց
+              նախորդ ու հաջորդ օրերը փակ են՝ քննությունների միջև պետք է լինի առնվազն մեկ օր հանգիստ։
             </p>
           )}
         </div>

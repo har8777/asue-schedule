@@ -41,10 +41,19 @@ export interface CohortExams {
   exams: Exam[]
   /** Դասացուցակում յուրաքանչյուր առարկան դասավանդողները՝ ձևի առաջարկների համար։ */
   subjectLecturers?: SubjectLecturers[]
+  /** Կուրսի կանոնները՝ վանդակի պատուհանի հուշումների համար (ստուգումը սերվերում է)։ */
+  rules?: ExamRules
   /** Հաստատման շղթայի քայլը։ */
   status: ExamStatus
   /** Այս օգտատերը կարո՞ղ է հիմա խմբագրել տողերը (կախված է քայլից և դերից)։ */
   canEdit: boolean
+}
+
+export interface ExamRules {
+  /** Առկա բակալավրիատ՝ մեկ օր հանգիստ նույն ուսանողների բոլոր քննությունների միջև։ */
+  restDays: boolean
+  /** Ընտրովի առարկաները՝ առարկայի բանալի → ընտրովի խմբի կոդ («կ5»)։ */
+  electiveGroups: Record<string, string>
 }
 
 export interface SubjectLecturers {

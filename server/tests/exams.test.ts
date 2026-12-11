@@ -22,6 +22,8 @@ let financeToken = ''
 let managementToken = ''
 let financeCohortId = ''
 let financeCohortName = ''
+/** Ֆինանսների 1-ին կուրսի հոսքերը. դասախոսը նույն ժամին կարող է լինել միայն նույն հոսքում։ */
+let financeStreamIds: string[] = []
 let financeSecondCohortId = ''
 let managementCohortId = ''
 
@@ -97,6 +99,7 @@ before(async () => {
   const finance = (await api('GET', '/faculties/finance')).body
   financeCohortId = finance.cohorts[0].id
   financeCohortName = finance.cohorts[0].name
+  financeStreamIds = finance.cohorts[0].settings.streams.map((stream: any) => stream.id)
   financeSecondCohortId = finance.cohorts[1].id
   managementCohortId = (await api('GET', '/faculties/management')).body.cohorts[0].id
 })
@@ -229,9 +232,13 @@ describe('Քննագրաֆիկ', () => {
   })
 
   it('մերժում է դասախոսի և լսարանի կրկնությունը նույն ժամին', async () => {
+    // Առկա բակալավրիատ. նույն ուսանողները նույն օրը երկու քննություն չեն ունենում,
+    // ուստի համընկնող քննությունները ուրիշ հոսքում են
+    const [firstStream, otherStream] = financeStreamIds
     const base = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: firstStream,
         subject: 'Միկրոտնտեսագիտություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '201',
@@ -245,6 +252,7 @@ describe('Քննագրաֆիկ', () => {
     const sameLecturer = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Մակրոտնտեսագիտություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '305',
@@ -253,7 +261,7 @@ describe('Քննագրաֆիկ', () => {
         endTime: '11:00',
       }),
     })
-    assert.equal(sameLecturer.status, 409, 'Նույն դասախոսը համընկնող ժամին չի թույլատրվում')
+    assert.equal(sameLecturer.status, 409, 'Նույն դասախոսը համընկնող ժամին ուրիշ հոսքում չի թույլատրվում')
     assert.ok(
       sameLecturer.body.details.conflicts.some((conflict: any) => conflict.kind === 'lecturer'),
       'Պատասխանը պետք է պարունակի դասախոսի բախումը',
@@ -264,6 +272,7 @@ describe('Քննագրաֆիկ', () => {
     const sameRoom = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Վիճակագրություն',
         lecturer: 'Դ. Դանիելյան',
         room: '201',
@@ -291,6 +300,7 @@ describe('Քննագրաֆիկ', () => {
     const later = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Ֆինանսական վերլուծություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '201',
@@ -304,6 +314,7 @@ describe('Քննագրաֆիկ', () => {
     const updateIntoConflict = await api('PATCH', `/cohorts/${financeCohortId}/exams/${later.body.id}`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Ֆինանսական վերլուծություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '201',
@@ -469,8 +480,9 @@ describe('Քննագրաֆիկի ցանկը (summary)', () => {
     const publicCohortId = financeSecondCohortId
     db.run('DELETE FROM cohort_exams WHERE cohort_id = ?', publicCohortId)
     for (const [date, room, lecturer] of [
+      // Նույն ուսանողների քննությունների միջև մեկ օր հանգիստ է
       ['2027-03-01', '501', 'Լ. Լազարյան'],
-      ['2027-03-02', '502', 'Լ. Լազարյան'],
+      ['2027-03-03', '502', 'Լ. Լազարյան'],
     ] as const) {
       const saved = await api('POST', `/cohorts/${publicCohortId}/exams`, {
         token: financeToken,

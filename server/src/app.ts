@@ -114,6 +114,8 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     changeLogRepository,
     lessonsRepository,
     examApprovalsRepository,
+    divisionsRepository,
+    curriculumRepository,
   )
   /** Պլանի ընթացիկ կիսամյակի առարկաները (քննագրաֆիկը կազմվում է հենց դրա համար)։ */
   const activeSubjects = (content: PlanContent | null): string[] => {

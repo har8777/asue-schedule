@@ -7,6 +7,9 @@ import type { ChangeLogAction } from '../change-log/change-log.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
 import type { CohortsRepository } from '../cohorts/cohorts.repository.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
+import { isLanguageSubject, planGroupCode } from '../curriculum/curriculum.constants.ts'
+import type { CurriculumRepository } from '../curriculum/curriculum.repository.ts'
+import type { DivisionsRepository } from '../divisions/divisions.repository.ts'
 import { assertCanEditExams, canEditExams, canViewExams } from '../exam-approvals/exam-approvals.policy.ts'
 import type { ExamApprovalsRepository } from '../exam-approvals/exam-approvals.repository.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
@@ -25,6 +28,18 @@ import {
 } from './exams.import.ts'
 import { examSubjectKey, examSubjectName, looseSubjectKey } from './exams.plan.ts'
 import type { ExamsRepository } from './exams.repository.ts'
+import {
+  CREDIT_GAP_MINUTES,
+  EXAM_REST_DAYS,
+  electiveGroupOf,
+  electiveStaff,
+  groupStaff,
+  inSameStream,
+  isFullTimeBachelor,
+  isSameAssessment,
+  minutesOf,
+  sharesStudents,
+} from './exams.rules.ts'
 import type { CohortExams, Exam, ExamConflict, ExamLocation, ExamWithContext } from './exams.types.ts'
 import { parseExamInput, timesOverlap } from './exams.validation.ts'
 
@@ -77,12 +92,15 @@ const dayNumber = (date: string): number => Date.parse(`${date}T00:00:00Z`) / 86
 /** YYYY-MM-DD → DD.MM.YYYY՝ հաղորդագրությունների համար։ */
 const displayDate = (date: string): string => date.split('-').reverse().join('.')
 
-/** Տողի ամսաթվերը՝ քննությունը և երկու լուծարքը, իրենց անվանումներով։ */
-const EXAM_DATE_FIELDS = [
-  { field: 'date', label: 'քննությունը/ստուգարքը' },
-  { field: 'retake1Date', label: '1-ին լուծարքը' },
-  { field: 'retake2Date', label: '2-րդ լուծարքը' },
-] as const
+/** Ում է վերաբերում տողը՝ հաղորդագրությունների համար («2-րդ խումբ», հոսքի անունը կամ ամբողջ կուրսը)։ */
+const unitLabel = (cohort: Cohort, exam: Pick<Exam, 'streamId' | 'groupId'>): string => {
+  const group = groupNameOf(cohort, exam.streamId, exam.groupId)
+  if (group) return `${group} խումբ`
+  return streamNameOf(cohort, exam.streamId) ?? 'ամբողջ կուրսը'
+}
+
+/** Դասացուցակից լրացվող սյունակները։ */
+type ExamStaff = Pick<Exam, 'lecturer' | 'assistant' | 'assistant2'>
 
 /** Զբաղված քննությունների առարկաներն ու կուրսերը՝ հաղորդագրության համար։ */
 const describeConflicts = (conflicts: ExamConflict[]): string => {
@@ -107,6 +125,8 @@ export class ExamsService {
   private readonly changeLog: ChangeLogRepository
   private readonly lessons: LessonsRepository
   private readonly approvals: ExamApprovalsRepository
+  private readonly divisions: DivisionsRepository
+  private readonly plans: CurriculumRepository
 
   constructor(
     db: Database,
@@ -116,9 +136,13 @@ export class ExamsService {
     changeLog: ChangeLogRepository,
     lessons: LessonsRepository,
     approvals: ExamApprovalsRepository,
+    divisions: DivisionsRepository,
+    plans: CurriculumRepository,
   ) {
     this.lessons = lessons
     this.approvals = approvals
+    this.divisions = divisions
+    this.plans = plans
     this.db = db
     this.exams = exams
     this.cohorts = cohorts
@@ -132,6 +156,33 @@ export class ExamsService {
     const faculty = this.faculties.findById(cohort.facultyId)
     if (!faculty) throw notFound('Ֆակուլտետը չի գտնվել')
     return { cohort, faculty }
+  }
+
+  /** Առկա բակալավրիատի կուրս է՞. քննագրաֆիկի կանոնները (`exams.rules.ts`) միայն նրան են վերաբերում։ */
+  private isBachelor(cohort: Cohort): boolean {
+    const division = cohort.divisionId ? this.divisions.findById(cohort.divisionId) : null
+    return isFullTimeBachelor(cohort, division?.name ?? '')
+  }
+
+  /**
+   * Կուրսի **ընտրովի** առարկաները՝ առարկայի բանալի → ընտրովի խմբի կոդ («կ5»)։
+   * Կոդը գալիս է հաստատված ուսումնական պլանից և դասացուցակից («Առարկա /կ5»).
+   * քննագրաֆիկում առարկան գրվում է առանց կոդի, ուստի կապը վերականգնվում է այստեղ։
+   * Օտար լեզուները ընտրովի չեն՝ քննագրաֆիկում մեկ առարկա են։
+   */
+  private electiveGroups(cohortId: string): Map<string, string> {
+    const result = new Map<string, string>()
+    const add = (subject: string): void => {
+      const group = planGroupCode(subject)
+      if (!group || isLanguageSubject(subject)) return
+      const key = examSubjectKey(subject)
+      if (key && !result.has(key)) result.set(key, group)
+    }
+    for (const item of this.plans.findByCohort(cohortId)?.published?.subjects ?? []) add(item.subject)
+    for (const lesson of this.lessons.findByCohort(cohortId)) {
+      for (const part of lesson.parts) add(part.subject)
+    }
+    return result
   }
 
   /**
@@ -161,6 +212,7 @@ export class ExamsService {
       cohort,
       exams: this.exams.findByCohort(cohortId),
       subjectLecturers: this.subjectLecturers(cohortId),
+      rules: { restDays: this.isBachelor(cohort), electiveGroups: Object.fromEntries(this.electiveGroups(cohortId)) },
       status,
       canEdit: canEditExams(user, faculty.id, status),
     }
@@ -213,20 +265,41 @@ export class ExamsService {
   }
 
   /**
-   * «Դասախոս» և «Սեմինարավար» դաշտերը՝ դասացուցակից. հոսքում այս առարկայի
-   * համար **առաջինը նշված դասախոսը** գրվում է «Դասախոս» սյունակում,
-   * **երկրորդը**՝ «Սեմինարավար»։ Երբ դասավանդողը մեկն է, նա և՛ դասախոսն է, և՛
-   * սեմինարավարը. պաշտոնական քննագրաֆիկում այդ դեպքում երկու սյունակում էլ
-   * նույն անունն է։ Սա միայն նախնական լրացում է՝ վանդակը փոխվում է ընտրությամբ։
+   * «Դասախոս» և «Սեմինարավար» սյունակները՝ դասացուցակից։ Սա միայն նախնական
+   * լրացում է՝ վանդակը հետո փոխվում է ընտրությամբ։
+   *
+   * **Առկա բակալավրիատ.** դասախոսը միշտ հոսքում առաջինը նշվածն է (Ա), իսկ
+   * սեմինարավարները բաշխվում են ըստ հոսքի խմբերի (տե՛ս `groupStaff`)։ Ընտրովի
+   * առարկայի դասավանդողները գրվում են դասացուցակի հերթականությամբ՝ երեք
+   * սյունակում, բոլոր խմբերում նույն ձևով (տե՛ս `electiveStaff`)։
+   *
+   * **Մյուս կուրսերը** (հեռակա, մագիստրատուրա). առաջինը «Դասախոս», երկրորդը
+   * «Սեմինարավար». մեկ դասավանդողի դեպքում երկու սյունակում էլ նա է։
    */
-  private static staffFromSchedule(
-    lecturers: Map<string, string[]>,
-    streamId: string | null,
-    subject: string,
-  ): Pick<Exam, 'lecturer' | 'assistant'> {
-    const names = streamId ? (lecturers.get(`${streamId}::${looseSubjectKey(subject)}`) ?? []) : []
-    const lecturer = names[0] ?? ''
-    return { lecturer, assistant: names[1] ?? lecturer }
+  private staffFromSchedule(
+    cohort: Cohort,
+    schedule: { isBachelor: boolean; lecturers: Map<string, string[]>; electives: Map<string, string> },
+    exam: Pick<Exam, 'streamId' | 'groupId' | 'subject'>,
+  ): ExamStaff {
+    const names = exam.streamId ? (schedule.lecturers.get(`${exam.streamId}::${looseSubjectKey(exam.subject)}`) ?? []) : []
+    if (!schedule.isBachelor) {
+      const lecturer = names[0] ?? ''
+      return { lecturer, assistant: names[1] ?? lecturer, assistant2: '' }
+    }
+    if (electiveGroupOf(schedule.electives, exam.subject) !== null) return electiveStaff(names)
+    const groups = cohort.settings.streams.find((stream) => stream.id === exam.streamId)?.groups ?? []
+    const index = groups.findIndex((group) => group.id === exam.groupId)
+    // Առանց խմբի տողը հոսքի ընդհանուր տողն է՝ լրացվում է մեկ խմբի պես
+    return { ...groupStaff(names, index, index === -1 ? 0 : groups.length), assistant2: '' }
+  }
+
+  /** Դասացուցակի տվյալները՝ մեկ անգամ կարդացված կուրսի բոլոր տողերի համար։ */
+  private scheduleOf(cohort: Cohort): { isBachelor: boolean; lecturers: Map<string, string[]>; electives: Map<string, string> } {
+    return {
+      isBachelor: this.isBachelor(cohort),
+      lecturers: this.lecturersByStream(cohort.id),
+      electives: this.electiveGroups(cohort.id),
+    }
   }
 
   /**
@@ -240,12 +313,15 @@ export class ExamsService {
     if (this.approvals.statusOf(cohortId) !== 'draft') return 0
     const empty = this.exams.findByCohort(cohortId).filter((exam) => !exam.lecturer && !exam.assistant)
     if (empty.length === 0) return 0
-    const lecturers = this.lecturersByStream(cohortId)
+    const cohort = this.cohorts.findById(cohortId)
+    if (!cohort) return 0
+    const schedule = this.scheduleOf(cohort)
     let filled = 0
     for (const exam of empty) {
-      const staff = ExamsService.staffFromSchedule(lecturers, exam.streamId, exam.subject)
+      const staff = this.staffFromSchedule(cohort, schedule, exam)
       if (!staff.lecturer) continue
-      this.exams.update({ ...exam, ...staff })
+      // Ձեռքով գրված երկրորդ սեմինարավարը չի փոխվում
+      this.exams.update({ ...exam, ...staff, assistant2: exam.assistant2 || staff.assistant2 })
       filled += 1
     }
     return filled
@@ -259,8 +335,8 @@ export class ExamsService {
    *   պաշտոնական ձևում)։ Եթե կուրսը խմբերի բաժանված չէ՝ մեկ տող ամեն հոսքի համար։
    * - Առարկայի անունը գրվում է քննագրաֆիկի ձևով (տե՛ս `examSubjectName`).
    *   օտար լեզվի տարբերակները մեկ առարկա են։
-   * - «Դասախոս»-ը և «Սեմինարավար»-ը լրացվում են դասացուցակից (առաջին և
-   *   երկրորդ դասախոսը). օրը, ժամը և լուծարքները մնում են դատարկ՝ լրացվում են հետո։
+   * - «Դասախոս»-ը և «Սեմինարավար»-ը լրացվում են դասացուցակից (տե՛ս
+   *   `staffFromSchedule`). օրը, ժամը և լուծարքները մնում են դատարկ՝ լրացվում են հետո։
    * - Առարկան, որն **արդեն կա այս կուրսի քննագրաֆիկում** (թեկուզ մեկ տողով),
    *   չի դիպչվում. նոր տողեր չեն ավելանում և եղածը չի փոխվում։ Պաշտոնական
    *   քննագրաֆիկում դասախոսական առարկան գրվում է մեկ անգամ, ոչ թե ամեն խմբի
@@ -293,7 +369,7 @@ export class ExamsService {
       const key = looseSubjectKey(exam.subject)
       if (!formOf.has(key)) formOf.set(key, exam.form)
     }
-    const lecturers = this.lecturersByStream(cohort.id)
+    const schedule = this.scheduleOf(cohort)
 
     let count = existing.length
     let created = 0
@@ -310,8 +386,7 @@ export class ExamsService {
           streamId: unit.streamId,
           groupId: unit.groupId,
           subject,
-          ...ExamsService.staffFromSchedule(lecturers, unit.streamId, subject),
-          assistant2: '',
+          ...this.staffFromSchedule(cohort, schedule, { ...unit, subject }),
           room: '',
           date: '',
           startTime: '',
@@ -443,8 +518,8 @@ export class ExamsService {
     }
 
     const exam: Exam = { id: createId(), cohortId, ...parsed, updatedAt: nowIso(), updatedBy: user.id }
-    this.assertRestDays(cohort, exam, null)
-    this.assertNoConflicts({
+    this.assertStudentRules(cohort, exam, null)
+    this.assertNoConflicts(cohort, null, {
       ...exam,
       facultyId: faculty.id,
       facultyName: faculty.name,
@@ -467,8 +542,8 @@ export class ExamsService {
     if (!existing || existing.cohortId !== cohortId) throw notFound('Քննությունը չի գտնվել')
 
     const exam: Exam = { ...existing, ...parseExamInput(cohort, input), updatedAt: nowIso(), updatedBy: user.id }
-    this.assertRestDays(cohort, exam, existing)
-    this.assertNoConflicts({
+    this.assertStudentRules(cohort, exam, existing)
+    this.assertNoConflicts(cohort, existing, {
       ...exam,
       facultyId: faculty.id,
       facultyName: faculty.name,
@@ -583,59 +658,84 @@ export class ExamsService {
   }
 
   /**
-   * **Մեկ օր հանգիստ։** Նույն հոսքում նույն առարկայի քննությունը, ստուգարքը և
-   * լուծարքները չեն կարող լինել իրար հաջորդող օրերին. եթե ամսի 15-ին նշանակված
-   * է, ապա 14-ը և 16-ը փակ են։ Նույն օրը թույլատրվում է (մեկ առարկան նույն օրը
-   * հանձնում են հոսքի մի քանի խմբեր), ինչպես և մեկ և ավելի օր ընդմիջումը։
+   * Ուսանողների կանոնները՝ **առկա բակալավրիատի** համար։
    *
-   * Ստուգվում են միայն **հենց հիմա փոխվող** ամսաթվերը, որպեսզի ներմուծված
+   * **Մեկ օր հանգիստ.** նույն ուսանողների բոլոր քննությունների միջև պետք է
+   * լինի առնվազն մեկ օր. եթե ամսի 15-ին քննություն կա, ապա 14-ին, 15-ին և 16-ին
+   * ուրիշ քննություն չի նշանակվում։ Վերաբերում է միայն «Քննություն» տեսակի
+   * տողերի քննության օրվան. ստուգարքների և լուծարքների համար կանոն չկա։
+   *
+   * **30 րոպե.** նույն օրը նույն խմբի ստուգարքների սկզբի ժամերի միջև պետք է
+   * լինի առնվազն 30 րոպե։
+   *
+   * Երկու կանոնն էլ համեմատում են **տարբեր** ստուգումները. նույն առարկան
+   * (հոսքի մյուս խմբերի տողերը) և նույն ընտրովի խմբի առարկաները, որոնք
+   * նշանակվում են նույն օրը նույն ժամին, իրար հետ չեն համեմատվում։
+   *
+   * Ստուգվում է միայն **հենց հիմա փոխվող** օրը/ժամը, որպեսզի ներմուծված
    * պաշտոնական տողում, օրինակ, դասախոսը փոխելը չարգելվի հին ամսաթվի պատճառով։
    */
-  private assertRestDays(cohort: Cohort, exam: Exam, previous: Exam | null): void {
-    if (!exam.streamId) return
+  private assertStudentRules(cohort: Cohort, exam: Exam, previous: Exam | null): void {
+    if (!exam.date || (exam.kind !== 'exam' && exam.kind !== 'credit')) return
+    if (exam.kind === 'credit' && !exam.startTime) return
     const subjectKey = looseSubjectKey(exam.subject)
-    const isMoved =
-      previous === null || previous.streamId !== exam.streamId || looseSubjectKey(previous.subject) !== subjectKey
-    const changed = EXAM_DATE_FIELDS.filter(({ field }) => exam[field] && (isMoved || previous[field] !== exam[field]))
-    if (changed.length === 0) return
+    const isUnchanged =
+      previous !== null &&
+      previous.kind === exam.kind &&
+      previous.date === exam.date &&
+      (exam.kind === 'exam' || previous.startTime === exam.startTime) &&
+      previous.streamId === exam.streamId &&
+      previous.groupId === exam.groupId &&
+      looseSubjectKey(previous.subject) === subjectKey
+    if (isUnchanged || !this.isBachelor(cohort)) return
 
-    const scheduled: { date: string; label: string; groupName: string | null; examId: string; field: string }[] = []
-    const siblings = this.exams
+    const electives = this.electiveGroups(cohort.id)
+    // Նույն ուսանողների մյուս ստուգումները՝ նույն տեսակի (քննություն կամ ստուգարք)
+    const others = this.exams
       .findByCohort(cohort.id)
-      .filter((item) => item.id !== exam.id && item.streamId === exam.streamId && looseSubjectKey(item.subject) === subjectKey)
-    for (const item of [...siblings, exam]) {
-      for (const { field, label } of EXAM_DATE_FIELDS) {
-        if (!item[field]) continue
-        scheduled.push({
-          date: item[field],
-          label,
-          groupName: groupNameOf(cohort, item.streamId, item.groupId),
-          examId: item.id,
-          field,
-        })
-      }
+      .filter(
+        (item) =>
+          item.id !== exam.id &&
+          item.kind === exam.kind &&
+          Boolean(item.date) &&
+          sharesStudents(item, exam) &&
+          !isSameAssessment(electives, item.subject, exam.subject),
+      )
+
+    if (exam.kind === 'exam') {
+      const day = dayNumber(exam.date)
+      const busy = others.find((item) => Math.abs(dayNumber(item.date) - day) <= EXAM_REST_DAYS)
+      if (!busy) return
+      throw badRequest(
+        `«${exam.subject}». այս ուսանողները ${displayDate(busy.date)}-ին ունեն «${busy.subject}» քննությունը (${unitLabel(cohort, busy)}), ` +
+          `ուստի ${displayDate(exam.date)}-ը չի թույլատրվում. քննությունների միջև պետք է լինի առնվազն մեկ օր հանգիստ։ Ընտրեք այլ օր։`,
+      )
     }
 
-    for (const { field } of changed) {
-      const day = dayNumber(exam[field])
-      const neighbour = scheduled.find(
-        (item) => !(item.examId === exam.id && item.field === field) && Math.abs(dayNumber(item.date) - day) === 1,
-      )
-      if (!neighbour) continue
-      const where = neighbour.groupName ? ` (${neighbour.groupName} խումբ)` : ''
-      throw badRequest(
-        `«${exam.subject}». նույն հոսքում այս առարկայի ${neighbour.label}${where} նշանակված է ${displayDate(neighbour.date)}-ին, ` +
-          `ուստի ${displayDate(exam[field])}-ը չի թույլատրվում՝ պետք է առնվազն մեկ օր հանգիստ։ ` +
-          'Ընտրեք նույն օրը կամ առնվազն մեկ օր ընդմիջումով։',
-      )
-    }
+    const start = minutesOf(exam.startTime)
+    const close = others.find(
+      (item) =>
+        item.date === exam.date && Boolean(item.startTime) && Math.abs(minutesOf(item.startTime) - start) < CREDIT_GAP_MINUTES,
+    )
+    if (!close) return
+    throw badRequest(
+      `«${exam.subject}». այս ուսանողները ${displayDate(exam.date)}-ին ժամը ${close.startTime}-ին ունեն «${close.subject}» ստուգարքը (${unitLabel(cohort, close)}). ` +
+        `նույն օրվա ստուգարքների միջև պետք է լինի առնվազն ${CREDIT_GAP_MINUTES} րոպե։ Ընտրեք այլ ժամ։`,
+    )
   }
 
   /**
    * Նույն ֆակուլտետում նույն դասախոսը կամ նույն լսարանը չի կարող լինել երկու
    * համընկնող քննության։ Բախումը մերժվում է 409-ով՝ ցուցակով, որը UI-ն կարող է ցույց տալ։
+   *
+   * **Առկա բակալավրիատում** դասախոսը նույն ժամին կարող է լինել միայն **նույն
+   * հոսքում** (նրա բոլոր խմբերում). ուրիշ հոսքում կամ ուրիշ կուրսում նույն ժամին
+   * նա չի կարող լինել, նույնիսկ նույն առարկայով։ Բացառությունը ընտրովի առարկան
+   * է, որը նույն օրը նույն ժամին ընդհանուր է կուրսի բոլոր խմբերի համար։ Այս
+   * կանոնը ստուգվում է միայն օրը, ժամը, հոսքը կամ դասախոսը փոխելիս, որպեսզի
+   * ներմուծված պաշտոնական տողի մյուս վանդակները մնան խմբագրելի։
    */
-  private assertNoConflicts(candidate: ExamWithContext): void {
+  private assertNoConflicts(cohort: Cohort, previous: Exam | null, candidate: ExamWithContext): void {
     // Օր կամ ժամ չունեցող տողը (պլանից եկած, դեռ չլրացված) ոչ մեկի հետ չի բախվում
     if (!candidate.date || !candidate.startTime) return
     const overlapping = this.exams
@@ -670,7 +770,29 @@ export class ExamsService {
     const isSameSession = (exam: ExamWithContext): boolean =>
       normalizeName(exam.subject) === subjectKey && exam.date === candidate.date && exam.startTime === candidate.startTime
 
-    if (lecturerKey) {
+    const isBachelor = this.isBachelor(cohort)
+    if (lecturerKey && isBachelor) {
+      const isUnchanged =
+        previous !== null &&
+        previous.date === candidate.date &&
+        previous.startTime === candidate.startTime &&
+        previous.endTime === candidate.endTime &&
+        previous.streamId === candidate.streamId &&
+        normalizeName(previous.lecturer) === lecturerKey
+      if (!isUnchanged) {
+        const isElective = electiveGroupOf(this.electiveGroups(cohort.id), candidate.subject) !== null
+        // Ընտրովի առարկայի նույն նիստը ընդհանուր է կուրսի հոսքերի համար
+        const isSharedElective = (exam: ExamWithContext): boolean =>
+          isElective && exam.cohortId === candidate.cohortId && isSameSession(exam)
+        collect(
+          'lecturer',
+          candidate.lecturer,
+          overlapping.filter(
+            (exam) => normalizeName(exam.lecturer) === lecturerKey && !inSameStream(exam, candidate) && !isSharedElective(exam),
+          ),
+        )
+      }
+    } else if (lecturerKey) {
       collect(
         'lecturer',
         candidate.lecturer,
@@ -687,8 +809,12 @@ export class ExamsService {
     }
     if (conflicts.length === 0) return
 
+    const streamNote =
+      isBachelor && conflicts.some((item) => item.kind === 'lecturer')
+        ? ' Նույն ժամին դասախոսը կարող է քննության լինել միայն նույն հոսքի խմբերում։'
+        : ''
     throw conflict(
-      `Դասախոսը կամ լսարանը ${candidate.date}-ին ${candidate.startTime}–${candidate.endTime} արդեն զբաղված է՝ ${describeConflicts(conflicts)}։ Ընտրեք այլ ժամ կամ լսարան։`,
+      `Դասախոսը կամ լսարանը ${candidate.date}-ին ${candidate.startTime}–${candidate.endTime} արդեն զբաղված է՝ ${describeConflicts(conflicts)}։ Ընտրեք այլ ժամ կամ լսարան։${streamNote}`,
       { conflicts },
     )
   }

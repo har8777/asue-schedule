@@ -267,6 +267,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           target={cellTarget}
           exams={exams}
           subjectLecturers={schedule.subjectLecturers ?? []}
+          rules={schedule.rules}
           onClose={() => setCellTarget(null)}
           onSaved={(exam) => {
             applyExam(exam)

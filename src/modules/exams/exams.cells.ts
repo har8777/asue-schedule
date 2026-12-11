@@ -1,4 +1,4 @@
-import type { Exam, ExamPayload, SubjectLecturers } from './exams.types'
+import type { Exam, ExamPayload, ExamRules, SubjectLecturers } from './exams.types'
 
 /**
  * Պաշտոնական աղյուսակի վանդակները, որոնք խմբագրվում են առանձին՝ իրենց փոքր
@@ -106,21 +106,47 @@ export const toExamPayload = (exam: Exam, changes: Partial<ExamPayload> = {}): E
   }
 }
 
+/** Ընտրովիի նշումները պաշտոնական քննագրաֆիկի անուններում («(ընտրովի)», «(ընտ.հ1)», «/Ը/»)։ */
+const ELECTIVE_MARK = /ընտրովի|\(\s*ընտ[.․]|\/\s*Ը\s*\//iu
+
+/** Առարկայի ընտրովի խումբը. `null`՝ սովորական առարկա, դատարկ տող՝ ընտրովի՝ անհայտ խմբով։ */
+const electiveGroupOf = (rules: ExamRules, subject: string): string | null =>
+  rules.electiveGroups[examSubjectKey(subject)] ?? (ELECTIVE_MARK.test(subject) ? '' : null)
+
+/** Նույն ստուգումն է ուսանողի համար. նույն առարկան կամ նույն ընտրովի խմբի տարբերակները։ */
+const isSameAssessment = (rules: ExamRules, a: string, b: string): boolean => {
+  if (examSubjectKey(a) === examSubjectKey(b)) return true
+  const groupA = electiveGroupOf(rules, a)
+  const groupB = electiveGroupOf(rules, b)
+  return groupA !== null && groupB !== null && (groupA === '' || groupB === '' || groupA === groupB)
+}
+
+/** Երկու տողը նույն ուսանողներինն են. առանց խմբի տողը հոսքի բոլոր խմբերինն է։ */
+const sharesStudents = (a: Exam, b: Exam): boolean => {
+  if (!a.streamId || !b.streamId) return true
+  if (a.streamId !== b.streamId) return false
+  return !a.groupId || !b.groupId || a.groupId === b.groupId
+}
+
 /**
- * Նույն հոսքում նույն առարկայի արդեն նշանակված օրերը (մյուս խմբերի քննությունը,
- * լուծարքները և այս տողի մնացած ամսաթվերը)։ Դրանց նախորդ և հաջորդ օրերը փակ են՝
- * պետք է առնվազն մեկ օր հանգիստ, ուստի պատուհանը դրանք ցույց է տալիս նախապես։
+ * Առկա բակալավրիատ. **նույն ուսանողների մյուս քննությունների օրերը**։ Այդ
+ * օրերը և դրանց նախորդ ու հաջորդ օրերը փակ են՝ քննությունների միջև պետք է
+ * լինի առնվազն մեկ օր հանգիստ, ուստի պատուհանը դրանք ցույց է տալիս նախապես։
+ * Կանոնը վերաբերում է միայն «Քննություն» տեսակի տողի քննության օրվան.
+ * ստուգարքների և լուծարքների համար ցուցակը դատարկ է։ Ստուգումը սերվերում է։
  */
-export const scheduledDatesOf = (exams: Exam[], exam: Exam, field: ExamDateField): string[] => {
-  if (!exam.streamId) return []
-  const key = examSubjectKey(exam.subject)
+export const examDaysOfSameStudents = (
+  exams: Exam[],
+  exam: Exam,
+  field: ExamDateField,
+  rules: ExamRules | undefined,
+): string[] => {
+  if (!rules?.restDays || field !== 'date' || exam.kind !== 'exam') return []
   const dates = new Set<string>()
   for (const item of exams) {
-    if (item.streamId !== exam.streamId || examSubjectKey(item.subject) !== key) continue
-    for (const dateField of EXAM_DATE_FIELDS) {
-      if (item.id === exam.id && dateField === field) continue
-      if (item[dateField]) dates.add(item[dateField])
-    }
+    if (item.id === exam.id || item.kind !== 'exam' || !item.date) continue
+    if (!sharesStudents(item, exam) || isSameAssessment(rules, item.subject, exam.subject)) continue
+    dates.add(item.date)
   }
   return [...dates].sort()
 }

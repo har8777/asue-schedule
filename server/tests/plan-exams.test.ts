@@ -254,12 +254,25 @@ describe('Դասախոսը՝ դասացուցակից', () => {
     assert.ok(rows.filter((exam) => exam.streamId === streamIds[1]).every((exam) => exam.lecturer === '' && !exam.assistant))
   })
 
-  it('առաջին դասախոսը գրվում է «Դասախոս», երկրորդը՝ «Սեմինարավար» սյունակում', async () => {
+  /** Հոսքի տողերի «դասախոս/սեմինարավար» զույգերը՝ խմբերի կարգով։ */
+  const staffByGroup = async (subject: string, streamId: string): Promise<string[]> => {
+    const cohort = (await api('GET', `/cohorts/${cohortId}`)).body
+    const groups: string[] = cohort.settings.streams.find((stream: any) => stream.id === streamId).groups.map((group: any) => group.id)
+    const rows = (await exams()).filter((exam) => exam.subject === subject && exam.streamId === streamId)
+    assert.equal(rows.length, groups.length)
+    return groups.map((groupId) => {
+      const exam = rows.find((item) => item.groupId === groupId)
+      return `${exam.lecturer}/${exam.assistant}`
+    })
+  }
+
+  it('առաջին դասախոսը «Դասախոս»-ն է բոլոր խմբերում, երկրորդը՝ հոսքի 2-րդ խմբի սեմինարավարը', async () => {
     const saved = await saveLesson(streamIds[1]!, '5-6', 'Խմբային առարկա', ['Գրիգորյան Նարե', 'Սահակյան Դավիթ'])
     assert.equal(saved.status, 200, JSON.stringify(saved.body))
-    const rows = (await exams()).filter((exam) => exam.subject === 'Խմբային առարկա' && exam.streamId === streamIds[1])
-    assert.ok(rows.length > 0)
-    assert.ok(rows.every((exam) => exam.lecturer === 'Գրիգորյան Նարե' && exam.assistant === 'Սահակյան Դավիթ'))
+    assert.deepEqual(await staffByGroup('Խմբային առարկա', streamIds[1]!), [
+      'Գրիգորյան Նարե/Գրիգորյան Նարե',
+      'Գրիգորյան Նարե/Սահակյան Դավիթ',
+    ])
   })
 
   it('«առաջինը» որոշվում է դասացուցակի կարգով՝ օր, հետո դասաժամ', async () => {
@@ -273,9 +286,8 @@ describe('Դասախոսը՝ դասացուցակից', () => {
     await api('POST', `/cohorts/${cohortId}/plan/subjects`, { subject: 'Կարգի ստուգում', hours: 64, semester: 1, assessment: 'credit' })
     const published = await api('POST', `/cohorts/${cohortId}/plan/publish`)
     assert.equal(published.status, 200, JSON.stringify(published.body))
-    const rows = (await exams()).filter((exam) => exam.subject === 'Կարգի ստուգում' && exam.streamId === streamIds[3])
-    assert.ok(rows.length > 0)
-    assert.ok(rows.every((exam) => exam.lecturer === 'Վաղ Դասախոս' && exam.assistant === 'Ուշ Դասախոս'))
+    // Պլանից ստեղծվող տողերը նույն կանոնով են լրացվում. Ա/Ա և Ա/Բ
+    assert.deepEqual(await staffByGroup('Կարգի ստուգում', streamIds[3]!), ['Վաղ Դասախոս/Վաղ Դասախոս', 'Վաղ Դասախոս/Ուշ Դասախոս'])
   })
 
   it('լրացված տողը չի փոխվում', async () => {
@@ -386,82 +398,5 @@ describe('Խմբերը՝ կուրսը ստեղծելիս', () => {
 
     const other = await api('POST', '/faculties/marketing/cohorts', { name: 'Նոր ծրագիր', kind: 'program' })
     assert.deepEqual(groupNames(other.body), [[], [], [], []])
-  })
-})
-
-describe('Մեկ օր հանգիստ՝ նույն հոսքի նույն առարկայի համար', () => {
-  const SUBJECT = 'Հանգստի ստուգում'
-  let groups: string[] = []
-  let firstId = ''
-  const row = (overrides: Record<string, unknown> = {}) => ({
-    subject: SUBJECT,
-    lecturer: '',
-    kind: 'credit',
-    form: 'oral',
-    streamId: streamIds[0],
-    groupId: groups[0],
-    date: '2027-01-15',
-    startTime: '09:00',
-    ...overrides,
-  })
-
-  it('նույն հոսքում նույն առարկան չի նշանակվում նախորդ և հաջորդ օրը', async () => {
-    const cohort = (await api('GET', `/cohorts/${cohortId}`)).body
-    groups = cohort.settings.streams[0].groups.map((group: any) => group.id)
-    const first = await api('POST', `/cohorts/${cohortId}/exams`, row())
-    assert.equal(first.status, 201, JSON.stringify(first.body))
-    firstId = first.body.id
-
-    for (const date of ['2027-01-14', '2027-01-16']) {
-      const rejected = await api('POST', `/cohorts/${cohortId}/exams`, row({ groupId: groups[1], date }))
-      assert.equal(rejected.status, 400, `${date}: ${JSON.stringify(rejected.body)}`)
-      assert.match(rejected.body.message, /մեկ օր հանգիստ/)
-      assert.match(rejected.body.message, /15\.01\.2027/)
-    }
-  })
-
-  it('նույն օրը և մեկ օր ընդմիջումով թույլատրվում է', async () => {
-    const sameDay = await api('POST', `/cohorts/${cohortId}/exams`, row({ groupId: groups[1] }))
-    assert.equal(sameDay.status, 201, JSON.stringify(sameDay.body))
-    const later = await api('POST', `/cohorts/${cohortId}/exams`, row({ groupId: null, date: '2027-01-17' }))
-    assert.equal(later.status, 201, JSON.stringify(later.body))
-  })
-
-  it('ուրիշ հոսքին և ուրիշ առարկային կանոնը չի վերաբերում', async () => {
-    const otherStream = await api('POST', `/cohorts/${cohortId}/exams`, row({ streamId: streamIds[1], groupId: null, date: '2027-01-16' }))
-    assert.equal(otherStream.status, 201, JSON.stringify(otherStream.body))
-    const otherSubject = await api('POST', `/cohorts/${cohortId}/exams`, row({ subject: 'Ուրիշ առարկա', date: '2027-01-16' }))
-    assert.equal(otherSubject.status, 201, JSON.stringify(otherSubject.body))
-  })
-
-  it('լուծարքի օրը նույնպես ստուգվում է', async () => {
-    const first = (await exams()).find((exam) => exam.id === firstId)
-    const rejected = await api('PATCH', `/cohorts/${cohortId}/exams/${firstId}`, { ...first, retake1Date: '2027-01-16' })
-    assert.equal(rejected.status, 400, JSON.stringify(rejected.body))
-    const saved = await api('PATCH', `/cohorts/${cohortId}/exams/${firstId}`, { ...first, retake1Date: '2027-01-25' })
-    assert.equal(saved.status, 200, JSON.stringify(saved.body))
-  })
-
-  it('չփոխվող ամսաթիվը չի խանգարում մյուս վանդակները խմբագրելուն', async () => {
-    // Պաշտոնական ֆայլից ներմուծված տողերը կարող են լինել հաջորդող օրերին
-    const imported = await api('POST', `/faculties/management/exams/import`, {
-      mode: 'append',
-      sheets: [
-        {
-          cohortId,
-          rows: [
-            { stream: '2-րդ', group: '3-րդ', kind: 'exam', subject: 'Ներմուծված առարկա', lecturer: 'Ա', date: '2027-01-11', startTime: '09:00' },
-            { stream: '2-րդ', group: '4-րդ', kind: 'exam', subject: 'Ներմուծված առարկա', lecturer: 'Ա', date: '2027-01-12', startTime: '09:00' },
-          ],
-        },
-      ],
-    })
-    assert.equal(imported.status, 200, JSON.stringify(imported.body))
-    const target = (await exams()).find((exam) => exam.subject === 'Ներմուծված առարկա' && exam.date === '2027-01-12')
-    const lecturer = await api('PATCH', `/cohorts/${cohortId}/exams/${target.id}`, { ...target, lecturer: 'Բ', assistant: 'Բ' })
-    assert.equal(lecturer.status, 200, JSON.stringify(lecturer.body))
-    // Իսկ ամսաթիվը փոխելիս կանոնը գործում է
-    const moved = await api('PATCH', `/cohorts/${cohortId}/exams/${target.id}`, { ...lecturer.body, date: '2027-01-10' })
-    assert.equal(moved.status, 400, JSON.stringify(moved.body))
   })
 })
