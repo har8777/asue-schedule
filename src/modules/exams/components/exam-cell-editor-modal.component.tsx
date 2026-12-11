@@ -282,15 +282,14 @@ export const ExamCellEditorModal = ({
       isOpen
       onClose={onClose}
       size="sm"
+      // Կարճ պատուհան է՝ բացվում է էկրանի մեջտեղում
+      align="center"
       // Կողքը սեղմելը չի փակում՝ կիսատ լրացրածը չկորչի
       closeOnBackdrop={false}
       title={EXAM_CELL_LABELS[field]}
       description={rowLabel}
       footer={
         <>
-          <Button variant="ghost" className="mr-auto" icon={<Rows3 className="size-4" />} onClick={() => onOpenRow(exam)}>
-            Ամբողջ տողը
-          </Button>
           <Button variant="secondary" onClick={onClose}>
             Չեղարկել
           </Button>
@@ -309,6 +308,16 @@ export const ExamCellEditorModal = ({
           <ExamConflictList conflicts={conflicts} />
         </div>
       )}
+      {/* Նեղ պատուհանի ստորին տողում երեք կոճակ չի տեղավորվում, ուստի սա այստեղ է */}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="mt-3 -ml-2"
+        icon={<Rows3 className="size-4" />}
+        onClick={() => onOpenRow(exam)}
+      >
+        Ամբողջ տողը
+      </Button>
     </Modal>
   )
 }

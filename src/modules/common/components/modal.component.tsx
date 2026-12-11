@@ -25,6 +25,12 @@ export interface ModalProps {
    * սեղմումը չկորցնի մուտքագրածը (մնում են ✕-ը, «Չեղարկել»-ը և Escape-ը)։
    */
   closeOnBackdrop?: boolean
+  /**
+   * Դիրքը համակարգչում. `top`՝ վերևից ամրացված (երկար ձևերի համար, որ
+   * պարունակության աճից դիրքը չցատկի), `center`՝ էկրանի մեջտեղում (կարճ
+   * պատուհանների համար)։ Հեռախոսում պատուհանը միշտ բացվում է ներքևից։
+   */
+  align?: 'top' | 'center'
   children: ReactNode
 }
 
@@ -43,6 +49,7 @@ export const Modal = ({
   size = 'md',
   footer,
   closeOnBackdrop = true,
+  align = 'top',
   children,
 }: ModalProps) => {
   const titleId = useId()
@@ -80,8 +87,13 @@ export const Modal = ({
   if (!isOpen) return null
 
   return createPortal(
-    // Համակարգչում պատուհանը ամրացված է վերևից. պարունակության աճից դիրքը չի ցատկում
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto sm:items-start sm:py-[6vh]">
+    // Համակարգչում պատուհանը լռելյայն ամրացված է վերևից. պարունակության աճից դիրքը չի ցատկում
+    <div
+      className={cn(
+        'fixed inset-0 z-50 flex items-end justify-center overflow-y-auto sm:py-[6vh]',
+        align === 'center' ? 'sm:items-center' : 'sm:items-start',
+      )}
+    >
       <div
         className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px]"
         onClick={closeOnBackdrop ? onClose : undefined}
