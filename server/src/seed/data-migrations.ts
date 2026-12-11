@@ -1,10 +1,38 @@
 import type { Migration } from '../core/database/migrations.ts'
-import { applyGroupRule } from '../modules/cohorts/cohort-groups.ts'
+import type { Database } from '../core/database/database.ts'
+import { createId } from '../core/utils/id.ts'
+import { withStructureGroups } from '../modules/cohorts/cohort-groups.ts'
 import type { CohortStream } from '../modules/cohorts/cohorts.types.ts'
 import { withGroups } from '../modules/curriculum/curriculum.service.ts'
+import { MAX_EXAMS_PER_COHORT } from '../modules/exams/exams.constants.ts'
 import { examSubjectKey, examSubjectName, looseSubjectKey } from '../modules/exams/exams.plan.ts'
 import type { PlanSubject } from '../modules/curriculum/curriculum.types.ts'
 import { syncOfficialCatalog } from './catalog-sync.ts'
+
+/**
+ * Առկա կուրսերին բաշխում է կառուցվածքով նախատեսված խմբերը (`cohort-groups.ts`)։
+ * Արդեն ճիշտ խմբեր ունեցող կուրսը չի փոխվում։ Վերադարձնում է փոխված կուրսերի քանակը։
+ */
+const applyGroupStructure = (db: Database): number => {
+  const rows = db.all<{ id: string; faculty_id: string; name: string; settings: string }>(
+    "SELECT id, faculty_id, name, settings FROM cohorts WHERE study_form = 'full_time'",
+  )
+  let changed = 0
+  for (const row of rows) {
+    let settings: { streams?: CohortStream[] }
+    try {
+      settings = JSON.parse(row.settings) as { streams?: CohortStream[] }
+    } catch {
+      continue
+    }
+    if (!Array.isArray(settings.streams)) continue
+    const streams = withStructureGroups({ facultyId: row.faculty_id, name: row.name, studyForm: 'full_time' }, settings.streams)
+    if (JSON.stringify(streams) === JSON.stringify(settings.streams)) continue
+    db.run('UPDATE cohorts SET settings = ? WHERE id = ?', JSON.stringify({ ...settings, streams }), row.id)
+    changed += 1
+  }
+  return changed
+}
 
 /**
  * Տվյալների միգրացիաներ, որոնք կիրառվում են արդեն գործող բազաներում մեկ անգամ։
@@ -204,57 +232,12 @@ export const DATA_MIGRATIONS: Migration[] = [
     name: 'group-structure-2026',
     run: (db) => {
       /**
-       * Առկա բակալավրիատի կուրսերի խմբերի քանակը՝ ըստ մասնագիտությունների
-       * (օգտատիրոջ export.xlsx ֆայլը, 2026-12-11)։ Խմբերը բաշխվում են հոսքերին
-       * կանոնով՝ N-րդ հոսք → (2N−1) և 2N խմբեր։ Հոսքերի քանակը **չի փոխվում**
-       * (հոսք ջնջելը կջնջեր նրա դասերը). խումբ չստացած հոսքը պարզապես
-       * չի մասնակցում քննագրաֆիկի ինքնալրացմանը։
-       *
-       * `prefix` — կուրսի անվան սկիզբը («Սերվիս 2-րդ կուրս»). դատարկը
-       * ֆակուլտետի հիմնական կուրսերն են («2-րդ կուրս»)։
+       * Առկա բակալավրիատի կուրսերի խմբերը բաշխվում են հոսքերին կանոնով՝
+       * N-րդ հոսք → (2N−1) և 2N խմբեր (քանակները՝ `cohort-groups.ts`-ում)։
+       * Հոսքերի քանակը **չի փոխվում** (հոսք ջնջելը կջնջեր նրա դասերը). խումբ
+       * չստացած հոսքը պարզապես չի մասնակցում քննագրաֆիկի ինքնալրացմանը։
        */
-      const STRUCTURE: { facultyId: string; prefix: string; groups: [number, number, number, number] }[] = [
-        { facultyId: 'management', prefix: '', groups: [8, 8, 8, 8] },
-        { facultyId: 'management', prefix: 'սերվիս', groups: [2, 2, 2, 2] },
-        { facultyId: 'finance', prefix: '', groups: [8, 8, 8, 8] },
-        { facultyId: 'economics', prefix: '', groups: [8, 8, 6, 6] },
-        { facultyId: 'economics', prefix: 'բնապահպանություն', groups: [2, 1, 1, 1] },
-        { facultyId: 'marketing', prefix: '', groups: [7, 6, 6, 5] },
-        { facultyId: 'marketing', prefix: 'զբոսաշրջություն', groups: [2, 2, 2, 2] },
-        { facultyId: 'accounting', prefix: '', groups: [8, 8, 8, 6] },
-        { facultyId: 'it', prefix: '', groups: [2, 2, 2, 2] },
-        { facultyId: 'it', prefix: 'ակտուարական', groups: [2, 2, 2, 1] },
-        { facultyId: 'it', prefix: 'վիճակագր', groups: [2, 2, 2, 2] },
-      ]
-      const COURSES = ['1-ին կուրս', '2-րդ կուրս', '3-րդ կուրս', '4-րդ կուրս']
-
-      const rows = db.all<{ id: string; faculty_id: string; name: string; settings: string }>(
-        "SELECT id, faculty_id, name, settings FROM cohorts WHERE study_form = 'full_time'",
-      )
-      let changed = 0
-      for (const row of rows) {
-        const name = row.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
-        const course = COURSES.findIndex((label) => name.endsWith(label))
-        if (course === -1) continue
-        const prefix = name.slice(0, name.length - COURSES[course].length).trim()
-        const entry = STRUCTURE.find(
-          (item) =>
-            item.facultyId === row.faculty_id && (item.prefix === '' ? prefix === '' : prefix.startsWith(item.prefix)),
-        )
-        if (!entry) continue
-
-        let settings: { streams?: CohortStream[] }
-        try {
-          settings = JSON.parse(row.settings) as { streams?: CohortStream[] }
-        } catch {
-          continue
-        }
-        if (!Array.isArray(settings.streams)) continue
-        const streams = applyGroupRule(settings.streams, entry.groups[course])
-        if (JSON.stringify(streams) === JSON.stringify(settings.streams)) continue
-        db.run('UPDATE cohorts SET settings = ? WHERE id = ?', JSON.stringify({ ...settings, streams }), row.id)
-        changed += 1
-      }
+      const changed = applyGroupStructure(db)
       if (changed > 0) console.log(`[DB] ${changed} կուրսում խմբերը բաշխվեցին հոսքերին (հոսք N → խումբ 2N−1, 2N)`)
     },
   },
@@ -305,6 +288,79 @@ export const DATA_MIGRATIONS: Migration[] = [
       }
       if (removed || renamed) {
         console.log(`[DB] Քննագրաֆիկ. պլանից եկած տողերի անուններն ուղղվեցին (${renamed}), կրկնվողները հանվեցին (${removed})`)
+      }
+    },
+  },
+  {
+    version: 25,
+    name: 'group-structure-repair',
+    run: (db) => {
+      /**
+       * Ջնջված և նորից ստեղծված կուրսը (կամ կարգավորումները պահպանած կուրսը)
+       * կորցնում էր իր խմբերը, և պլանից եկած քննագրաֆիկի տողերը գրվում էին ըստ
+       * հոսքերի՝ դատարկ «Խումբը» սյունակով։ Այստեղ՝
+       *
+       * 1. խմբերը վերականգնվում են կառուցվածքով (ինչպես #22-ում),
+       * 2. **չլրացված** (առանց դասախոսի, օրվա և ժամի) հոսքի տողը փոխարինվում է
+       *    այդ հոսքի ամեն խմբի համար մեկ տողով։ Լրացված տողերին ձեռք չի տրվում։
+       */
+      const changed = applyGroupStructure(db)
+
+      const cohorts = db.all<{ id: string; settings: string }>('SELECT id, settings FROM cohorts')
+      let expanded = 0
+      for (const cohort of cohorts) {
+        let streams: CohortStream[]
+        try {
+          streams = (JSON.parse(cohort.settings) as { streams?: CohortStream[] }).streams ?? []
+        } catch {
+          continue
+        }
+        const groupsOf = new Map(streams.map((stream) => [stream.id, stream.groups ?? []]))
+        const rows = db.all<{
+          id: string
+          stream_id: string | null
+          group_id: string | null
+          subject: string
+          is_blank: number
+        }>(
+          `SELECT id, stream_id, group_id, subject,
+                  (lecturer = '' AND COALESCE(assistant, '') = '' AND exam_date = '' AND start_time = ''
+                   AND COALESCE(retake1_date, '') = '' AND COALESCE(retake2_date, '') = '') AS is_blank
+           FROM cohort_exams WHERE cohort_id = ? ORDER BY subject, id`,
+          cohort.id,
+        )
+        const taken = new Set(
+          rows.filter((row) => row.group_id).map((row) => `${row.stream_id}::${row.group_id}::${looseSubjectKey(row.subject)}`),
+        )
+        let count = rows.length
+        for (const row of rows) {
+          const groups = row.stream_id ? (groupsOf.get(row.stream_id) ?? []) : []
+          if (row.group_id || row.is_blank !== 1 || groups.length === 0) continue
+          const missing = groups.filter((group) => !taken.has(`${row.stream_id}::${group.id}::${looseSubjectKey(row.subject)}`))
+          // Սահմանաչափից դուրս չենք գալիս. այդ դեպքում տողը մնում է ինչպես կա
+          if (count - 1 + missing.length > MAX_EXAMS_PER_COHORT) continue
+          for (const group of missing) {
+            db.run(
+              `INSERT INTO cohort_exams (id, cohort_id, stream_id, group_id, subject, lecturer, assistant, assistant2, room,
+                                         exam_date, start_time, end_time, kind, exam_form, retake1_date, retake1_time,
+                                         retake2_date, retake2_time, note, updated_at, updated_by)
+               SELECT ?, cohort_id, stream_id, ?, subject, lecturer, assistant, assistant2, room,
+                      exam_date, start_time, end_time, kind, exam_form, retake1_date, retake1_time,
+                      retake2_date, retake2_time, note, updated_at, updated_by
+               FROM cohort_exams WHERE id = ?`,
+              createId(),
+              group.id,
+              row.id,
+            )
+            taken.add(`${row.stream_id}::${group.id}::${looseSubjectKey(row.subject)}`)
+          }
+          db.run('DELETE FROM cohort_exams WHERE id = ?', row.id)
+          count += missing.length - 1
+          expanded += 1
+        }
+      }
+      if (changed > 0 || expanded > 0) {
+        console.log(`[DB] Խմբերը վերականգնվեցին ${changed} կուրսում, քննագրաֆիկի ${expanded} տող բաժանվեց ըստ խմբերի`)
       }
     },
   },

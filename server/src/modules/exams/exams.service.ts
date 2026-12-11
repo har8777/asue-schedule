@@ -10,6 +10,8 @@ import type { Cohort } from '../cohorts/cohorts.types.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { Faculty } from '../faculties/faculties.types.ts'
 import type { LessonsRepository } from '../lessons/lessons.repository.ts'
+import type { Lesson } from '../lessons/lessons.types.ts'
+import { DAY_KEYS, SLOT_KEYS } from '../schedule-config/schedule-config.constants.ts'
 import { MAX_EXAMS_PER_COHORT } from './exams.constants.ts'
 import {
   parseExamImportInput,
@@ -49,6 +51,36 @@ const toLocation = (exam: ExamWithContext): ExamLocation => ({
   startTime: exam.startTime,
   endTime: exam.endTime,
 })
+
+/**
+ * Դասերը՝ դասացուցակի կարգով (օր, հետո դասաժամ)։ «Առաջին դասախոսը» որոշվում է
+ * հենց այս կարգով, ուստի այն չպետք է կախված լինի բազայի տողերի հերթականությունից։
+ */
+const inTimetableOrder = (lessons: Lesson[]): Lesson[] => {
+  const position = (keys: readonly string[], key: string): number => {
+    const index = keys.indexOf(key)
+    return index === -1 ? keys.length : index
+  }
+  return [...lessons].sort(
+    (a, b) =>
+      position(DAY_KEYS, a.day) - position(DAY_KEYS, b.day) ||
+      a.day.localeCompare(b.day) ||
+      position(SLOT_KEYS, a.slot) - position(SLOT_KEYS, b.slot),
+  )
+}
+
+/** YYYY-MM-DD → օրերի հերթական համար, որ երկու ամսաթվի տարբերությունը հաշվվի օրերով։ */
+const dayNumber = (date: string): number => Date.parse(`${date}T00:00:00Z`) / 86_400_000
+
+/** YYYY-MM-DD → DD.MM.YYYY՝ հաղորդագրությունների համար։ */
+const displayDate = (date: string): string => date.split('-').reverse().join('.')
+
+/** Տողի ամսաթվերը՝ քննությունը և երկու լուծարքը, իրենց անվանումներով։ */
+const EXAM_DATE_FIELDS = [
+  { field: 'date', label: 'քննությունը/ստուգարքը' },
+  { field: 'retake1Date', label: '1-ին լուծարքը' },
+  { field: 'retake2Date', label: '2-րդ լուծարքը' },
+] as const
 
 /** Զբաղված քննությունների առարկաներն ու կուրսերը՝ հաղորդագրության համար։ */
 const describeConflicts = (conflicts: ExamConflict[]): string => {
@@ -125,9 +157,10 @@ export class ExamsService {
     const bySubject = new Map<string, { subject: string; lecturers: Set<string> }>()
     for (const lesson of this.lessons.findByCohort(cohortId)) {
       for (const part of lesson.parts) {
-        const key = normalizeName(part.subject)
+        // Նույն բանալին, ինչ քննագրաֆիկում. լեզվի տարբերակները մեկ առարկա են
+        const key = examSubjectKey(part.subject)
         if (!key) continue
-        const entry = bySubject.get(key) ?? { subject: part.subject, lecturers: new Set<string>() }
+        const entry = bySubject.get(key) ?? { subject: examSubjectName(part.subject), lecturers: new Set<string>() }
         for (const lecturer of part.lecturers) {
           if (lecturer.trim()) entry.lecturers.add(lecturer.trim())
         }
@@ -145,7 +178,7 @@ export class ExamsService {
    */
   private lecturersByStream(cohortId: string): Map<string, string[]> {
     const result = new Map<string, string[]>()
-    for (const lesson of this.lessons.findByCohort(cohortId)) {
+    for (const lesson of inTimetableOrder(this.lessons.findByCohort(cohortId))) {
       for (const part of lesson.parts) {
         const subject = examSubjectKey(part.subject)
         if (!subject) continue
@@ -162,29 +195,20 @@ export class ExamsService {
   }
 
   /**
-   * Դասախոսը՝ դասացուցակից, **միայն երբ միանշանակ է**. առարկան այդ հոսքում
-   * դասավանդում է ուղիղ մեկ հոգի։ Մի քանիսի դեպքում (դասախոս և սեմինարավար,
-   * կամ տարբեր լեզուների դասախոսներ) դասացուցակից չի երևում՝ ով որն է, ուստի
-   * դաշտը մնում է դատարկ, և ձևը առաջարկում է նրանց ընտրությամբ։
-   */
-  private static soleLecturer(lecturers: Map<string, string[]>, streamId: string | null, subject: string): string {
-    if (!streamId) return ''
-    const names = lecturers.get(`${streamId}::${looseSubjectKey(subject)}`) ?? []
-    return names.length === 1 ? (names[0] ?? '') : ''
-  }
-
-  /**
-   * «Դասախոս» և «Սեմինարավար» դաշտերը՝ դասացուցակից։ Երբ առարկան հոսքում
-   * դասավանդում է մեկ հոգի, նա և՛ դասախոսն է, և՛ սեմինարավարը. պաշտոնական
-   * քննագրաֆիկում այդ դեպքում երկու սյունակում էլ նույն անունն է գրվում։
+   * «Դասախոս» և «Սեմինարավար» դաշտերը՝ դասացուցակից. հոսքում այս առարկայի
+   * համար **առաջինը նշված դասախոսը** գրվում է «Դասախոս» սյունակում,
+   * **երկրորդը**՝ «Սեմինարավար»։ Երբ դասավանդողը մեկն է, նա և՛ դասախոսն է, և՛
+   * սեմինարավարը. պաշտոնական քննագրաֆիկում այդ դեպքում երկու սյունակում էլ
+   * նույն անունն է։ Սա միայն նախնական լրացում է՝ վանդակը փոխվում է ընտրությամբ։
    */
   private static staffFromSchedule(
     lecturers: Map<string, string[]>,
     streamId: string | null,
     subject: string,
   ): Pick<Exam, 'lecturer' | 'assistant'> {
-    const name = ExamsService.soleLecturer(lecturers, streamId, subject)
-    return { lecturer: name, assistant: name }
+    const names = streamId ? (lecturers.get(`${streamId}::${looseSubjectKey(subject)}`) ?? []) : []
+    const lecturer = names[0] ?? ''
+    return { lecturer, assistant: names[1] ?? lecturer }
   }
 
   /**
@@ -215,8 +239,8 @@ export class ExamsService {
    *   պաշտոնական ձևում)։ Եթե կուրսը խմբերի բաժանված չէ՝ մեկ տող ամեն հոսքի համար։
    * - Առարկայի անունը գրվում է քննագրաֆիկի ձևով (տե՛ս `examSubjectName`).
    *   օտար լեզվի տարբերակները մեկ առարկա են։
-   * - «Դասախոս»-ը և «Սեմինարավար»-ը լրացվում են դասացուցակից, եթե միանշանակ
-   *   է. օրը, ժամը և լուծարքները մնում են դատարկ՝ լրացվում են հետո։
+   * - «Դասախոս»-ը և «Սեմինարավար»-ը լրացվում են դասացուցակից (առաջին և
+   *   երկրորդ դասախոսը). օրը, ժամը և լուծարքները մնում են դատարկ՝ լրացվում են հետո։
    * - Առարկան, որն **արդեն կա այս կուրսի քննագրաֆիկում** (թեկուզ մեկ տողով),
    *   չի դիպչվում. նոր տողեր չեն ավելանում և եղածը չի փոխվում։ Պաշտոնական
    *   քննագրաֆիկում դասախոսական առարկան գրվում է մեկ անգամ, ոչ թե ամեն խմբի
@@ -383,6 +407,7 @@ export class ExamsService {
     }
 
     const exam: Exam = { id: createId(), cohortId, ...parsed, updatedAt: nowIso(), updatedBy: user.id }
+    this.assertRestDays(cohort, exam, null)
     this.assertNoConflicts({
       ...exam,
       facultyId: faculty.id,
@@ -406,6 +431,7 @@ export class ExamsService {
     if (!existing || existing.cohortId !== cohortId) throw notFound('Քննությունը չի գտնվել')
 
     const exam: Exam = { ...existing, ...parseExamInput(cohort, input), updatedAt: nowIso(), updatedBy: user.id }
+    this.assertRestDays(cohort, exam, existing)
     this.assertNoConflicts({
       ...exam,
       facultyId: faculty.id,
@@ -515,6 +541,55 @@ export class ExamsService {
       before: null,
       after: null,
     })
+  }
+
+  /**
+   * **Մեկ օր հանգիստ։** Նույն հոսքում նույն առարկայի քննությունը, ստուգարքը և
+   * լուծարքները չեն կարող լինել իրար հաջորդող օրերին. եթե ամսի 15-ին նշանակված
+   * է, ապա 14-ը և 16-ը փակ են։ Նույն օրը թույլատրվում է (մեկ առարկան նույն օրը
+   * հանձնում են հոսքի մի քանի խմբեր), ինչպես և մեկ և ավելի օր ընդմիջումը։
+   *
+   * Ստուգվում են միայն **հենց հիմա փոխվող** ամսաթվերը, որպեսզի ներմուծված
+   * պաշտոնական տողում, օրինակ, դասախոսը փոխելը չարգելվի հին ամսաթվի պատճառով։
+   */
+  private assertRestDays(cohort: Cohort, exam: Exam, previous: Exam | null): void {
+    if (!exam.streamId) return
+    const subjectKey = looseSubjectKey(exam.subject)
+    const isMoved =
+      previous === null || previous.streamId !== exam.streamId || looseSubjectKey(previous.subject) !== subjectKey
+    const changed = EXAM_DATE_FIELDS.filter(({ field }) => exam[field] && (isMoved || previous[field] !== exam[field]))
+    if (changed.length === 0) return
+
+    const scheduled: { date: string; label: string; groupName: string | null; examId: string; field: string }[] = []
+    const siblings = this.exams
+      .findByCohort(cohort.id)
+      .filter((item) => item.id !== exam.id && item.streamId === exam.streamId && looseSubjectKey(item.subject) === subjectKey)
+    for (const item of [...siblings, exam]) {
+      for (const { field, label } of EXAM_DATE_FIELDS) {
+        if (!item[field]) continue
+        scheduled.push({
+          date: item[field],
+          label,
+          groupName: groupNameOf(cohort, item.streamId, item.groupId),
+          examId: item.id,
+          field,
+        })
+      }
+    }
+
+    for (const { field } of changed) {
+      const day = dayNumber(exam[field])
+      const neighbour = scheduled.find(
+        (item) => !(item.examId === exam.id && item.field === field) && Math.abs(dayNumber(item.date) - day) === 1,
+      )
+      if (!neighbour) continue
+      const where = neighbour.groupName ? ` (${neighbour.groupName} խումբ)` : ''
+      throw badRequest(
+        `«${exam.subject}». նույն հոսքում այս առարկայի ${neighbour.label}${where} նշանակված է ${displayDate(neighbour.date)}-ին, ` +
+          `ուստի ${displayDate(exam[field])}-ը չի թույլատրվում՝ պետք է առնվազն մեկ օր հանգիստ։ ` +
+          'Ընտրեք նույն օրը կամ առնվազն մեկ օր ընդմիջումով։',
+      )
+    }
   }
 
   /**

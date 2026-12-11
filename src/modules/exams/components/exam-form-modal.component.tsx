@@ -18,6 +18,7 @@ import {
   type ExamForm,
   type ExamKind,
 } from '../exams.constants'
+import { lecturerSuggestions } from '../exams.cells'
 import { examsRequests } from '../exams.requests'
 import type { Exam, ExamConflict, ExamConflictDetails, ExamPayload, SubjectLecturers } from '../exams.types'
 import { isRealExamDate } from '../exams.utils'
@@ -82,9 +83,6 @@ interface ExamFormModalProps {
  * ստուգվում են այստեղ, իսկ դասախոսի/լսարանի բախումը վերադարձնում է սերվերը
  * (409)՝ ցուցադրվելով ձևի ներսում։
  */
-/** Առարկաների անունների համեմատում՝ առանց բացատների, գծիկների և մեծատառերի։ */
-const subjectKey = (value: string): string => value.toLocaleLowerCase('hy').replace(/[\s\-–—.,]/g, '')
-
 export const ExamFormModal = ({
   isOpen,
   cohort,
@@ -109,12 +107,8 @@ export const ExamFormModal = ({
    * դասավանդողները, իսկ եթե առարկան դասացուցակում դեռ չկա՝ կուրսի բոլոր դասախոսները։
    */
   const subject = useWatch({ control, name: 'subject' })
-  const lecturerOptions = (() => {
-    const key = subjectKey(subject ?? '')
-    const matched = key ? subjectLecturers.filter((item) => subjectKey(item.subject) === key) : []
-    const source = matched.length > 0 ? matched : subjectLecturers
-    return [...new Set(source.flatMap((item) => item.lecturers))].sort((a, b) => a.localeCompare(b, 'hy'))
-  })()
+  const suggestions = lecturerSuggestions(subjectLecturers, subject ?? '')
+  const lecturerOptions = suggestions.own.length > 0 ? suggestions.own : suggestions.all
 
   useEffect(() => {
     if (!isOpen) return
@@ -163,6 +157,8 @@ export const ExamFormModal = ({
       isOpen={isOpen}
       onClose={onClose}
       size="lg"
+      // Կողքը սեղմելը չի փակում՝ կիսատ լրացրածը չկորչի
+      closeOnBackdrop={false}
       title={isEdit ? 'Խմբագրել քննությունը' : 'Նոր քննություն'}
       description={`${cohort.name} • Քննագրաֆիկ`}
       footer={

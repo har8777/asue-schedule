@@ -36,7 +36,7 @@ export const scheduleRequests = {
 
   createCohort: async (
     facultyId: string,
-    payload: { name: string; kind: CohortKind; divisionId?: string | null },
+    payload: { name: string; kind: CohortKind; divisionId?: string | null; studyForm?: StudyForm },
   ): Promise<Cohort> =>
     (await httpClient.post<Cohort>(`/faculties/${facultyId}/cohorts`, payload)).data,
 

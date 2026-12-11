@@ -17,6 +17,7 @@ import {
   type DayKey,
   type SlotKey,
 } from '../schedule-config/schedule-config.constants.ts'
+import { withStructureGroups } from './cohort-groups.ts'
 import { createDefaultCohortSettings } from './cohorts.constants.ts'
 import type { CohortsRepository } from './cohorts.repository.ts'
 import type { Cohort, CohortGroup, CohortKind, CohortSettings, CohortStream } from './cohorts.types.ts'
@@ -101,18 +102,22 @@ export class CohortsService {
       facultyId,
       body.divisionId === undefined || body.divisionId === null ? null : requireString(body.divisionId, 'Բաժին', { max: 100 }),
     )
+    const studyForm = body.studyForm === 'part_time' ? 'part_time' : 'full_time'
+    const defaults = createDefaultCohortSettings()
     const cohort: Cohort = {
       id: createId(),
       facultyId,
       divisionId,
-      studyForm: body.studyForm === 'part_time' ? 'part_time' : 'full_time',
+      studyForm,
       name,
       kind: body.kind === undefined ? 'program' : requireOneOf(body.kind, COHORT_KINDS, 'Տեսակ'),
       sortOrder: this.cohorts.nextSortOrder(facultyId),
       examSortOrder: this.cohorts.nextExamSortOrder(facultyId),
       // Նոր կուրսը սևագիր է՝ մինչև գլխավոր ադմինի հրապարակումը
       isPublished: false,
-      settings: createDefaultCohortSettings(),
+      // Կառուցվածքում նախատեսված կուրսը միանգամից ստանում է իր խմբերը,
+      // այլապես քննագրաֆիկը կկազմվեր ըստ հոսքերի՝ դատարկ «Խումբը» սյունակով
+      settings: { ...defaults, streams: withStructureGroups({ facultyId, name, studyForm }, defaults.streams) },
     }
     this.cohorts.insert(cohort)
     return cohort
@@ -136,7 +141,7 @@ export class CohortsService {
     // import-distance-schedules.ts-ը) պահպանվում են ինչպես կան. ուղղակի
     // փոխարինելը լուռ կջնջեր ներմուծված հեռակա ռեժիմը։
     // Ժամերը սահմանվում են ուսումնական պլանով, ուստի պահպանվում են անփոփոխ։
-    const settings: CohortSettings =
+    const parsed: CohortSettings =
       body.settings === undefined
         ? cohort.settings
         : {
@@ -145,6 +150,18 @@ export class CohortsService {
             slotTimes: cohort.settings.slotTimes,
           }
     const studyForm = body.studyForm === undefined ? cohort.studyForm : body.studyForm === 'part_time' ? 'part_time' : 'full_time'
+    // Կարգավորումների պատուհանը խմբերի մասին չգիտի և հոսքերը ուղարկում է առանց
+    // դրանց. եղած հոսքի խմբերը պահպանվում են, իսկ նոր հոսքը ստանում է իրենը
+    // կառուցվածքով։ Առանց սրա ցանկացած պահպանում լուռ կջնջեր խմբերը։
+    const previousStreams = new Map(cohort.settings.streams.map((stream) => [stream.id, stream]))
+    const keptStreams = parsed.streams.map((stream): CohortStream => {
+      const groups = stream.groups ?? previousStreams.get(stream.id)?.groups
+      return groups === undefined ? stream : { ...stream, groups }
+    })
+    const settings: CohortSettings = {
+      ...parsed,
+      streams: withStructureGroups({ facultyId: cohort.facultyId, name, studyForm }, keptStreams),
+    }
     const updated: Cohort = { ...cohort, name, studyForm, settings }
 
     return this.db.transaction(() => {

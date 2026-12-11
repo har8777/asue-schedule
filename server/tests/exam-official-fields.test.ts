@@ -50,7 +50,11 @@ before(async () => {
 
   token = (await api('POST', '/auth/login', { body: { username: 'superadmin', password: SUPER_PASSWORD } })).body.token
   const faculty = (await api('GET', '/faculties')).body[0]
-  cohortId = faculty.cohorts[0].id
+  // Կառուցվածքից դուրս ծրագիր. «1-ին կուրս»-ի նման կուրսերը խմբերը ստանում են
+  // ինքնաշխատ (տե՛ս cohort-groups.ts), իսկ այստեղ ստուգվում են ձեռքով տրված խմբերը
+  const created = await api('POST', `/faculties/${faculty.id}/cohorts`, { body: { name: 'Փորձնական ծրագիր', kind: 'program' } })
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  cohortId = created.body.id
 
   // Առաջին հոսքին ավելացնում ենք երկու խումբ
   const cohort = (await api('GET', `/cohorts/${cohortId}`)).body

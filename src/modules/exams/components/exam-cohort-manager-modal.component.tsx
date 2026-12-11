@@ -101,14 +101,14 @@ export const ExamCohortManagerModal = ({
     }
     setIsSaving(true)
     try {
-      const created = await scheduleRequests.createCohort(facultyId, {
+      // Ուսուցման ձևը ուղարկվում է միանգամից. առկա կուրսը սերվերում ստանում է
+      // իր խմբերը, իսկ հեռակային դրանք պետք չեն
+      const cohort = await scheduleRequests.createCohort(facultyId, {
         name: trimmed,
         kind,
         divisionId: divisionId || null,
+        studyForm,
       })
-      // Ուսուցման ձևը ստեղծման հարցումի մաս չէ՝ դրվում է առանձին
-      const cohort =
-        studyForm === 'full_time' ? created : (await scheduleRequests.updateCohort(created.id, { studyForm })).cohort
       toast.success(`«${cohort.name}» էջը ավելացվեց`)
       setName('')
       onChanged({ kind: 'created', cohort })

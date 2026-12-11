@@ -13,6 +13,7 @@ import { getErrorMessage } from '../../common/http/http-error'
 import { ForbiddenPage } from '../../common/pages/status.page'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { ScheduleHeader } from '../../schedule/components/schedule-header.component'
+import { ExamCellEditorModal, type ExamCellTarget } from '../components/exam-cell-editor-modal.component'
 import { ExamFormModal } from '../components/exam-form-modal.component'
 import { ExamCohortManagerModal } from '../components/exam-cohort-manager-modal.component'
 import { ExamCohortTabs } from '../components/exam-cohort-tabs.component'
@@ -49,6 +50,8 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   // Ադմինի բաժնում վերնագիրը ցույց է տալիս ընթացիկ ֆակուլտետի անունը
   useAdminHeaderLabel(isAdmin ? (schedule?.faculty.name ?? null) : undefined)
   const [formTarget, setFormTarget] = useState<FormTarget | null>(null)
+  // Մեկ վանդակի փոքր պատուհանը. ամբողջ տողի ձևը բացվում է առանձին
+  const [cellTarget, setCellTarget] = useState<ExamCellTarget | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Exam | null>(null)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isCohortManagerOpen, setIsCohortManagerOpen] = useState(false)
@@ -189,7 +192,8 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
 
       {canManage && exams.length > 0 && (
         <p className="print-hidden mb-2 text-xs text-slate-500 dark:text-slate-400">
-          Տողի վրա սեղմելով՝ բացվում է խմբագրման պատուհանը։
+          Վանդակի վրա սեղմելով՝ բացվում է միայն այդ վանդակի պատուհանը։ Ամբողջ տողը խմբագրելու կամ ջնջելու համար
+          սեղմեք «Կուրսը» սյունակի վանդակը։
         </p>
       )}
 
@@ -221,7 +225,28 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           divisionName={faculty?.divisions.find((division) => division.id === cohort.divisionId)?.name ?? ''}
           exams={exams}
           isEditable={canManage}
+          onCellClick={(exam, field) => setCellTarget({ exam, field })}
           onRowClick={(exam) => setFormTarget({ exam })}
+        />
+      )}
+
+      {canManage && (
+        <ExamCellEditorModal
+          key={cellTarget ? `${cellTarget.exam.id}:${cellTarget.field}` : 'closed'}
+          cohort={cohort}
+          target={cellTarget}
+          exams={exams}
+          subjectLecturers={schedule.subjectLecturers ?? []}
+          onClose={() => setCellTarget(null)}
+          onSaved={(exam) => {
+            applyExam(exam)
+            toast.success('Վանդակը թարմացվեց')
+            setCellTarget(null)
+          }}
+          onOpenRow={(exam) => {
+            setCellTarget(null)
+            setFormTarget({ exam })
+          }}
         />
       )}
 
