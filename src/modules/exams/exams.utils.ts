@@ -50,6 +50,16 @@ export const compareExams = (a: Exam, b: Exam): number =>
 
 export const sortExams = (exams: Exam[]): Exam[] => [...exams].sort(compareExams)
 
+/**
+ * Քննագրաֆիկի ցանկերում էջերի կարգը՝ ինչպես ադմինը դասավորել է «Կառավարել
+ * էջերը» պատուհանում (`examSortOrder`)։ Առանձին է դասացուցակի կարգից
+ * (`sortCohorts`). մեկը փոխելը մյուսին չի դիպչում։
+ */
+export const sortExamCohorts = (cohorts: Cohort[]): Cohort[] =>
+  [...cohorts].sort((a, b) =>
+    a.examSortOrder !== b.examSortOrder ? a.examSortOrder - b.examSortOrder : a.name.localeCompare(b.name, 'hy'),
+  )
+
 export interface ExamDateGroup {
   date: string
   exams: Exam[]

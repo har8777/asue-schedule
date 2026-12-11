@@ -347,6 +347,9 @@ export class BackupService {
         divisionId: hasNewCollections && typeof item.divisionId === 'string' ? item.divisionId : null,
         studyForm: item.studyForm === 'part_time' ? 'part_time' : 'full_time',
         sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : 0,
+        // Հին պահուստում քննագրաֆիկի առանձին հերթականություն չկա՝ վերցվում է դասացուցակինը
+        examSortOrder:
+          typeof item.examSortOrder === 'number' ? item.examSortOrder : typeof item.sortOrder === 'number' ? item.sortOrder : 0,
         isPublished: item.isPublished !== false,
         // Հայտնի դաշտերը վավերացվում են, իսկ լրացուցիչները (օր.՝ հեռակա դասացուցակի
         // «mode»/«sessionDates»/«sessionSlotStart») պահվում են ինչպես կան, որ
@@ -523,6 +526,7 @@ export class BackupService {
             divisionId: null,
             studyForm: 'full_time',
             sortOrder: cohorts.nextSortOrder(faculty.id),
+            examSortOrder: cohorts.nextExamSortOrder(faculty.id),
             isPublished: true,
             settings: { streams: [1, 2, 3, 4].map(createStream), days: DAY_KEYS.slice(0, 5), daySlotStart: {} },
           }

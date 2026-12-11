@@ -15,6 +15,7 @@ import { cn } from '../../common/utils/classnames'
 import { groupCohorts } from '../../faculties/faculties.utils'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { examsRequests } from '../exams.requests'
+import { sortExamCohorts } from '../exams.utils'
 import { useExamSummary } from '../hooks/use-exam-summary'
 
 interface ExamFacultyPageProps {
@@ -46,7 +47,7 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
 
   const buildLink = isAdmin ? APP_ROUTES.admin.examsEditor : APP_ROUTES.exams
   const backLink = isAdmin ? APP_ROUTES.admin.exams : APP_ROUTES.examsList
-  const groups = groupCohorts(faculty).filter((group) => group.cohorts.length > 0)
+  const groups = groupCohorts(faculty, sortExamCohorts).filter((group) => group.cohorts.length > 0)
   const total = faculty.cohorts.reduce((sum, cohort) => sum + (counts.get(cohort.id) ?? 0), 0)
 
   // Մաքրվում են բոլոր կուրսերի տողերը. էջերը, հոսքերը և խմբերը մնում են

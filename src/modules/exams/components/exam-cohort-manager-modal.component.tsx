@@ -1,16 +1,18 @@
-import { ArrowDown, ArrowUp, GripVertical, ListOrdered, Plus, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { GripVertical, ListOrdered, Plus, Trash2, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Button } from '../../common/components/button.component'
 import { DangerConfirmModal } from '../../common/components/danger-confirm-modal.component'
 import { FormField, SegmentedControl, SelectInput, TextInput } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
+import { ReorderArrows } from '../../common/components/reorder-arrows.component'
 import { useToast } from '../../common/components/toast.context'
+import { useReorderList } from '../../common/hooks/use-reorder-list'
 import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import type { FacultyDivision } from '../../faculties/faculties.types'
 import { scheduleRequests } from '../../schedule/schedule.requests'
 import type { Cohort, CohortKind, StudyForm } from '../../schedule/schedule.types'
-import { sortCohorts } from '../../schedule/schedule.utils'
+import { sortExamCohorts } from '../exams.utils'
 
 interface ExamCohortManagerModalProps {
   isOpen: boolean
@@ -39,8 +41,10 @@ const STUDY_FORM_OPTIONS: { value: StudyForm; label: string }[] = [
  * Ֆակուլտետի էջերի (կուրսերի) կառավարումը՝ ուղիղ քննագրաֆիկի էջից։
  *
  * Կուրսը ընդհանուր է դասացուցակի և քննագրաֆիկի համար, ուստի ջնջելը
- * հեռացնում է **երկուսն էլ**։ Դրա համար հաստատումը պահանջում է ձեռքով
- * գրել կուրսի անունը։
+ * հեռացնում է **երկուսն էլ**։ Դրա համար ջնջելը պահանջում է ձեռքով հաստատում։
+ *
+ * Հերթականությունը, ընդհակառակը, **միայն քննագրաֆիկինն է**. դասացուցակի
+ * էջերը դասավորվում են առանձին՝ վահանակից։
  */
 export const ExamCohortManagerModal = ({
   isOpen,
@@ -60,61 +64,23 @@ export const ExamCohortManagerModal = ({
   const [isSaving, setIsSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Cohort | null>(null)
   // Հերթականությունը խմբագրվում է տեղում և պահպանվում մեկ կոճակով
-  const [order, setOrder] = useState<Cohort[]>(() => sortCohorts(cohorts))
+  const savedOrder = useMemo(() => sortExamCohorts(cohorts), [cohorts])
+  const reorder = useReorderList(savedOrder)
   const [isSavingOrder, setIsSavingOrder] = useState(false)
   // Ցանկը կողպված է. քաշելը միացվում է հատուկ կոճակով, որ պատահական
-  // շարժումը չփոխի ֆակուլտետի էջերի կարգը
+  // շարժումը չփոխի քննագրաֆիկի էջերի կարգը
   const [isReordering, setIsReordering] = useState(false)
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const [dropIndex, setDropIndex] = useState<number | null>(null)
-
-  useEffect(() => {
-    setOrder(sortCohorts(cohorts))
-  }, [cohorts])
-
-  const move = (index: number, step: -1 | 1) => {
-    setOrder((current) => {
-      const target = index + step
-      if (target < 0 || target >= current.length) return current
-      const next = [...current]
-      const moved = next[index]!
-      next[index] = next[target]!
-      next[target] = moved
-      return next
-    })
-  }
-
-  /** Քաշված տողը դրվում է նոր տեղը, մնացածը սահում են։ */
-  const dropAt = (target: number) => {
-    setOrder((current) => {
-      if (dragIndex === null || dragIndex === target) return current
-      const next = [...current]
-      const [moved] = next.splice(dragIndex, 1)
-      if (moved) next.splice(target, 0, moved)
-      return next
-    })
-    setDragIndex(null)
-    setDropIndex(null)
-  }
-
-  const stopReordering = () => {
-    setIsReordering(false)
-    setDragIndex(null)
-    setDropIndex(null)
-  }
-
-  const savedOrder = sortCohorts(cohorts)
-  const isOrderChanged = order.some((cohort, index) => cohort.id !== savedOrder[index]?.id)
 
   const saveOrder = async () => {
     setIsSavingOrder(true)
     try {
       await scheduleRequests.reorderCohorts(
         facultyId,
-        order.map((cohort) => cohort.id),
+        reorder.order.map((cohort) => cohort.id),
+        'exams',
       )
-      toast.success('Հերթականությունը պահպանվեց')
-      stopReordering()
+      toast.success('Քննագրաֆիկի էջերի հերթականությունը պահպանվեց')
+      setIsReordering(false)
       onChanged({ kind: 'reordered' })
     } catch (error) {
       toast.error(getErrorMessage(error))
@@ -197,13 +163,13 @@ export const ExamCohortManagerModal = ({
                   size="sm"
                   icon={<X className="size-4" />}
                   onClick={() => {
-                    setOrder(savedOrder)
-                    stopReordering()
+                    reorder.reset()
+                    setIsReordering(false)
                   }}
                 >
                   Չեղարկել
                 </Button>
-                <Button size="sm" isLoading={isSavingOrder} disabled={!isOrderChanged} onClick={saveOrder}>
+                <Button size="sm" isLoading={isSavingOrder} disabled={!reorder.isChanged} onClick={saveOrder}>
                   Պահպանել
                 </Button>
               </div>
@@ -211,7 +177,7 @@ export const ExamCohortManagerModal = ({
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Էջերը երևում են այս հերթականությամբ՝ ներդիրներում, ցանկերում, ուսումնական պլանում։
+                Այս հերթականությունը միայն քննագրաֆիկինն է։ Դասացուցակի էջերը դասավորվում են առանձին՝ վահանակից։
               </p>
               <Button
                 variant="secondary"
@@ -236,30 +202,15 @@ export const ExamCohortManagerModal = ({
                 </tr>
               </thead>
               <tbody>
-                {order.map((cohort, index) => (
+                {reorder.order.map((cohort, index) => (
                   <tr
                     key={cohort.id}
-                    draggable={isReordering}
-                    onDragStart={() => setDragIndex(index)}
-                    onDragEnd={() => {
-                      setDragIndex(null)
-                      setDropIndex(null)
-                    }}
-                    onDragOver={(event) => {
-                      if (!isReordering || dragIndex === null) return
-                      event.preventDefault()
-                      setDropIndex(index)
-                    }}
-                    onDrop={(event) => {
-                      if (!isReordering) return
-                      event.preventDefault()
-                      dropAt(index)
-                    }}
+                    {...reorder.rowProps(index, isReordering)}
                     className={cn(
                       'border-t border-slate-200 dark:border-slate-800',
                       isReordering && 'cursor-grab select-none active:cursor-grabbing',
-                      dragIndex === index && 'opacity-40',
-                      dropIndex === index && dragIndex !== index && 'bg-brand-50 dark:bg-brand-950/40',
+                      reorder.isDragged(index) && 'opacity-40',
+                      reorder.isDropTarget(index) && 'bg-brand-50 dark:bg-brand-950/40',
                     )}
                   >
                     <td className="px-3 py-2 font-medium">
@@ -278,28 +229,14 @@ export const ExamCohortManagerModal = ({
                       {cohort.studyForm === 'part_time' ? 'Հեռակա' : 'Առկա'}
                     </td>
                     {isReordering && (
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label={`«${cohort.name}»՝ վեր`}
-                          disabled={index === 0}
-                          onClick={() => move(index, -1)}
-                          className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-slate-800 dark:hover:text-white"
-                        >
-                          <ArrowUp className="size-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`«${cohort.name}»՝ վար`}
-                          disabled={index === order.length - 1}
-                          onClick={() => move(index, 1)}
-                          className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-slate-800 dark:hover:text-white"
-                        >
-                          <ArrowDown className="size-4" />
-                        </button>
-                      </div>
-                    </td>
+                      <td className="px-3 py-2">
+                        <ReorderArrows
+                          label={cohort.name}
+                          isFirst={index === 0}
+                          isLast={index === reorder.order.length - 1}
+                          onMove={(step) => reorder.move(index, step)}
+                        />
+                      </td>
                     )}
                     <td className="px-3 py-2 text-right">
                       {/* Դասավորելիս ջնջելը թաքնված է՝ պատահական սեղմումից խուսափելու համար */}

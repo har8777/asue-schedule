@@ -22,6 +22,8 @@ import type { CohortsRepository } from './cohorts.repository.ts'
 import type { Cohort, CohortGroup, CohortKind, CohortSettings, CohortStream } from './cohorts.types.ts'
 
 const COHORT_KINDS: CohortKind[] = ['year', 'program']
+/** Որ ցանկի հերթականությունն է փոխվում. դասացուցակի՞, թե՞ քննագրաֆիկի։ */
+const COHORT_ORDER_SCOPES = ['schedule', 'exams'] as const
 /** Օրվա առաջին դասաժամը կարող է լինել մինչև 13-14 (ինչպես հին տարբերակում)։ */
 export const ALLOWED_DAY_STARTS: SlotKey[] = SLOT_KEYS.slice(0, 7)
 const STREAM_ID_PATTERN = /^stream-\d{1,2}$/
@@ -107,6 +109,7 @@ export class CohortsService {
       name,
       kind: body.kind === undefined ? 'program' : requireOneOf(body.kind, COHORT_KINDS, 'Տեսակ'),
       sortOrder: this.cohorts.nextSortOrder(facultyId),
+      examSortOrder: this.cohorts.nextExamSortOrder(facultyId),
       // Նոր կուրսը սևագիր է՝ մինչև գլխավոր ադմինի հրապարակումը
       isPublished: false,
       settings: createDefaultCohortSettings(),
@@ -174,13 +177,17 @@ export class CohortsService {
 
   /**
    * Ֆակուլտետի էջերի հերթականությունը՝ ադմինի դասավորածով։ Կայքը ոչ մի
-   * ավտոմատ խմբավորում չի անում. ցանկացած ցուցակում էջերը երևում են հենց
-   * այս կարգով։ Ուղարկվում է ամբողջ ցանկը՝ ճիշտ ուզած հերթականությամբ։
+   * ավտոմատ խմբավորում չի անում. ցուցակներում էջերը երևում են հենց այս կարգով։
+   * Ուղարկվում է ամբողջ ցանկը՝ ճիշտ ուզած հերթականությամբ։
+   *
+   * Դասացուցակը և քննագրաֆիկը դասավորվում են **առանձին** (`scope`). մեկի
+   * փոփոխությունը մյուսին չի դիպչում։
    */
   reorder(user: AuthUser, facultyId: string, body: unknown): Cohort[] {
     assertFacultyAccess(user, facultyId)
-    const payload = (body ?? {}) as { cohortIds?: unknown }
+    const payload = (body ?? {}) as { cohortIds?: unknown; scope?: unknown }
     if (!Array.isArray(payload.cohortIds)) throw badRequest('Ուղարկեք էջերի ցանկը')
+    const scope = payload.scope === undefined ? 'schedule' : requireOneOf(payload.scope, COHORT_ORDER_SCOPES, 'Բաժին')
 
     const existing = this.cohorts.findByFaculty(facultyId)
     const ids = payload.cohortIds.map((id) => (typeof id === 'string' ? id : ''))
@@ -195,7 +202,9 @@ export class CohortsService {
     })
 
     return this.db.transaction(() => {
-      const saved = ordered.map((cohort, index) => ({ ...cohort, sortOrder: index + 1 }))
+      const saved = ordered.map((cohort, index): Cohort =>
+        scope === 'exams' ? { ...cohort, examSortOrder: index + 1 } : { ...cohort, sortOrder: index + 1 },
+      )
       for (const cohort of saved) this.cohorts.update(cohort)
       return saved
     })

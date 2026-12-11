@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { cn } from '../../common/utils/classnames'
 import type { FacultyDivision } from '../../faculties/faculties.types'
 import type { Cohort } from '../../schedule/schedule.types'
-import { sortCohorts } from '../../schedule/schedule.utils'
+import { sortExamCohorts } from '../exams.utils'
 
 interface ExamCohortTabsProps {
   cohorts: Cohort[]
@@ -52,7 +52,7 @@ export const ExamCohortTabs = ({ cohorts, divisions, buildLink }: ExamCohortTabs
               {group.label}
             </span>
           )}
-          {sortCohorts(group.cohorts).map((cohort) => (
+          {sortExamCohorts(group.cohorts).map((cohort) => (
             <NavLink
               key={cohort.id}
               to={buildLink(cohort.id)}

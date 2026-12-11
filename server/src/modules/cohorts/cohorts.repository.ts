@@ -9,6 +9,7 @@ interface CohortRow {
   name: string
   kind: CohortKind
   sort_order: number
+  exam_sort_order: number
   study_form: string
   is_published: number
   settings: string
@@ -29,6 +30,7 @@ const toCohort = (row: CohortRow): Cohort => ({
   name: row.name,
   kind: row.kind,
   sortOrder: row.sort_order,
+  examSortOrder: row.exam_sort_order,
   studyForm: row.study_form === 'part_time' ? 'part_time' : 'full_time',
   isPublished: row.is_published === 1,
   settings: parseSettings(row.settings),
@@ -68,16 +70,25 @@ export class CohortsRepository {
     )
   }
 
+  /** Նոր կուրսի տեղը քննագրաֆիկի ցանկում՝ վերջում։ */
+  nextExamSortOrder(facultyId: string): number {
+    return (
+      (this.db.get<{ value: number | null }>('SELECT MAX(exam_sort_order) AS value FROM cohorts WHERE faculty_id = ?', facultyId)
+        ?.value ?? 0) + 1
+    )
+  }
+
   insert(cohort: Cohort): void {
     this.db.run(
-      `INSERT INTO cohorts (id, faculty_id, division_id, name, kind, sort_order, study_form, is_published, settings)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO cohorts (id, faculty_id, division_id, name, kind, sort_order, exam_sort_order, study_form, is_published, settings)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       cohort.id,
       cohort.facultyId,
       cohort.divisionId,
       cohort.name,
       cohort.kind,
       cohort.sortOrder,
+      cohort.examSortOrder,
       cohort.studyForm,
       cohort.isPublished ? 1 : 0,
       JSON.stringify(cohort.settings),
@@ -86,12 +97,13 @@ export class CohortsRepository {
 
   update(cohort: Cohort): void {
     this.db.run(
-      `UPDATE cohorts SET division_id = ?, name = ?, kind = ?, sort_order = ?, study_form = ?, is_published = ?, settings = ?
+      `UPDATE cohorts SET division_id = ?, name = ?, kind = ?, sort_order = ?, exam_sort_order = ?, study_form = ?, is_published = ?, settings = ?
        WHERE id = ?`,
       cohort.divisionId,
       cohort.name,
       cohort.kind,
       cohort.sortOrder,
+      cohort.examSortOrder,
       cohort.studyForm,
       cohort.isPublished ? 1 : 0,
       JSON.stringify(cohort.settings),

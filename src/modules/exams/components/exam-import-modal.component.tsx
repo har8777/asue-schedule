@@ -9,6 +9,7 @@ import { cn } from '../../common/utils/classnames'
 import type { FacultyWithCohorts } from '../../faculties/faculties.types'
 import { examsRequests } from '../exams.requests'
 import type { ExamImportResult } from '../exams.types'
+import { sortExamCohorts } from '../exams.utils'
 import { parseExamWorkbook, toImportRow, type ParsedExamWorkbook } from '../services/exam-excel.import'
 
 interface ExamImportModalProps {
@@ -217,7 +218,7 @@ export const ExamImportModal = ({ isOpen, faculty, onClose, onImported }: ExamIm
                         onChange={(event) => setCohort(sheet.sheetName, event.target.value)}
                       >
                         <option value="">— Բաց թողնել —</option>
-                        {faculty.cohorts.map((cohort) => (
+                        {sortExamCohorts(faculty.cohorts).map((cohort) => (
                           <option key={cohort.id} value={cohort.id}>
                             {cohort.name}
                             {cohort.studyForm === 'part_time' ? ' (հեռակա)' : ''}

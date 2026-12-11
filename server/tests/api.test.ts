@@ -369,6 +369,58 @@ describe('Կուրսի կարգավորումներ', () => {
     })
   })
 
+  it('քննագրաֆիկի հերթականությունը առանձին է դասացուցակի հերթականությունից', async () => {
+    const before = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
+    const ids = before.map((cohort: any) => cohort.id)
+    const reversed = [...ids].reverse()
+    const examOrder = (cohorts: any[]): string[] =>
+      [...cohorts].sort((a, b) => a.examSortOrder - b.examSortOrder).map((cohort) => cohort.id)
+
+    assert.deepEqual(examOrder(before), ids, 'Սկզբում երկու հերթականությունը նույնն է')
+
+    // Քննագրաֆիկի կարգը փոխելիս դասացուցակինը մնում է տեղում
+    const exams = await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: superToken,
+      body: { cohortIds: reversed, scope: 'exams' },
+    })
+    assert.equal(exams.status, 200, JSON.stringify(exams.body))
+    const afterExams = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
+    assert.deepEqual(afterExams.map((cohort: any) => cohort.id), ids, 'Դասացուցակի կարգը չի փոխվել')
+    assert.deepEqual(examOrder(afterExams), reversed, 'Քննագրաֆիկի կարգը փոխվել է')
+
+    // Եվ հակառակը. դասացուցակի կարգը փոխելիս քննագրաֆիկինը մնում է տեղում
+    const rotated = [...ids.slice(1), ids[0]]
+    const schedule = await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: superToken,
+      body: { cohortIds: rotated, scope: 'schedule' },
+    })
+    assert.equal(schedule.status, 200, JSON.stringify(schedule.body))
+    const afterSchedule = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
+    assert.deepEqual(afterSchedule.map((cohort: any) => cohort.id), rotated)
+    assert.deepEqual(examOrder(afterSchedule), reversed, 'Քննագրաֆիկի կարգը չի փոխվել')
+
+    const unknown = await api('PATCH', '/faculties/finance/cohorts/order', {
+      token: superToken,
+      body: { cohortIds: ids, scope: 'plans' },
+    })
+    assert.equal(unknown.status, 400, 'Անհայտ բաժինը մերժվում է')
+
+    // Նոր էջը երկու ցանկում էլ վերջինն է
+    const created = await api('POST', '/faculties/finance/cohorts', {
+      token: superToken,
+      body: { name: 'Հերթականության ստուգում', kind: 'program' },
+    })
+    assert.equal(created.status, 201)
+    const withNew = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
+    assert.equal(withNew.at(-1).id, created.body.id)
+    assert.equal(examOrder(withNew).at(-1), created.body.id)
+    await api('DELETE', `/cohorts/${created.body.id}`, { token: superToken })
+
+    // Վերադարձնում ենք սկզբնական կարգը, որ մյուս թեստերը չխաթարվեն
+    await api('PATCH', '/faculties/finance/cohorts/order', { token: superToken, body: { cohortIds: ids, scope: 'exams' } })
+    await api('PATCH', '/faculties/finance/cohorts/order', { token: superToken, body: { cohortIds: ids, scope: 'schedule' } })
+  })
+
   it('հերթականությունը պահանջում է ամբողջ ցանկը և չի ընդունում օտար էջ', async () => {
     const cohorts = (await api('GET', '/faculties/finance', { token: superToken })).body.cohorts
     const partial = await api('PATCH', '/faculties/finance/cohorts/order', {

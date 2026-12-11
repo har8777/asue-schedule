@@ -290,7 +290,18 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE cohort_exams ADD COLUMN exam_form TEXT NOT NULL DEFAULT 'oral';
       CREATE INDEX idx_cohort_exams_group ON cohort_exams (cohort_id, stream_id, group_id);
     `,
-  }
+  },
+  {
+    // 22 և 23 համարները տվյալների միգրացիաներ են (seed/data-migrations.ts)
+    version: 24,
+    name: 'cohort-exam-order',
+    // Քննագրաֆիկի էջերի հերթականությունը առանձին է դասացուցակի հերթականությունից։
+    // Սկզբում նույնն է, ինչ դասացուցակինը, որ ադմինի դասավորածը չկորչի։
+    sql: `
+      ALTER TABLE cohorts ADD COLUMN exam_sort_order INTEGER NOT NULL DEFAULT 0;
+      UPDATE cohorts SET exam_sort_order = sort_order;
+    `,
+  },
 ]
 
 /**

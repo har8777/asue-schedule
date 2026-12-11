@@ -12,14 +12,20 @@ export interface CohortGroup {
 /**
  * Բաժանում է ֆակուլտետի կուրսերը խմբերի. նախ հիմնականները, հետո՝ կցված
  * բաժինները (օր.՝ «Հեռակա»)՝ իրենց վերնագրերով։ Դատարկ խմբերը բաց են թողնվում։
+ *
+ * `sort`-ը որոշում է կուրսերի կարգը խմբի ներսում. լռելյայն՝ դասացուցակի կարգը,
+ * քննագրաֆիկի էջերը փոխանցում են իրենցը (`sortExamCohorts`)։
  */
-export const groupCohorts = (faculty: FacultyWithCohorts): CohortGroup[] => {
+export const groupCohorts = (
+  faculty: FacultyWithCohorts,
+  sort: (cohorts: Cohort[]) => Cohort[] = sortCohorts,
+): CohortGroup[] => {
   const divisions = [...(faculty.divisions ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)
   const groups: CohortGroup[] = [
-    { division: null, cohorts: sortCohorts(faculty.cohorts.filter((cohort) => !cohort.divisionId)) },
+    { division: null, cohorts: sort(faculty.cohorts.filter((cohort) => !cohort.divisionId)) },
     ...divisions.map((division) => ({
       division,
-      cohorts: sortCohorts(faculty.cohorts.filter((cohort) => cohort.divisionId === division.id)),
+      cohorts: sort(faculty.cohorts.filter((cohort) => cohort.divisionId === division.id)),
     })),
   ]
   return groups.filter((group) => group.cohorts.length > 0 || group.division !== null)

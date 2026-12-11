@@ -40,7 +40,10 @@ export interface Cohort {
   divisionId: string | null
   name: string
   kind: CohortKind
+  /** Տեղը դասացուցակի ցանկերում (վահանակ, ներդիրներ, ուսումնական պլան)։ */
   sortOrder: number
+  /** Տեղը քննագրաֆիկի ցանկերում. դասավորվում է առանձին։ */
+  examSortOrder: number
   studyForm: StudyForm
   /** Սևագիր կուրսը տեսնում է միայն գլխավոր ադմինը։ */
   isPublished: boolean

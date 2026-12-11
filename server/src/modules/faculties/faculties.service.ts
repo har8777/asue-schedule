@@ -122,6 +122,7 @@ export class FacultiesService {
           name,
           kind: 'year',
           sortOrder: index + 1,
+          examSortOrder: index + 1,
           isPublished,
           settings: createDefaultCohortSettings(),
         }),

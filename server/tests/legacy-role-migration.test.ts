@@ -28,7 +28,7 @@ const legacyDatabase = (roles: { username: string; role: string; facultyId: stri
     );
     CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);
     -- Հետագա միգրացիաները դիպչում են այս աղյուսակին, ուստի fixture-ում էլ պետք է լինի
-    CREATE TABLE cohorts (id TEXT PRIMARY KEY, faculty_id TEXT NOT NULL, name TEXT NOT NULL, settings TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE cohorts (id TEXT PRIMARY KEY, faculty_id TEXT NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0, settings TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE cohort_exams (
       id TEXT PRIMARY KEY,
       cohort_id TEXT NOT NULL REFERENCES cohorts(id) ON DELETE CASCADE,

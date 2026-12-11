@@ -48,6 +48,7 @@ export const seedDatabase = async (deps: SeedDependencies): Promise<void> => {
         studyForm: 'full_time',
         isPublished: true,
             sortOrder: cohorts.nextSortOrder(seed.id),
+            examSortOrder: cohorts.nextExamSortOrder(seed.id),
             settings: createDefaultCohortSettings(),
           }),
         )

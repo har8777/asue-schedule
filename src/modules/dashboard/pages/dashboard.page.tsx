@@ -1,4 +1,4 @@
-import { Building2, DoorOpen, Eye, EyeOff, FileSpreadsheet, Pencil, Plus, TriangleAlert } from 'lucide-react'
+import { Building2, DoorOpen, Eye, EyeOff, FileSpreadsheet, ListOrdered, Pencil, Plus, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
@@ -19,6 +19,7 @@ import type { FacultyWithCohorts } from '../../faculties/faculties.types'
 import { facultiesRequests } from '../../faculties/faculties.requests'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
 import { PublishBanner } from '../../faculties/components/publish-banner.component'
+import { CohortOrderModal } from '../../schedule/components/cohort-order-modal.component'
 import { scheduleRequests } from '../../schedule/schedule.requests'
 import {
   downloadAllFacultiesExcel,
@@ -125,6 +126,8 @@ export const DashboardPage = () => {
   const { settings } = useSettings()
   const toast = useToast()
   const [newCohortFaculty, setNewCohortFaculty] = useState<FacultyWithCohorts | null>(null)
+  // Դասացուցակի էջերի հերթականությունը. քննագրաֆիկինը դասավորվում է առանձին
+  const [orderFaculty, setOrderFaculty] = useState<FacultyWithCohorts | null>(null)
   const [publishingId, setPublishingId] = useState('')
   const [exportingFacultyId, setExportingFacultyId] = useState('')
   const [isExportingAll, setIsExportingAll] = useState(false)
@@ -306,6 +309,18 @@ export const DashboardPage = () => {
               >
                 Excel
               </Button>
+              {can(PERMISSIONS.MANAGE_FACULTIES) && faculty.cohorts.length > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<ListOrdered className="size-4" />}
+                  onClick={() => setOrderFaculty(faculty)}
+                  title="Փոխել դասացուցակի էջերի հերթականությունը"
+                  aria-label="Փոխել դասացուցակի էջերի հերթականությունը"
+                >
+                  <span className="hidden sm:inline">Դասավորել</span>
+                </Button>
+              )}
               {can(PERMISSIONS.MANAGE_FACULTIES) && (
                 <Button variant="ghost" size="sm" icon={<Plus className="size-4" />} onClick={() => setNewCohortFaculty(faculty)}>
                   Կուրս
@@ -378,6 +393,12 @@ export const DashboardPage = () => {
         faculty={newCohortFaculty}
         onClose={() => setNewCohortFaculty(null)}
         onCreated={reload}
+      />
+      <CohortOrderModal
+        key={orderFaculty?.id ?? 'order-closed'}
+        faculty={orderFaculty}
+        onClose={() => setOrderFaculty(null)}
+        onSaved={reload}
       />
     </>
   )

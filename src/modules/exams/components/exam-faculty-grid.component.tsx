@@ -5,6 +5,7 @@ import { cn } from '../../common/utils/classnames'
 import type { FacultyWithCohorts } from '../../faculties/faculties.types'
 import { groupCohorts } from '../../faculties/faculties.utils'
 import type { Cohort } from '../../schedule/schedule.types'
+import { sortExamCohorts } from '../exams.utils'
 
 interface ExamFacultyGridProps {
   faculties: FacultyWithCohorts[]
@@ -61,7 +62,7 @@ export const ExamFacultyGrid = ({
           </Link>
 
           <div className="flex flex-col gap-3">
-            {groupCohorts(faculty).map((group) => (
+            {groupCohorts(faculty, sortExamCohorts).map((group) => (
               <div key={group.division?.id ?? 'main'}>
                 {group.division && (
                   <p className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase">

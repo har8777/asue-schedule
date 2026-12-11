@@ -4,6 +4,9 @@ import type { DayKey, SlotKey } from './schedule.constants'
 
 export type CohortKind = 'year' | 'program'
 
+/** Որ ցանկի հերթականությունն է փոխվում. դասացուցակի՞, թե՞ քննագրաֆիկի։ */
+export type CohortOrderScope = 'schedule' | 'exams'
+
 /** Հոսքի ներսի խումբը՝ քննագրաֆիկի «Խումբը» սյունակը։ */
 export interface CohortGroup {
   id: string
@@ -38,7 +41,10 @@ export interface Cohort {
   divisionId: string | null
   name: string
   kind: CohortKind
+  /** Տեղը դասացուցակի ցանկերում (վահանակ, ներդիրներ, ուսումնական պլան)։ */
   sortOrder: number
+  /** Տեղը քննագրաֆիկի ցանկերում. դասավորվում է առանձին։ */
+  examSortOrder: number
   studyForm: StudyForm
   /** Սևագիր կուրսը տեսնում է միայն գլխավոր ադմինը։ */
   isPublished: boolean
