@@ -99,7 +99,14 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     changeLogRepository,
   )
   const cohortsService = new CohortsService(db, cohortsRepository, facultiesRepository, lessonsRepository, changeLogRepository)
-  const examsService = new ExamsService(db, examsRepository, cohortsRepository, facultiesRepository, changeLogRepository)
+  const examsService = new ExamsService(
+    db,
+    examsRepository,
+    cohortsRepository,
+    facultiesRepository,
+    changeLogRepository,
+    lessonsRepository,
+  )
   const curriculumService = new CurriculumService(
     db,
     curriculumRepository,
@@ -107,6 +114,17 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     facultiesRepository,
     lessonsRepository,
     changeLogRepository,
+    {
+      // Դասացուցակ ↔ քննագրաֆիկ կապը. հաստատված պլանի **ընթացիկ կիսամյակի**
+      // քննություններն ու ստուգարքները ավելանում են քննագրաֆիկում
+      onPublished: (user, cohort, published) => {
+        const semester = settingsService.getPublic().activeSemester
+        const subjects = published.subjects.flatMap((item) =>
+          item.semester === semester && item.assessment ? [{ subject: item.subject, assessment: item.assessment }] : [],
+        )
+        return examsService.syncFromPlan(user, cohort, subjects)
+      },
+    },
   )
   const lessonsService = new LessonsService(
     db,

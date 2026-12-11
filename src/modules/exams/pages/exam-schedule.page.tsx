@@ -209,6 +209,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         cohort={cohort}
         exam={formTarget?.exam ?? null}
         examCount={exams.length}
+        subjectLecturers={schedule.subjectLecturers ?? []}
         onClose={() => setFormTarget(null)}
         onSaved={(exam, isNew) => {
           applyExam(exam)
@@ -226,7 +227,9 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         title="Ջնջել քննությունը"
         message={
           deleteTarget
-            ? `«${deleteTarget.subject}» քննությունը (${deleteTarget.date}, ${deleteTarget.startTime}–${deleteTarget.endTime}) կջնջվի անվերադարձ։`
+            ? deleteTarget.date
+              ? `«${deleteTarget.subject}» քննությունը (${deleteTarget.date}, ${deleteTarget.startTime}–${deleteTarget.endTime}) կջնջվի անվերադարձ։`
+              : `«${deleteTarget.subject}» քննությունը կջնջվի անվերադարձ։`
             : ''
         }
         confirmText="Ջնջել"

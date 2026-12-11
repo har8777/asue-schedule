@@ -28,6 +28,8 @@ export const isRealExamDate = (value: string): boolean => {
 
 /** Շաբաթվա օրը հայերենով՝ YYYY-MM-DD ամսաթվից։ */
 export const getExamWeekday = (date: string): string => {
+  // Պլանից եկած, դեռ օր չունեցող տողը
+  if (!date) return ''
   const parsed = new Date(`${date}T00:00:00`)
   return Number.isNaN(parsed.getTime()) ? '' : (WEEKDAY_LABELS[parsed.getDay()] ?? '')
 }

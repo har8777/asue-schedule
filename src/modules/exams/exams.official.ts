@@ -124,7 +124,13 @@ export const groupExamRows = (cohort: Cohort, exams: Exam[]): ExamRowGroup[] => 
     group.exams.sort((a, b) => {
       // Ստուգարքները ձևում միշտ առաջինն են
       if (a.kind !== b.kind) return a.kind === 'credit' ? -1 : 1
-      return a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
+      // Օր չունեցող (դեռ չլրացված) տողերը գնում են վերջում՝ անվան կարգով
+      if (!a.date !== !b.date) return a.date ? -1 : 1
+      return (
+        a.date.localeCompare(b.date) ||
+        a.startTime.localeCompare(b.startTime) ||
+        a.subject.localeCompare(b.subject, 'hy')
+      )
     })
   }
 

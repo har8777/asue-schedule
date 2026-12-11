@@ -1,7 +1,8 @@
 import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Button } from '../../common/components/button.component'
+import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { FormField, inputClassName, SelectInput, TextInput } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
 import { useToast } from '../../common/components/toast.context'
@@ -18,7 +19,7 @@ import {
   type ExamKind,
 } from '../exams.constants'
 import { examsRequests } from '../exams.requests'
-import type { Exam, ExamConflict, ExamConflictDetails, ExamPayload } from '../exams.types'
+import type { Exam, ExamConflict, ExamConflictDetails, ExamPayload, SubjectLecturers } from '../exams.types'
 import { isRealExamDate } from '../exams.utils'
 import { ExamConflictList } from './exam-conflict-list.component'
 
@@ -68,6 +69,8 @@ interface ExamFormModalProps {
   /** null՝ նոր գրառում, հակառակ դեպքում՝ խմբագրվողը։ */
   exam: Exam | null
   examCount: number
+  /** Դասացուցակում առարկաները դասավանդողները՝ «Դասախոս»/«Սեմինարավար» դաշտերի առաջարկների համար։ */
+  subjectLecturers?: SubjectLecturers[]
   onClose: () => void
   onSaved: (exam: Exam, isNew: boolean) => void
   /** Խմբագրման ժամանակ՝ ջնջելու կոճակը։ Չտրվելու դեպքում կոճակը չկա։ */
@@ -79,7 +82,19 @@ interface ExamFormModalProps {
  * ստուգվում են այստեղ, իսկ դասախոսի/լսարանի բախումը վերադարձնում է սերվերը
  * (409)՝ ցուցադրվելով ձևի ներսում։
  */
-export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSaved, onDelete }: ExamFormModalProps) => {
+/** Առարկաների անունների համեմատում՝ առանց բացատների, գծիկների և մեծատառերի։ */
+const subjectKey = (value: string): string => value.toLocaleLowerCase('hy').replace(/[\s\-–—.,]/g, '')
+
+export const ExamFormModal = ({
+  isOpen,
+  cohort,
+  exam,
+  examCount,
+  subjectLecturers = [],
+  onClose,
+  onSaved,
+  onDelete,
+}: ExamFormModalProps) => {
   const toast = useToast()
   const [conflicts, setConflicts] = useState<ExamConflict[]>([])
   const { register, control, handleSubmit, reset, getValues, setValue, formState } = useForm<ExamFormValues>({
@@ -89,6 +104,17 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
   // Խմբերը կախված են ընտրված հոսքից
   const streamId = useWatch({ control, name: 'streamId' })
   const groups = cohort.settings.streams.find((stream) => stream.id === streamId)?.groups ?? []
+  /**
+   * Դասախոսի և սեմինարավարի առաջարկները. նախ՝ հենց այս առարկան դասացուցակում
+   * դասավանդողները, իսկ եթե առարկան դասացուցակում դեռ չկա՝ կուրսի բոլոր դասախոսները։
+   */
+  const subject = useWatch({ control, name: 'subject' })
+  const lecturerOptions = (() => {
+    const key = subjectKey(subject ?? '')
+    const matched = key ? subjectLecturers.filter((item) => subjectKey(item.subject) === key) : []
+    const source = matched.length > 0 ? matched : subjectLecturers
+    return [...new Set(source.flatMap((item) => item.lecturers))].sort((a, b) => a.localeCompare(b, 'hy'))
+  })()
 
   useEffect(() => {
     if (!isOpen) return
@@ -109,7 +135,7 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
       date: values.date,
       startTime: values.startTime,
       // Դատարկ ավարտը սերվերը լրացնում է՝ սկզբից 2 ժամ հետո
-      endTime: values.endTime || undefined,
+      endTime: values.startTime ? values.endTime || undefined : undefined,
       kind: values.kind,
       form: values.form,
       retake1Date: values.retake1Date,
@@ -176,32 +202,62 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
           />
         </FormField>
         <FormField label="Դասախոս" error={formState.errors.lecturer?.message}>
-          <TextInput
-            placeholder="Օր.՝ Ա. Ադամյան"
-            {...register('lecturer', {
-              required: 'Մուտքագրեք դասախոսին',
-              maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' },
-            })}
+          <Controller
+            control={control}
+            name="lecturer"
+            rules={{ maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } }}
+            render={({ field }) => (
+              <ComboboxInput
+                value={field.value ?? ''}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                options={lecturerOptions}
+                hasError={Boolean(formState.errors.lecturer)}
+                placeholder="Ընտրեք ցուցակից կամ գրեք անունը"
+              />
+            )}
           />
         </FormField>
         <FormField label="Սեմինարավար" error={formState.errors.assistant?.message} hint="Ոչ պարտադիր">
-          <TextInput
-            placeholder="Օր.՝ Մինասյան Աննա"
-            {...register('assistant', { maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } })}
+          <Controller
+            control={control}
+            name="assistant"
+            rules={{ maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } }}
+            render={({ field }) => (
+              <ComboboxInput
+                value={field.value ?? ''}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                options={lecturerOptions}
+                hasError={Boolean(formState.errors.assistant)}
+                placeholder="Ընտրեք ցուցակից կամ գրեք անունը"
+              />
+            )}
           />
         </FormField>
         <FormField label="Երկրորդ սեմինարավար" error={formState.errors.assistant2?.message} hint="Ոչ պարտադիր">
-          <TextInput
-            placeholder="Ոչ պարտադիր"
-            {...register('assistant2', { maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } })}
+          <Controller
+            control={control}
+            name="assistant2"
+            rules={{ maxLength: { value: 100, message: 'Առավելագույնը 100 նիշ' } }}
+            render={({ field }) => (
+              <ComboboxInput
+                value={field.value ?? ''}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                options={lecturerOptions}
+                hasError={Boolean(formState.errors.assistant2)}
+                placeholder="Ոչ պարտադիր"
+              />
+            )}
           />
         </FormField>
         <FormField label="Ամսաթիվ" error={formState.errors.date?.message}>
           <TextInput
             type="date"
             {...register('date', {
-              required: 'Ընտրեք ամսաթիվը',
-              validate: (value) => isRealExamDate(value) || 'Ամսաթիվը անվավեր է',
+              // Օրը կարող է լրացվել հետո (պլանից ավելացված տողերում դատարկ է)
+              validate: (value) => !value || isRealExamDate(value) || 'Ամսաթիվը անվավեր է',
             })}
           />
         </FormField>
@@ -215,7 +271,7 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
           </SelectInput>
         </FormField>
         <FormField label="Սկիզբ" error={formState.errors.startTime?.message}>
-          <TextInput type="time" {...register('startTime', { required: 'Նշեք սկիզբը' })} />
+          <TextInput type="time" {...register('startTime')} />
         </FormField>
         <FormField
           label="Ավարտ"
@@ -226,7 +282,7 @@ export const ExamFormModal = ({ isOpen, cohort, exam, examCount, onClose, onSave
             type="time"
             {...register('endTime', {
               validate: (value) =>
-                !value || value > (getValues('startTime') ?? '') || 'Ավարտը պետք է լինի սկզբից ուշ',
+                !value || !getValues('startTime') || value > getValues('startTime') || 'Ավարտը պետք է լինի սկզբից ուշ',
             })}
           />
         </FormField>

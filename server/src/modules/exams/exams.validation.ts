@@ -53,19 +53,23 @@ const parseOptionalTime = (value: unknown, label: string): string => {
 export const parseExamInput = (cohort: Cohort, input: unknown): ExamInput => {
   const body = asRecord(input)
   const subject = requireString(body.subject, 'Առարկա', { max: 150 })
-  const lecturer = requireString(body.lecturer, 'Դասախոս', { max: 100 })
+  // Պլանից ինքնաշխատ ավելացված տողում դասախոսը, օրն ու ժամը դեռ նշված չեն.
+  // դրանք լրացվում են հետո, ուստի դատարկը թույլատրելի է
+  const lecturer = optionalString(body.lecturer, 'Դասախոս', 100) ?? ''
   const assistant = optionalString(body.assistant, 'Սեմինարավար', 100) ?? ''
   const assistant2 = optionalString(body.assistant2, 'Երկրորդ սեմինարավար', 100) ?? ''
   // Լսարանը պաշտոնական ձևում չկա, բայց դաշտը պահպանված է՝ հին տվյալները չկորցնելու համար
   const room = optionalString(body.room, 'Լսարան', 50) ?? ''
-  const date = parseDate(body.date)
-  const startTime = parseTime(body.startTime, 'Սկզբի ժամ')
+  const isBlank = (value: unknown): boolean => value === undefined || value === null || value === ''
+  const date = isBlank(body.date) ? '' : parseDate(body.date)
+  const startTime = isBlank(body.startTime) ? '' : parseTime(body.startTime, 'Սկզբի ժամ')
   // Պաշտոնական քննագրաֆիկում ավարտի ժամ չկա. չլրացվելու դեպքում վերցվում է
   // սկզբից 2 ժամ հետո, որպեսզի բախումների ստուգումը շարունակի աշխատել։
-  const endTime = body.endTime === undefined || body.endTime === null || body.endTime === ''
-    ? addHours(startTime, DEFAULT_EXAM_HOURS)
-    : parseTime(body.endTime, 'Ավարտի ժամ')
-  if (endTime <= startTime) throw badRequest('Ավարտի ժամը պետք է լինի սկզբի ժամից ուշ')
+  let endTime = ''
+  if (startTime) {
+    endTime = isBlank(body.endTime) ? addHours(startTime, DEFAULT_EXAM_HOURS) : parseTime(body.endTime, 'Ավարտի ժամ')
+    if (endTime <= startTime) throw badRequest('Ավարտի ժամը պետք է լինի սկզբի ժամից ուշ')
+  }
 
   const kind = requireOneOf(body.kind, EXAM_KINDS, 'Տեսակ')
   const form = body.form === undefined ? 'oral' : requireOneOf(body.form, EXAM_FORMS, 'Քննության ձև')

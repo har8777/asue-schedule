@@ -9,6 +9,7 @@ import type { CohortsRepository } from '../cohorts/cohorts.repository.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { Faculty } from '../faculties/faculties.types.ts'
+import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import { MAX_EXAMS_PER_COHORT } from './exams.constants.ts'
 import {
   parseExamImportInput,
@@ -69,6 +70,7 @@ export class ExamsService {
   private readonly cohorts: CohortsRepository
   private readonly faculties: FacultiesRepository
   private readonly changeLog: ChangeLogRepository
+  private readonly lessons: LessonsRepository
 
   constructor(
     db: Database,
@@ -76,7 +78,9 @@ export class ExamsService {
     cohorts: CohortsRepository,
     faculties: FacultiesRepository,
     changeLog: ChangeLogRepository,
+    lessons: LessonsRepository,
   ) {
+    this.lessons = lessons
     this.db = db
     this.exams = exams
     this.cohorts = cohorts
@@ -103,7 +107,132 @@ export class ExamsService {
     if (!hasFullScope(user) && !isOwner && (!cohort.isPublished || !faculty.isPublished)) {
       throw notFound('Կուրսը չի գտնվել')
     }
-    return { faculty, cohort, exams: this.exams.findByCohort(cohortId) }
+    return {
+      faculty,
+      cohort,
+      exams: this.exams.findByCohort(cohortId),
+      subjectLecturers: this.subjectLecturers(cohortId),
+    }
+  }
+
+  /**
+   * Ո՞ր դասախոսներն են դասավանդում յուրաքանչյուր առարկան այս կուրսի
+   * դասացուցակում։ Քննության ձևում «Դասախոս» և «Սեմինարավար» դաշտերը
+   * առաջարկում են հենց նրանց։
+   */
+  private subjectLecturers(cohortId: string): { subject: string; lecturers: string[] }[] {
+    const bySubject = new Map<string, { subject: string; lecturers: Set<string> }>()
+    for (const lesson of this.lessons.findByCohort(cohortId)) {
+      for (const part of lesson.parts) {
+        const key = normalizeName(part.subject)
+        if (!key) continue
+        const entry = bySubject.get(key) ?? { subject: part.subject, lecturers: new Set<string>() }
+        for (const lecturer of part.lecturers) {
+          if (lecturer.trim()) entry.lecturers.add(lecturer.trim())
+        }
+        bySubject.set(key, entry)
+      }
+    }
+    return [...bySubject.values()]
+      .filter((entry) => entry.lecturers.size > 0)
+      .map((entry) => ({ subject: entry.subject, lecturers: [...entry.lecturers].sort((a, b) => a.localeCompare(b, 'hy')) }))
+  }
+
+  /**
+   * Հաստատված ուսումնական պլանի քննություններն ու ստուգարքները ավելացնում է
+   * քննագրաֆիկում՝ **կուրս → հոսք → խումբ** կարգով։
+   *
+   * - Յուրաքանչյուր առարկա ստանում է մեկ տող ամեն խմբի համար (ինչպես
+   *   պաշտոնական ձևում)։ Եթե կուրսը խմբերի բաժանված չէ՝ մեկ տող ամեն հոսքի համար։
+   * - Դասախոսը, օրը, ժամը և լուծարքները մնում են դատարկ՝ լրացվում են հետո։
+   * - Առարկան, որն **արդեն կա այս կուրսի քննագրաֆիկում** (թեկուզ մեկ տողով),
+   *   չի դիպչվում. նոր տողեր չեն ավելանում և եղածը չի փոխվում։ Պաշտոնական
+   *   քննագրաֆիկում դասախոսական առարկան գրվում է մեկ անգամ, ոչ թե ամեն խմբի
+   *   համար, ուստի ձեռքով կամ ֆայլից լրացվածը համարվում է վերջնական։
+   * - Անունները համեմատվում են առանց բացատների և գծիկների («Ռուսաց լեզու -1»
+   *   և «Ռուսաց լեզու-1» նույն առարկան են)։
+   * - Ոչինչ չի ջնջվում. պլանից հանված առարկայի տողը մնում է, մինչև ադմինը ջնջի։
+   */
+  syncFromPlan(user: AuthUser, cohort: Cohort, subjects: { subject: string; assessment: 'exam' | 'credit' }[]): number {
+    if (subjects.length === 0) return 0
+    const faculty = this.faculties.findById(cohort.facultyId)
+    if (!faculty) return 0
+
+    const hasGroups = cohort.settings.streams.some((stream) => (stream.groups?.length ?? 0) > 0)
+    const units: { streamId: string; groupId: string | null }[] = []
+    for (const stream of cohort.settings.streams) {
+      const groups = stream.groups ?? []
+      if (groups.length > 0) {
+        for (const group of groups) units.push({ streamId: stream.id, groupId: group.id })
+      } else if (!hasGroups) {
+        units.push({ streamId: stream.id, groupId: null })
+      }
+      // Խմբեր ունեցող կուրսում առանց խմբի հոսքը չօգտագործվող հոսք է՝ բաց է թողնվում
+    }
+    if (units.length === 0) return 0
+
+    const existing = this.exams.findByCohort(cohort.id)
+    const subjectKey = (subject: string): string => normalizeName(subject).replace(/[\s\-–—.,]/g, '')
+    const takenSubjects = new Set(existing.map((exam) => subjectKey(exam.subject)))
+    // Քննության ձևը՝ ինչպես այս առարկան արդեն գրված է կուրսում, այլապես բանավոր
+    const formOf = new Map<string, Exam['form']>()
+    for (const exam of existing) {
+      const key = subjectKey(exam.subject)
+      if (!formOf.has(key)) formOf.set(key, exam.form)
+    }
+
+    let count = existing.length
+    let created = 0
+    for (const item of subjects) {
+      const key = subjectKey(item.subject)
+      if (takenSubjects.has(key)) continue
+      takenSubjects.add(key)
+      for (const unit of units) {
+        if (count >= MAX_EXAMS_PER_COHORT) break
+        this.exams.insert({
+          id: createId(),
+          cohortId: cohort.id,
+          streamId: unit.streamId,
+          groupId: unit.groupId,
+          subject: item.subject,
+          lecturer: '',
+          assistant: '',
+          assistant2: '',
+          room: '',
+          date: '',
+          startTime: '',
+          endTime: '',
+          kind: item.assessment,
+          form: formOf.get(key) ?? 'oral',
+          retake1Date: '',
+          retake1Time: '',
+          retake2Date: '',
+          retake2Time: '',
+          note: '',
+          updatedAt: nowIso(),
+          updatedBy: user.id,
+        })
+        count += 1
+        created += 1
+      }
+    }
+
+    if (created > 0) {
+      this.changeLog.insert({
+        userId: user.id,
+        userName: user.displayName,
+        facultyId: faculty.id,
+        cohortId: cohort.id,
+        cohortName: cohort.name,
+        action: 'exam.import',
+        day: '',
+        slot: `պլանից՝ ${created} տող`,
+        streamId: '',
+        before: null,
+        after: null,
+      })
+    }
+    return created
   }
 
   /**
@@ -277,9 +406,11 @@ export class ExamsService {
    * համընկնող քննության։ Բախումը մերժվում է 409-ով՝ ցուցակով, որը UI-ն կարող է ցույց տալ։
    */
   private assertNoConflicts(candidate: ExamWithContext): void {
+    // Օր կամ ժամ չունեցող տողը (պլանից եկած, դեռ չլրացված) ոչ մեկի հետ չի բախվում
+    if (!candidate.date || !candidate.startTime) return
     const overlapping = this.exams
       .findWithContext({ facultyId: candidate.facultyId, date: candidate.date })
-      .filter((exam) => exam.id !== candidate.id && timesOverlap(candidate, exam))
+      .filter((exam) => exam.id !== candidate.id && Boolean(exam.startTime) && timesOverlap(candidate, exam))
 
     const conflicts: ExamConflict[] = []
     const collect = (kind: ExamConflict['kind'], name: string, matches: ExamWithContext[]): void => {
@@ -309,11 +440,13 @@ export class ExamsService {
     const isSameSession = (exam: ExamWithContext): boolean =>
       normalizeName(exam.subject) === subjectKey && exam.date === candidate.date && exam.startTime === candidate.startTime
 
-    collect(
-      'lecturer',
-      candidate.lecturer,
-      overlapping.filter((exam) => normalizeName(exam.lecturer) === lecturerKey && !isSameSession(exam)),
-    )
+    if (lecturerKey) {
+      collect(
+        'lecturer',
+        candidate.lecturer,
+        overlapping.filter((exam) => normalizeName(exam.lecturer) === lecturerKey && !isSameSession(exam)),
+      )
+    }
     // Լսարանը պաշտոնական ձևում չկա. դատարկի դեպքում ստուգելու բան չկա
     if (roomKey) {
       collect(

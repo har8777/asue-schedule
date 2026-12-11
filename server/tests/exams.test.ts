@@ -205,7 +205,6 @@ describe('Քննագրաֆիկ', () => {
   it('մերժում է անվավեր կամ թերի դաշտերը', async () => {
     const invalid = [
       exam({ subject: '   ' }),
-      exam({ lecturer: '' }),
       exam({ date: '2026-02-31' }),
       exam({ date: '15.12.2026' }),
       exam({ startTime: '9:00' }),

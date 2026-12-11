@@ -1,4 +1,6 @@
 import type { Migration } from '../core/database/migrations.ts'
+import { applyGroupRule } from '../modules/cohorts/cohort-groups.ts'
+import type { CohortStream } from '../modules/cohorts/cohorts.types.ts'
 import { withGroups } from '../modules/curriculum/curriculum.service.ts'
 import type { PlanSubject } from '../modules/curriculum/curriculum.types.ts'
 import { syncOfficialCatalog } from './catalog-sync.ts'
@@ -194,6 +196,65 @@ export const DATA_MIGRATIONS: Migration[] = [
         replaced += rooms.length
       }
       if (replaced > 0) console.log(`[DB] Լսարանների ցանկը թարմացվեց՝ ${replaced} լսարան ըստ ֆակուլտետների`)
+    },
+  },
+  {
+    version: 22,
+    name: 'group-structure-2026',
+    run: (db) => {
+      /**
+       * Առկա բակալավրիատի կուրսերի խմբերի քանակը՝ ըստ մասնագիտությունների
+       * (օգտատիրոջ export.xlsx ֆայլը, 2026-12-11)։ Խմբերը բաշխվում են հոսքերին
+       * կանոնով՝ N-րդ հոսք → (2N−1) և 2N խմբեր։ Հոսքերի քանակը **չի փոխվում**
+       * (հոսք ջնջելը կջնջեր նրա դասերը). խումբ չստացած հոսքը պարզապես
+       * չի մասնակցում քննագրաֆիկի ինքնալրացմանը։
+       *
+       * `prefix` — կուրսի անվան սկիզբը («Սերվիս 2-րդ կուրս»). դատարկը
+       * ֆակուլտետի հիմնական կուրսերն են («2-րդ կուրս»)։
+       */
+      const STRUCTURE: { facultyId: string; prefix: string; groups: [number, number, number, number] }[] = [
+        { facultyId: 'management', prefix: '', groups: [8, 8, 8, 8] },
+        { facultyId: 'management', prefix: 'սերվիս', groups: [2, 2, 2, 2] },
+        { facultyId: 'finance', prefix: '', groups: [8, 8, 8, 8] },
+        { facultyId: 'economics', prefix: '', groups: [8, 8, 6, 6] },
+        { facultyId: 'economics', prefix: 'բնապահպանություն', groups: [2, 1, 1, 1] },
+        { facultyId: 'marketing', prefix: '', groups: [7, 6, 6, 5] },
+        { facultyId: 'marketing', prefix: 'զբոսաշրջություն', groups: [2, 2, 2, 2] },
+        { facultyId: 'accounting', prefix: '', groups: [8, 8, 8, 6] },
+        { facultyId: 'it', prefix: '', groups: [2, 2, 2, 2] },
+        { facultyId: 'it', prefix: 'ակտուարական', groups: [2, 2, 2, 1] },
+        { facultyId: 'it', prefix: 'վիճակագր', groups: [2, 2, 2, 2] },
+      ]
+      const COURSES = ['1-ին կուրս', '2-րդ կուրս', '3-րդ կուրս', '4-րդ կուրս']
+
+      const rows = db.all<{ id: string; faculty_id: string; name: string; settings: string }>(
+        "SELECT id, faculty_id, name, settings FROM cohorts WHERE study_form = 'full_time'",
+      )
+      let changed = 0
+      for (const row of rows) {
+        const name = row.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
+        const course = COURSES.findIndex((label) => name.endsWith(label))
+        if (course === -1) continue
+        const prefix = name.slice(0, name.length - COURSES[course].length).trim()
+        const entry = STRUCTURE.find(
+          (item) =>
+            item.facultyId === row.faculty_id && (item.prefix === '' ? prefix === '' : prefix.startsWith(item.prefix)),
+        )
+        if (!entry) continue
+
+        let settings: { streams?: CohortStream[] }
+        try {
+          settings = JSON.parse(row.settings) as { streams?: CohortStream[] }
+        } catch {
+          continue
+        }
+        if (!Array.isArray(settings.streams)) continue
+        const streams = applyGroupRule(settings.streams, entry.groups[course])
+        if (JSON.stringify(streams) === JSON.stringify(settings.streams)) continue
+        db.run('UPDATE cohorts SET settings = ? WHERE id = ?', JSON.stringify({ ...settings, streams }), row.id)
+        changed += 1
+      }
+      if (changed > 0) console.log(`[DB] ${changed} կուրսում խմբերը բաշխվեցին հոսքերին (հոսք N → խումբ 2N−1, 2N)`)
     },
   },
 ]

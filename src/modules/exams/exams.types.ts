@@ -38,6 +38,13 @@ export interface CohortExams {
   faculty: Faculty
   cohort: Cohort
   exams: Exam[]
+  /** Դասացուցակում յուրաքանչյուր առարկան դասավանդողները՝ ձևի առաջարկների համար։ */
+  subjectLecturers?: SubjectLecturers[]
+}
+
+export interface SubjectLecturers {
+  subject: string
+  lecturers: string[]
 }
 
 /** Քննագրաֆիկի ցանկի համար. քանի քննություն ունի կուրսը։ */

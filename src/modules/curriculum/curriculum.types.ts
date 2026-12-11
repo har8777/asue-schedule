@@ -11,6 +11,8 @@ export interface PlanSubject {
   group?: string
   /** Ընտրովի խումբ (ոչ օտար լեզու)՝ դասացուցակում մեկ վանդակ է։ */
   isElective?: boolean
+  /** Քննությո՞ւն, թե՞ ստուգարք. սրանով առարկան հայտնվում է քննագրաֆիկում։ */
+  assessment?: 'exam' | 'credit'
 }
 
 export interface PlanContent {
@@ -67,6 +69,7 @@ export interface PlanImportRow {
   subject: string
   hours: number
   semester: PlanSemester
+  assessment?: 'exam' | 'credit'
   /** ֖այլի տողի համարը՝ սխալները ցույց տալու համար (չի ուղարկվում սերվեր)։ */
   line?: number
 }

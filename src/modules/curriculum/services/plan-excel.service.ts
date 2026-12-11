@@ -63,6 +63,7 @@ export const parsePlanWorkbook = async (
         hours: row.hours,
         semester: row.semester,
         line: row.line,
+        ...(row.assessment ? { assessment: row.assessment } : {}),
       }
     }
     if (fallback) labels.add(fallback.label)
@@ -72,6 +73,8 @@ export const parsePlanWorkbook = async (
       hours: row.hours,
       semester: row.semester,
       line: row.line,
+      // «Քննություն» / «Ստուգարք»՝ հաստատումից հետո առարկան հայտնվում է քննագրաֆիկում
+      ...(row.assessment ? { assessment: row.assessment } : {}),
     }
   })
 
