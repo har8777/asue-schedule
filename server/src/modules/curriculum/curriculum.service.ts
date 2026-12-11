@@ -194,8 +194,26 @@ const countNamesEntries = (lessons: Lesson[], streamId: string, names: string[])
  * միայն այս կանչը (կախվածությունը միակողմանի է)։
  */
 export interface PlanPublishHooks {
-  /** Վերադարձնում է քննագրաֆիկում ավելացված տողերի քանակը։ */
-  onPublished?: (user: AuthUser, cohort: Cohort, published: PlanContent) => number
+  /**
+   * Հաստատումից **առաջ**. քանի՞ տող կա քննագրաֆիկում այն առարկաների համար,
+   * որոնք նոր պլանում այլևս չկան։ Հաստատողը որոշում է՝ ջնջել, թե պահպանել։
+   */
+  affectedExams?: (cohort: Cohort, previous: PlanContent | null, next: PlanContent) => PlanExamImpact
+  /** Հաստատումից հետո. վերադարձնում է քննագրաֆիկում ավելացված և ջնջված տողերի քանակը։ */
+  onPublished?: (
+    user: AuthUser,
+    cohort: Cohort,
+    published: PlanContent,
+    context: { previous: PlanContent | null; removeExams: boolean },
+  ) => { created: number; removed: number }
+}
+
+/** Պլանից հանված առարկաների հետքը քննագրաֆիկում։ */
+export interface PlanExamImpact {
+  /** Քննագրաֆիկի տողերի քանակը։ */
+  rows: number
+  /** Պլանից հանված առարկաները, որոնք քննագրաֆիկում տող ունեն։ */
+  subjects: string[]
 }
 
 export class CurriculumService {
@@ -588,10 +606,15 @@ export class CurriculumService {
   publish(
     user: AuthUser,
     cohortId: string,
-  ): CohortPlanView & { removedLessons: number; keptUnknownLessons: number; createdExams: number } {
+    input?: unknown,
+  ): CohortPlanView & { removedLessons: number; keptUnknownLessons: number; createdExams: number; removedExams: number } {
     assertCanConfirmPlan(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
+    // Պլանից հանված առարկաների քննագրաֆիկի տողերը ջնջվում են միայն հաստատողի
+    // բացահայտ որոշմամբ. լռելյայն պահպանվում են
+    const removeExams = input !== null && typeof input === 'object' && (input as { removedExams?: unknown }).removedExams === 'delete'
+    const previous = plan.published
     if (plan.draft.days.length === 0) throw badRequest('Ընտրեք շաբաթվա առնվազն մեկ օր')
     // Հաստատվող պլանը պետք է համաձայն լինի արդեն նշված դասերի հետ, այլապես
     // աղյուսակում կմնային ժամաքանակը գերազանցող դասեր
@@ -619,7 +642,7 @@ export class CurriculumService {
       this.cohorts.update(updated)
       const { removed, keptUnknown } = this.removeLessonsOutsideGrid(updated)
       // Հաստատված պլանի քննություններն ու ստուգարքները ավելանում են քննագրաֆիկում
-      const createdExams = this.hooks.onPublished?.(user, updated, published) ?? 0
+      const exams = this.hooks.onPublished?.(user, updated, published, { previous, removeExams }) ?? { created: 0, removed: 0 }
 
       this.changeLog.insert({
         userId: user.id,
@@ -634,15 +657,27 @@ export class CurriculumService {
         before: null,
         after: null,
       })
-      return { removed, keptUnknown, createdExams }
+      return { removed, keptUnknown, exams }
     })
 
     return {
       ...this.getView(cohortId, user),
       removedLessons: removedLessons.removed,
       keptUnknownLessons: removedLessons.keptUnknown,
-      createdExams: removedLessons.createdExams,
+      createdExams: removedLessons.exams.created,
+      removedExams: removedLessons.exams.removed,
     }
+  }
+
+  /**
+   * Հաստատումից առաջ՝ ի՞նչ է փոխվելու քննագրաֆիկում։ Եթե պլանից հանված
+   * առարկաները քննագրաֆիկում տող ունեն, կայքը հարցնում է՝ ջնջել, թե պահպանել։
+   */
+  previewPublish(user: AuthUser, cohortId: string): PlanExamImpact {
+    assertCanConfirmPlan(user)
+    const cohort = this.getCohort(cohortId)
+    const plan = this.getOrCreatePlan(cohort)
+    return this.hooks.affectedExams?.(cohort, plan.published, plan.draft) ?? { rows: 0, subjects: [] }
   }
 
   /** Չեղարկում է չհաստատված փոփոխությունները՝ վերադառնալով հաստատված տարբերակին։ */

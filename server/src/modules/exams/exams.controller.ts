@@ -13,6 +13,8 @@ export const createExamsController = (examsService: ExamsService, guards: AuthGu
     .patch('/exams/:examId', guards.authenticate, (ctx) =>
       examsService.update(requireUser(ctx), ctx.params.cohortId, ctx.params.examId, ctx.body),
     )
+    // Ամբողջ կուրսի քննագրաֆիկի մաքրում. ջնջվում են տողերը, էջը մնում է
+    .delete('/exams', guards.authenticate, (ctx) => examsService.clearCohort(requireUser(ctx), ctx.params.cohortId))
     .delete('/exams/:examId', guards.authenticate, (ctx) => {
       examsService.remove(requireUser(ctx), ctx.params.cohortId, ctx.params.examId)
     })
@@ -23,6 +25,9 @@ export const createExamsSummaryController = (examsService: ExamsService, guards:
 
 /** Պաշտոնական Excel ֆայլի ներմուծումը՝ մեկ ֆակուլտետի բոլոր կուրսերով։ */
 export const createExamsImportController = (examsService: ExamsService, guards: AuthGuards): Router =>
-  new Router('/faculties/:facultyId').post('/exams/import', guards.authenticate, (ctx) =>
-    examsService.importExams(requireUser(ctx), ctx.params.facultyId, ctx.body),
-  )
+  new Router('/faculties/:facultyId')
+    .post('/exams/import', guards.authenticate, (ctx) =>
+      examsService.importExams(requireUser(ctx), ctx.params.facultyId, ctx.body),
+    )
+    // Ֆակուլտետի բոլոր կուրսերի քննագրաֆիկների մաքրում
+    .delete('/exams', guards.authenticate, (ctx) => examsService.clearFaculty(requireUser(ctx), ctx.params.facultyId))

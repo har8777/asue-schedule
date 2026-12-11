@@ -49,6 +49,16 @@ export interface PublishPlanResult extends CohortPlanView {
   removedLessons: number
   /** Դասեր, որոնց օրը կոդը չի ճանաչում — պահվել են, ոչ թե ջնջվել։ */
   keptUnknownLessons: number
+  /** Քննագրաֆիկում ավելացված տողեր՝ պլանի «Քննություն» / «Ստուգարք»-ից։ */
+  createdExams: number
+  /** Քննագրաֆիկից ջնջված տողեր՝ պլանից հանված առարկաների։ */
+  removedExams: number
+}
+
+/** Պլանից հանված առարկաների հետքը քննագրաֆիկում (հաստատումից առաջ)։ */
+export interface PlanExamImpact {
+  rows: number
+  subjects: string[]
 }
 
 export const EMPTY_PLAN_VIEW: CohortPlanView = {

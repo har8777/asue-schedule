@@ -165,11 +165,25 @@ export const CurriculumPage = () => {
     if (!isConfirmed) return
     setIsSaving(true)
     try {
-      const result = await curriculumRequests.publish(cohort.id)
+      // Պլանից հանված առարկաները քննագրաֆիկում տող ունե՞ն. որոշում է հաստատողը
+      const impact = await curriculumRequests.publishPreview(cohort.id)
+      const shouldRemoveExams =
+        impact.rows > 0 &&
+        (await confirm({
+          title: 'Ջնջե՞լ նաև քննագրաֆիկից',
+          message: `Պլանից հանված առարկաները քննագրաֆիկում ունեն ${impact.rows} տող՝ ${impact.subjects.join(', ')}։ Ջնջե՞լ այդ տողերը, թե՞ պահպանել։`,
+          confirmText: 'Ջնջել քննագրաֆիկից',
+          cancelText: 'Պահպանել',
+          isDanger: true,
+        }))
+      const result = await curriculumRequests.publish(cohort.id, shouldRemoveExams ? 'delete' : 'keep')
       await plan.reload()
       await faculties.reload()
       // Այլ ձևաչափով գրված դասերը չեն ջնջվում — օգտատերը պետք է իմանա, որ դրանք տեղում են
-      const kept = result.keptUnknownLessons > 0 ? ` ${result.keptUnknownLessons} այլ ձևաչափի դաս պահպանվեց։` : ''
+      const lessonsKept = result.keptUnknownLessons > 0 ? ` ${result.keptUnknownLessons} այլ ձևաչափի դաս պահպանվեց։` : ''
+      const examsAdded = result.createdExams > 0 ? ` Քննագրաֆիկում ավելացվեց ${result.createdExams} տող։` : ''
+      const examsRemoved = result.removedExams > 0 ? ` Քննագրաֆիկից ջնջվեց ${result.removedExams} տող։` : ''
+      const kept = `${lessonsKept}${examsAdded}${examsRemoved}`
       toast.success(
         result.removedLessons > 0
           ? `Պլանը հաստատվեց։ Աղյուսակից դուրս մնացած ${result.removedLessons} դաս ջնջվեց։${kept}`

@@ -36,6 +36,15 @@ export interface SaveLessonResult {
   conflicts: ScheduleConflict[]
 }
 
+/**
+ * Դասը պահպանելուն հետևող գործողությունները։ Քննագրաֆիկի «Դասախոս» դաշտը
+ * լրացվում է հենց այստեղից, բայց դասերի մոդուլը քննությունների մասին ոչինչ
+ * չգիտի՝ ստանում է միայն այս կանչը։
+ */
+export interface LessonHooks {
+  onLessonSaved?: (cohortId: string) => void
+}
+
 export class LessonsService {
   private readonly db: Database
   private readonly lessons: LessonsRepository
@@ -45,6 +54,7 @@ export class LessonsService {
   private readonly catalog: CatalogService
   private readonly curriculum: CurriculumService
   private readonly changeLog: ChangeLogRepository
+  private readonly hooks: LessonHooks
 
   constructor(
     db: Database,
@@ -55,7 +65,9 @@ export class LessonsService {
     catalog: CatalogService,
     curriculum: CurriculumService,
     changeLog: ChangeLogRepository,
+    hooks: LessonHooks = {},
   ) {
+    this.hooks = hooks
     this.db = db
     this.lessons = lessons
     this.cohorts = cohorts
@@ -197,6 +209,7 @@ export class LessonsService {
         before: existing?.parts ?? null,
         after: input.parts,
       })
+      this.hooks.onLessonSaved?.(cohort.id)
       return { lesson, conflicts }
     })
   }

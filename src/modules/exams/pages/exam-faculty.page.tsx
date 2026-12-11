@@ -1,14 +1,20 @@
-import { Building2, EyeOff, FileCheck2 } from 'lucide-react'
+import { Building2, EyeOff, FileCheck2, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
+import { Button } from '../../common/components/button.component'
+import { DangerConfirmModal } from '../../common/components/danger-confirm-modal.component'
 import { EmptyState, ErrorState, PageLoader } from '../../common/components/feedback.component'
 import { PageHeader } from '../../common/components/page-header.component'
+import { useToast } from '../../common/components/toast.context'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
+import { getErrorMessage } from '../../common/http/http-error'
 import { ForbiddenPage } from '../../common/pages/status.page'
 import { cn } from '../../common/utils/classnames'
 import { groupCohorts } from '../../faculties/faculties.utils'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
+import { examsRequests } from '../exams.requests'
 import { useExamSummary } from '../hooks/use-exam-summary'
 
 interface ExamFacultyPageProps {
@@ -26,7 +32,9 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
   const { facultyId } = useParams<{ facultyId: string }>()
   const { canEditFaculty } = useAuth()
   const { data: faculty, error, isLoading, reload } = useFaculty(facultyId)
-  const { data: summary } = useExamSummary()
+  const { data: summary, reload: reloadSummary } = useExamSummary()
+  const toast = useToast()
+  const [isClearOpen, setIsClearOpen] = useState(false)
   const counts = new Map((summary ?? []).map((entry) => [entry.cohortId, entry.count]))
 
   useDocumentTitle(faculty ? `Քննագրաֆիկ — ${faculty.name}` : 'Քննագրաֆիկ')
@@ -40,6 +48,18 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
   const backLink = isAdmin ? APP_ROUTES.admin.exams : APP_ROUTES.examsList
   const groups = groupCohorts(faculty).filter((group) => group.cohorts.length > 0)
   const total = faculty.cohorts.reduce((sum, cohort) => sum + (counts.get(cohort.id) ?? 0), 0)
+
+  // Մաքրվում են բոլոր կուրսերի տողերը. էջերը, հոսքերը և խմբերը մնում են
+  const clearFaculty = async () => {
+    try {
+      const result = await examsRequests.clearFaculty(faculty.id)
+      toast.success(`Մաքրվեց ${result.cohorts} կուրսի քննագրաֆիկ՝ ջնջվեց ${result.removed} տող`)
+      setIsClearOpen(false)
+      void reloadSummary()
+    } catch (clearError) {
+      toast.error(getErrorMessage(clearError))
+    }
+  }
 
   return (
     <>
@@ -63,6 +83,28 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
             Ընտրեք կուրսը։
           </>
         }
+        actions={
+          isAdmin &&
+          total > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Trash2 className="size-3.5" />}
+              onClick={() => setIsClearOpen(true)}
+            >
+              Մաքրել ֆակուլտետի քննագրաֆիկները
+            </Button>
+          )
+        }
+      />
+
+      <DangerConfirmModal
+        isOpen={isClearOpen}
+        title="Մաքրել ֆակուլտետի քննագրաֆիկները"
+        message={`«${faculty.name}»-ի բոլոր կուրսերի քննագրաֆիկները՝ ընդամենը ${total} տող, կջնջվեն անվերադարձ։ Էջերը, հոսքերը և խմբերը կմնան։`}
+        confirmText="Մաքրել"
+        onConfirm={clearFaculty}
+        onClose={() => setIsClearOpen(false)}
       />
 
       {groups.length === 0 ? (

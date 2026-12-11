@@ -3,6 +3,7 @@ import type { PlanSemester } from './curriculum.constants'
 import type { FacultyPlanStatus } from './curriculum.types'
 import type {
   CohortPlanView,
+  PlanExamImpact,
   PlanContent,
   PlanImportMode,
   PlanImportResult,
@@ -26,8 +27,13 @@ export const curriculumRequests = {
   removeSubject: async (cohortId: string, subject: string, semester: PlanSemester): Promise<CohortPlanView> =>
     (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects/delete`, { subject, semester })).data,
 
-  publish: async (cohortId: string): Promise<PublishPlanResult> =>
-    (await httpClient.post<PublishPlanResult>(`/cohorts/${cohortId}/plan/publish`)).data,
+  /** Հաստատումից առաջ. պլանից հանված առարկաների տողերը քննագրաֆիկում։ */
+  publishPreview: async (cohortId: string): Promise<PlanExamImpact> =>
+    (await httpClient.get<PlanExamImpact>(`/cohorts/${cohortId}/plan/publish-preview`)).data,
+
+  /** `removedExams` — ի՞նչ անել պլանից հանված առարկաների տողերի հետ քննագրաֆիկում։ */
+  publish: async (cohortId: string, removedExams: 'delete' | 'keep' = 'keep'): Promise<PublishPlanResult> =>
+    (await httpClient.post<PublishPlanResult>(`/cohorts/${cohortId}/plan/publish`, { removedExams })).data,
 
   discard: async (cohortId: string): Promise<CohortPlanView> =>
     (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/discard`)).data,

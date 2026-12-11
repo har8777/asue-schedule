@@ -32,7 +32,9 @@ import {
   createExamsImportController,
   createExamsSummaryController,
 } from './modules/exams/exams.controller.ts'
+import { removedPlanSubjects } from './modules/exams/exams.plan.ts'
 import { ExamsRepository } from './modules/exams/exams.repository.ts'
+import type { PlanContent } from './modules/curriculum/curriculum.types.ts'
 import { ExamsService } from './modules/exams/exams.service.ts'
 import { createFacultiesController } from './modules/faculties/faculties.controller.ts'
 import { FacultiesRepository } from './modules/faculties/faculties.repository.ts'
@@ -107,6 +109,11 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     changeLogRepository,
     lessonsRepository,
   )
+  /** Պլանի ընթացիկ կիսամյակի առարկաները (քննագրաֆիկը կազմվում է հենց դրա համար)։ */
+  const activeSubjects = (content: PlanContent | null): string[] => {
+    const semester = settingsService.getPublic().activeSemester
+    return (content?.subjects ?? []).flatMap((item) => (item.semester === semester ? [item.subject] : []))
+  }
   const curriculumService = new CurriculumService(
     db,
     curriculumRepository,
@@ -115,14 +122,28 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     lessonsRepository,
     changeLogRepository,
     {
-      // Դասացուցակ ↔ քննագրաֆիկ կապը. հաստատված պլանի **ընթացիկ կիսամյակի**
-      // քննություններն ու ստուգարքները ավելանում են քննագրաֆիկում
-      onPublished: (user, cohort, published) => {
+      // Դասացուցակ ↔ քննագրաֆիկ կապը՝ **ընթացիկ կիսամյակի** շրջանակում.
+      // պլանից հանված առարկաների տողերը ջնջվում են հաստատողի որոշմամբ, իսկ
+      // «Քննություն»/«Ստուգարք» նշում ունեցողները ավելանում են քննագրաֆիկում
+      affectedExams: (cohort, previous, next) => {
+        const subjects = removedPlanSubjects(activeSubjects(previous), activeSubjects(next)).filter(
+          (subject) => examsService.countRowsOfSubjects(cohort.id, [subject]) > 0,
+        )
+        return { rows: examsService.countRowsOfSubjects(cohort.id, subjects), subjects }
+      },
+      onPublished: (user, cohort, published, { previous, removeExams }) => {
         const semester = settingsService.getPublic().activeSemester
+        const removed = removeExams
+          ? examsService.removeRowsOfSubjects(
+              user,
+              cohort,
+              removedPlanSubjects(activeSubjects(previous), activeSubjects(published)),
+            )
+          : 0
         const subjects = published.subjects.flatMap((item) =>
           item.semester === semester && item.assessment ? [{ subject: item.subject, assessment: item.assessment }] : [],
         )
-        return examsService.syncFromPlan(user, cohort, subjects)
+        return { created: examsService.syncFromPlan(user, cohort, subjects), removed }
       },
     },
   )
@@ -135,6 +156,8 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     catalogService,
     curriculumService,
     changeLogRepository,
+    // Դասացուցակում դաս պահպանելիս քննագրաֆիկի դատարկ «Դասախոս» դաշտերը լրացվում են
+    { onLessonSaved: (cohortId) => void examsService.fillLecturersFromSchedule(cohortId) },
   )
   const reportsService = new ReportsService(lessonsRepository, catalogRepository, facultiesRepository, cohortsRepository, () =>
     catalogService.roomResolver(),

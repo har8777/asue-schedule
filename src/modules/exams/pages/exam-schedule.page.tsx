@@ -1,4 +1,4 @@
-import { Eye, EyeOff, FileCheck2, Pencil, Plus, Settings2, Upload } from 'lucide-react'
+import { Eye, EyeOff, FileCheck2, Pencil, Plus, Settings2, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
@@ -52,6 +52,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   const [deleteTarget, setDeleteTarget] = useState<Exam | null>(null)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isCohortManagerOpen, setIsCohortManagerOpen] = useState(false)
+  const [isClearOpen, setIsClearOpen] = useState(false)
 
   useDocumentTitle(schedule ? `Քննագրաֆիկ — ${schedule.cohort.name}` : 'Քննագրաֆիկ')
 
@@ -77,6 +78,25 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
       toast.error(getErrorMessage(deleteError))
     }
   }
+
+  // Մաքրվում են միայն տողերը. էջը, հոսքերը և խմբերը մնում են
+  const clearExams = async () => {
+    if (!cohortId) return
+    try {
+      const { removed } = await examsRequests.clearCohort(cohortId)
+      toast.success(`Քննագրաֆիկը մաքրվեց՝ ջնջվեց ${removed} տող`)
+      setIsClearOpen(false)
+      reload()
+    } catch (clearError) {
+      toast.error(getErrorMessage(clearError))
+    }
+  }
+
+  const clearButton = canManage && exams.length > 0 && (
+    <Button variant="secondary" size="sm" icon={<Trash2 className="size-3.5" />} onClick={() => setIsClearOpen(true)}>
+      Մաքրել քննագրաֆիկը
+    </Button>
+  )
 
   const addButton = canManage && (
     <Button icon={<Plus className="size-4" />} onClick={() => setFormTarget({ exam: null })}>
@@ -132,6 +152,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
             {isAdmin && addButton}
             {isAdmin && importButton}
             {isAdmin && manageButton}
+            {isAdmin && clearButton}
             {!isAdmin && canEdit && (
               <ButtonLink to={APP_ROUTES.admin.examsEditor(cohort.id)} icon={<Pencil className="size-4" />}>
                 Խմբագրել
@@ -235,6 +256,15 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         confirmText="Ջնջել"
         onConfirm={deleteExam}
         onClose={() => setDeleteTarget(null)}
+      />
+
+      <DangerConfirmModal
+        isOpen={isClearOpen}
+        title="Մաքրել քննագրաֆիկը"
+        message={`«${cohort.name}»-ի քննագրաֆիկի բոլոր ${exams.length} տողը կջնջվի անվերադարձ։ Էջը, հոսքերը և խմբերը կմնան։`}
+        confirmText="Մաքրել"
+        onConfirm={clearExams}
+        onClose={() => setIsClearOpen(false)}
       />
 
       {faculty && (

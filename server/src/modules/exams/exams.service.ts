@@ -19,6 +19,7 @@ import {
   type ExamImportResult,
   type ExamImportRow,
 } from './exams.import.ts'
+import { examSubjectKey, examSubjectName, looseSubjectKey } from './exams.plan.ts'
 import type { ExamsRepository } from './exams.repository.ts'
 import type { CohortExams, Exam, ExamConflict, ExamLocation, ExamWithContext } from './exams.types.ts'
 import { parseExamInput, timesOverlap } from './exams.validation.ts'
@@ -139,22 +140,75 @@ export class ExamsService {
   }
 
   /**
+   * Դասացուցակից՝ ո՞վ է դասավանդում առարկան **տվյալ հոսքում**։
+   * Բանալին՝ `հոսք::առարկա`, արժեքը՝ դասախոսները՝ դասացուցակում հանդիպելու կարգով։
+   */
+  private lecturersByStream(cohortId: string): Map<string, string[]> {
+    const result = new Map<string, string[]>()
+    for (const lesson of this.lessons.findByCohort(cohortId)) {
+      for (const part of lesson.parts) {
+        const subject = examSubjectKey(part.subject)
+        if (!subject) continue
+        const key = `${lesson.streamId}::${subject}`
+        const names = result.get(key) ?? []
+        for (const lecturer of part.lecturers) {
+          const name = lecturer.trim()
+          if (name && !names.includes(name)) names.push(name)
+        }
+        result.set(key, names)
+      }
+    }
+    return result
+  }
+
+  /**
+   * Դասախոսը՝ դասացուցակից, **միայն երբ միանշանակ է**. առարկան այդ հոսքում
+   * դասավանդում է ուղիղ մեկ հոգի։ Մի քանիսի դեպքում (դասախոս և սեմինարավար,
+   * կամ տարբեր լեզուների դասախոսներ) դասացուցակից չի երևում՝ ով որն է, ուստի
+   * դաշտը մնում է դատարկ, և ձևը առաջարկում է նրանց ընտրությամբ։
+   */
+  private static soleLecturer(lecturers: Map<string, string[]>, streamId: string | null, subject: string): string {
+    if (!streamId) return ''
+    const names = lecturers.get(`${streamId}::${looseSubjectKey(subject)}`) ?? []
+    return names.length === 1 ? (names[0] ?? '') : ''
+  }
+
+  /**
+   * Լրացնում է **դատարկ** «Դասախոս» դաշտերը դասացուցակից։ Կանչվում է պլանը
+   * հաստատելիս և դասացուցակում դաս պահպանելիս, որովհետև դասացուցակը սովորաբար
+   * կազմվում է պլանից հետո։ Արդեն լրացված տողը (դասախոս կամ սեմինարավար
+   * ունեցող) երբեք չի փոխվում։
+   */
+  fillLecturersFromSchedule(cohortId: string): number {
+    const empty = this.exams.findByCohort(cohortId).filter((exam) => !exam.lecturer && !exam.assistant)
+    if (empty.length === 0) return 0
+    const lecturers = this.lecturersByStream(cohortId)
+    let filled = 0
+    for (const exam of empty) {
+      const lecturer = ExamsService.soleLecturer(lecturers, exam.streamId, exam.subject)
+      if (!lecturer) continue
+      this.exams.update({ ...exam, lecturer })
+      filled += 1
+    }
+    return filled
+  }
+
+  /**
    * Հաստատված ուսումնական պլանի քննություններն ու ստուգարքները ավելացնում է
    * քննագրաֆիկում՝ **կուրս → հոսք → խումբ** կարգով։
    *
    * - Յուրաքանչյուր առարկա ստանում է մեկ տող ամեն խմբի համար (ինչպես
    *   պաշտոնական ձևում)։ Եթե կուրսը խմբերի բաժանված չէ՝ մեկ տող ամեն հոսքի համար։
-   * - Դասախոսը, օրը, ժամը և լուծարքները մնում են դատարկ՝ լրացվում են հետո։
+   * - Առարկայի անունը գրվում է քննագրաֆիկի ձևով (տե՛ս `examSubjectName`).
+   *   օտար լեզվի տարբերակները մեկ առարկա են։
+   * - «Դասախոս»-ը լրացվում է դասացուցակից, եթե միանշանակ է. օրը, ժամը և
+   *   լուծարքները մնում են դատարկ՝ լրացվում են հետո։
    * - Առարկան, որն **արդեն կա այս կուրսի քննագրաֆիկում** (թեկուզ մեկ տողով),
    *   չի դիպչվում. նոր տողեր չեն ավելանում և եղածը չի փոխվում։ Պաշտոնական
    *   քննագրաֆիկում դասախոսական առարկան գրվում է մեկ անգամ, ոչ թե ամեն խմբի
    *   համար, ուստի ձեռքով կամ ֆայլից լրացվածը համարվում է վերջնական։
-   * - Անունները համեմատվում են առանց բացատների և գծիկների («Ռուսաց լեզու -1»
-   *   և «Ռուսաց լեզու-1» նույն առարկան են)։
-   * - Ոչինչ չի ջնջվում. պլանից հանված առարկայի տողը մնում է, մինչև ադմինը ջնջի։
    */
   syncFromPlan(user: AuthUser, cohort: Cohort, subjects: { subject: string; assessment: 'exam' | 'credit' }[]): number {
-    if (subjects.length === 0) return 0
     const faculty = this.faculties.findById(cohort.facultyId)
     if (!faculty) return 0
 
@@ -169,23 +223,23 @@ export class ExamsService {
       }
       // Խմբեր ունեցող կուրսում առանց խմբի հոսքը չօգտագործվող հոսք է՝ բաց է թողնվում
     }
-    if (units.length === 0) return 0
 
     const existing = this.exams.findByCohort(cohort.id)
-    const subjectKey = (subject: string): string => normalizeName(subject).replace(/[\s\-–—.,]/g, '')
-    const takenSubjects = new Set(existing.map((exam) => subjectKey(exam.subject)))
+    const takenSubjects = new Set(existing.map((exam) => looseSubjectKey(exam.subject)))
     // Քննության ձևը՝ ինչպես այս առարկան արդեն գրված է կուրսում, այլապես բանավոր
     const formOf = new Map<string, Exam['form']>()
     for (const exam of existing) {
-      const key = subjectKey(exam.subject)
+      const key = looseSubjectKey(exam.subject)
       if (!formOf.has(key)) formOf.set(key, exam.form)
     }
+    const lecturers = this.lecturersByStream(cohort.id)
 
     let count = existing.length
     let created = 0
     for (const item of subjects) {
-      const key = subjectKey(item.subject)
-      if (takenSubjects.has(key)) continue
+      const subject = examSubjectName(item.subject)
+      const key = looseSubjectKey(subject)
+      if (!key || takenSubjects.has(key)) continue
       takenSubjects.add(key)
       for (const unit of units) {
         if (count >= MAX_EXAMS_PER_COHORT) break
@@ -194,8 +248,8 @@ export class ExamsService {
           cohortId: cohort.id,
           streamId: unit.streamId,
           groupId: unit.groupId,
-          subject: item.subject,
-          lecturer: '',
+          subject,
+          lecturer: ExamsService.soleLecturer(lecturers, unit.streamId, subject),
           assistant: '',
           assistant2: '',
           room: '',
@@ -216,23 +270,84 @@ export class ExamsService {
         created += 1
       }
     }
+    // Նախկինում դատարկ մնացած տողերը նույնպես լրացվում են, եթե դասացուցակն արդեն կա
+    this.fillLecturersFromSchedule(cohort.id)
 
-    if (created > 0) {
-      this.changeLog.insert({
-        userId: user.id,
-        userName: user.displayName,
-        facultyId: faculty.id,
-        cohortId: cohort.id,
-        cohortName: cohort.name,
-        action: 'exam.import',
-        day: '',
-        slot: `պլանից՝ ${created} տող`,
-        streamId: '',
-        before: null,
-        after: null,
-      })
-    }
+    if (created > 0) this.logBulk(user, cohort, 'exam.import', `պլանից՝ ${created} տող`)
     return created
+  }
+
+  /** Քննագրաֆիկի տողերը, որոնց առարկան հանվել է ուսումնական պլանից։ */
+  private rowsOfSubjects(cohortId: string, subjects: string[]): Exam[] {
+    const keys = new Set(subjects.map(looseSubjectKey))
+    if (keys.size === 0) return []
+    return this.exams.findByCohort(cohortId).filter((exam) => keys.has(looseSubjectKey(exam.subject)))
+  }
+
+  /** Քանի՞ տող կա քննագրաֆիկում պլանից հանվող առարկաների համար (հարցման համար)։ */
+  countRowsOfSubjects(cohortId: string, subjects: string[]): number {
+    return this.rowsOfSubjects(cohortId, subjects).length
+  }
+
+  /**
+   * Ջնջում է պլանից հանված առարկաների տողերը։ Կանչվում է միայն այն դեպքում,
+   * երբ պլանը հաստատողը հարցմանը պատասխանել է «ջնջել»։
+   */
+  removeRowsOfSubjects(user: AuthUser, cohort: Cohort, subjects: string[]): number {
+    const rows = this.rowsOfSubjects(cohort.id, subjects)
+    for (const exam of rows) this.exams.deleteById(exam.id)
+    if (rows.length > 0) this.logBulk(user, cohort, 'exam.clear', `պլանից հանված առարկաներ՝ ${rows.length} տող`)
+    return rows.length
+  }
+
+  /**
+   * Մաքրում է **մեկ կուրսի** քննագրաֆիկը։ Ջնջվում են միայն տողերը (առարկա,
+   * դասախոս, օր, ժամ…). էջը, հոսքերը և խմբերը մնում են։
+   */
+  clearCohort(user: AuthUser, cohortId: string): { removed: number } {
+    const { cohort, faculty } = this.getContext(cohortId)
+    assertFacultyAccess(user, faculty.id)
+    return this.db.transaction(() => {
+      const removed = this.exams.deleteByCohort(cohort.id)
+      if (removed > 0) this.logBulk(user, cohort, 'exam.clear', `${removed} տող`)
+      return { removed }
+    })
+  }
+
+  /** Մաքրում է **ֆակուլտետի բոլոր կուրսերի** քննագրաֆիկները։ Էջերը մնում են։ */
+  clearFaculty(user: AuthUser, facultyId: string): { removed: number; cohorts: number } {
+    const faculty = this.faculties.findById(facultyId)
+    if (!faculty) throw notFound('Ֆակուլտետը չի գտնվել')
+    assertFacultyAccess(user, facultyId)
+    return this.db.transaction(() => {
+      let removed = 0
+      let cohorts = 0
+      for (const cohort of this.cohorts.findByFaculty(facultyId)) {
+        const count = this.exams.deleteByCohort(cohort.id)
+        if (count === 0) continue
+        this.logBulk(user, cohort, 'exam.clear', `${count} տող`)
+        removed += count
+        cohorts += 1
+      }
+      return { removed, cohorts }
+    })
+  }
+
+  /** Խմբային գործողության գրառումը պատմության մեջ (ներմուծում, մաքրում)։ */
+  private logBulk(user: AuthUser, cohort: Cohort, action: ChangeLogAction, summary: string): void {
+    this.changeLog.insert({
+      userId: user.id,
+      userName: user.displayName,
+      facultyId: cohort.facultyId,
+      cohortId: cohort.id,
+      cohortName: cohort.name,
+      action,
+      day: '',
+      slot: summary,
+      streamId: '',
+      before: null,
+      after: null,
+    })
   }
 
   /**
@@ -341,19 +456,7 @@ export class ExamsService {
           this.exams.insert(toExamRecord(cohort.id, row, idOf(row), user))
         }
 
-        this.changeLog.insert({
-          userId: user.id,
-          userName: user.displayName,
-          facultyId: faculty.id,
-          cohortId: cohort.id,
-          cohortName: cohort.name,
-          action: 'exam.import',
-          day: '',
-          slot: `${sheet.rows.length} քննություն${removed > 0 ? `, ջնջվեց ${removed}` : ''}`,
-          streamId: '',
-          before: null,
-          after: null,
-        })
+        this.logBulk(user, cohort, 'exam.import', `${sheet.rows.length} քննություն${removed > 0 ? `, ջնջվեց ${removed}` : ''}`)
 
         results.push({
           cohortId: cohort.id,

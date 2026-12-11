@@ -14,6 +14,7 @@ export type ChangeLogAction =
   | 'exam.update'
   | 'exam.delete'
   | 'exam.import'
+  | 'exam.clear'
 
 export const CHANGE_LOG_ACTION_LABELS: Record<ChangeLogAction, string> = {
   'lesson.save': 'Դասի փոփոխություն',
@@ -29,6 +30,7 @@ export const CHANGE_LOG_ACTION_LABELS: Record<ChangeLogAction, string> = {
   'exam.update': 'Քննությունը փոփոխվեց',
   'exam.delete': 'Քննությունը ջնջվեց',
   'exam.import': 'Քննագրաֆիկը ներմուծվեց',
+  'exam.clear': 'Քննագրաֆիկը մաքրվեց',
 }
 
 export interface ChangeLogEntry {

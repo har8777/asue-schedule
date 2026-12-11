@@ -4,6 +4,7 @@ import { after, before, describe, it } from 'node:test'
 import { createApp } from '../src/app.ts'
 import { APP_CONFIG } from '../src/config/app.config.ts'
 import { applyGroupRule, groupNumbersOfStream } from '../src/modules/cohorts/cohort-groups.ts'
+import { examSubjectKey, examSubjectName } from '../src/modules/exams/exams.plan.ts'
 
 /**
  * Դասացուցակ ↔ քննագրաֆիկ կապը. ուսումնական պլանի «Քննություն» / «Ստուգարք»
@@ -190,5 +191,144 @@ describe('Պլանից քննագրաֆիկ', () => {
   it('քննագրաֆիկը վերադարձնում է առարկայի դասախոսներին դասացուցակից', async () => {
     const schedule = (await api('GET', `/cohorts/${cohortId}/exams`)).body
     assert.ok(Array.isArray(schedule.subjectLecturers))
+  })
+})
+
+describe('Օտար լեզուն քննագրաֆիկում մեկ առարկա է', () => {
+  it('անունը գրվում է առանց խմբի կոդի և լեզվի', () => {
+    assert.equal(examSubjectName('Մասնագիտական օտար լեզու - 1 (Անգլերեն) /կ7'), 'Մասնագիտական օտար լեզու - 1')
+    assert.equal(examSubjectName('Արժեթղթավորում /կ5'), 'Արժեթղթավորում')
+    assert.equal(examSubjectName('Հայոց պատմություն-1'), 'Հայոց պատմություն-1')
+    assert.equal(
+      examSubjectKey('Մասնագիտական օտար լեզու - 1 (գերմաներեն) /կ7'),
+      examSubjectKey('Մասնագիտական օտար լեզու-1'),
+    )
+  })
+
+  it('երեք լեզուն տալիս է մեկ առարկա՝ ամեն խմբի համար մեկ տող', async () => {
+    for (const language of ['Անգլերեն', 'գերմաներեն', 'ֆրանսերեն']) {
+      await api('POST', `/cohorts/${cohortId}/plan/subjects`, {
+        subject: `Մասնագիտական օտար լեզու - 1 (${language}) /կ7`,
+        hours: 48,
+        semester: 1,
+        assessment: 'credit',
+      })
+    }
+    const published = await api('POST', `/cohorts/${cohortId}/plan/publish`)
+    assert.equal(published.body.createdExams, 3, '3 խումբ՝ 3 տող, ոչ թե 9')
+    const rows = (await exams()).filter((exam) => exam.subject.includes('օտար լեզու'))
+    assert.equal(rows.length, 3)
+    assert.ok(rows.every((exam) => exam.subject === 'Մասնագիտական օտար լեզու - 1'))
+  })
+})
+
+describe('Դասախոսը՝ դասացուցակից', () => {
+  const saveLesson = (streamId: string, slot: string, subject: string, lecturers: string[]) =>
+    api('PUT', `/cohorts/${cohortId}/lessons`, {
+      day: 'monday',
+      slot,
+      streamId,
+      parts: [{ subject, lecturers, rooms: [] }],
+    })
+
+  it('դաս պահպանելիս դատարկ «Դասախոս»-ը լրացվում է այդ հոսքի տողերում', async () => {
+    const saved = await saveLesson(streamIds[0]!, '1-2', 'Խմբային առարկա', ['Պետրոսյան Անի'])
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+    const rows = (await exams()).filter((exam) => exam.subject === 'Խմբային առարկա')
+    assert.ok(rows.filter((exam) => exam.streamId === streamIds[0]).every((exam) => exam.lecturer === 'Պետրոսյան Անի'))
+    // Մյուս հոսքում այս առարկան դեռ դասացուցակում չկա
+    assert.ok(rows.filter((exam) => exam.streamId === streamIds[1]).every((exam) => exam.lecturer === ''))
+  })
+
+  it('մի քանի դասախոսի դեպքում դաշտը մնում է ընտրության', async () => {
+    const saved = await saveLesson(streamIds[1]!, '5-6', 'Խմբային առարկա', ['Գրիգորյան Նարե', 'Սահակյան Դավիթ'])
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+    const rows = (await exams()).filter((exam) => exam.subject === 'Խմբային առարկա' && exam.streamId === streamIds[1])
+    assert.ok(rows.every((exam) => exam.lecturer === ''))
+  })
+
+  it('լրացված տողը չի փոխվում', async () => {
+    const before = (await exams()).find((exam) => exam.lecturer === 'Հարությունյան Սիրանուշ')
+    await saveLesson(before.streamId, '3-4', before.subject, ['Ուրիշ Դասախոս'])
+    const after = (await exams()).find((exam) => exam.id === before.id)
+    assert.equal(after.lecturer, 'Հարությունյան Սիրանուշ')
+  })
+})
+
+describe('Պլանից հանված առարկան', () => {
+  it('հաստատումից առաջ երևում է, թե քանի տող կա քննագրաֆիկում', async () => {
+    await api('POST', `/cohorts/${cohortId}/plan/subjects/delete`, { subject: 'Նոր առարկա', semester: 1 })
+    const preview = await api('GET', `/cohorts/${cohortId}/plan/publish-preview`)
+    assert.equal(preview.status, 200, JSON.stringify(preview.body))
+    assert.deepEqual(preview.body.subjects, ['Նոր առարկա'])
+    assert.equal(preview.body.rows, streamIds.length)
+  })
+
+  it('լռելյայն տողերը պահպանվում են', async () => {
+    const published = await api('POST', `/cohorts/${cohortId}/plan/publish`)
+    assert.equal(published.body.removedExams, 0)
+    assert.ok((await exams()).some((exam) => exam.subject === 'Նոր առարկա'))
+  })
+
+  it('«ջնջել» ընտրելիս հանվում են միայն այդ առարկայի տողերը', async () => {
+    const before = (await exams()).length
+    await api('POST', `/cohorts/${cohortId}/plan/subjects/delete`, { subject: 'Բիզնես էթիկա', semester: 1 })
+    const rows = (await api('GET', `/cohorts/${cohortId}/plan/publish-preview`)).body.rows
+    assert.ok(rows > 0)
+    const published = await api('POST', `/cohorts/${cohortId}/plan/publish`, { removedExams: 'delete' })
+    assert.equal(published.body.removedExams, rows)
+    const list = await exams()
+    assert.equal(list.length, before - rows)
+    assert.ok(!list.some((exam) => exam.subject === 'Բիզնես էթիկա'))
+    assert.ok(list.some((exam) => exam.subject === 'Կառավարման տեսություն'))
+  })
+})
+
+describe('Քննագրաֆիկի մաքրում', () => {
+  it('կուրսի մաքրումը ջնջում է տողերը, բայց ոչ էջը, հոսքերը և խմբերը', async () => {
+    const before = (await api('GET', `/cohorts/${cohortId}`)).body
+    const count = (await exams()).length
+    assert.ok(count > 0)
+    const cleared = await api('DELETE', `/cohorts/${cohortId}/exams`)
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.body))
+    assert.equal(cleared.body.removed, count)
+    assert.equal((await exams()).length, 0)
+    const after = (await api('GET', `/cohorts/${cohortId}`)).body
+    assert.deepEqual(after.settings.streams, before.settings.streams)
+  })
+
+  it('ֆակուլտետի մաքրումը ջնջում է բոլոր կուրսերի տողերը', async () => {
+    const faculty = (await api('GET', '/faculties')).body[0]
+    const [first, second] = faculty.cohorts
+    const row = { subject: 'Փորձնական', lecturer: '', kind: 'exam', form: 'oral' }
+    for (const cohort of [first, second]) {
+      const created = await api('POST', `/cohorts/${cohort.id}/exams`, { ...row, streamId: cohort.settings.streams[0].id })
+      assert.equal(created.status, 201, JSON.stringify(created.body))
+    }
+    const cleared = await api('DELETE', `/faculties/${faculty.id}/exams`)
+    assert.equal(cleared.status, 200, JSON.stringify(cleared.body))
+    assert.deepEqual(cleared.body, { removed: 2, cohorts: 2 })
+    const after = (await api('GET', '/faculties')).body[0]
+    assert.equal(after.cohorts.length, faculty.cohorts.length, 'Էջերը մնում են')
+  })
+
+  it('առանց մուտքի և ուրիշ ֆակուլտետի ադմինին չի թույլատրվում', async () => {
+    const saved = token
+    token = ''
+    assert.equal((await api('DELETE', `/cohorts/${cohortId}/exams`)).status, 401)
+    token = saved
+    const faculties = (await api('GET', '/faculties')).body
+    const created = await api('POST', '/users', {
+      username: 'other-faculty-admin',
+      password: 'OtherAdmin12345',
+      displayName: 'Ուրիշ ադմին',
+      role: 'ADMIN',
+      facultyId: faculties[1].id,
+    })
+    assert.equal(created.status, 201, JSON.stringify(created.body))
+    token = (await api('POST', '/auth/login', { username: 'other-faculty-admin', password: 'OtherAdmin12345' })).body.token
+    assert.equal((await api('DELETE', `/cohorts/${cohortId}/exams`)).status, 403)
+    assert.equal((await api('DELETE', `/faculties/${faculties[0].id}/exams`)).status, 403)
+    token = saved
   })
 })

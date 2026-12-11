@@ -18,6 +18,14 @@ export const examsRequests = {
     await httpClient.delete(`/cohorts/${cohortId}/exams/${examId}`)
   },
 
+  /** Մաքրում է մեկ կուրսի քննագրաֆիկը. ջնջվում են տողերը, էջը մնում է։ */
+  clearCohort: async (cohortId: string): Promise<{ removed: number }> =>
+    (await httpClient.delete<{ removed: number }>(`/cohorts/${cohortId}/exams`)).data,
+
+  /** Մաքրում է ֆակուլտետի բոլոր կուրսերի քննագրաֆիկները. էջերը մնում են։ */
+  clearFaculty: async (facultyId: string): Promise<{ removed: number; cohorts: number }> =>
+    (await httpClient.delete<{ removed: number; cohorts: number }>(`/faculties/${facultyId}/exams`)).data,
+
   /** Պաշտոնական Excel ֆայլի ներմուծումը՝ մեկ ֆակուլտետի բոլոր կուրսերով։ */
   import: async (
     facultyId: string,

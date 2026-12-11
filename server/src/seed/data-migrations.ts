@@ -2,6 +2,7 @@ import type { Migration } from '../core/database/migrations.ts'
 import { applyGroupRule } from '../modules/cohorts/cohort-groups.ts'
 import type { CohortStream } from '../modules/cohorts/cohorts.types.ts'
 import { withGroups } from '../modules/curriculum/curriculum.service.ts'
+import { examSubjectKey, examSubjectName, looseSubjectKey } from '../modules/exams/exams.plan.ts'
 import type { PlanSubject } from '../modules/curriculum/curriculum.types.ts'
 import { syncOfficialCatalog } from './catalog-sync.ts'
 
@@ -255,6 +256,56 @@ export const DATA_MIGRATIONS: Migration[] = [
         changed += 1
       }
       if (changed > 0) console.log(`[DB] ${changed} կուրսում խմբերը բաշխվեցին հոսքերին (հոսք N → խումբ 2N−1, 2N)`)
+    },
+  },
+  {
+    version: 23,
+    name: 'exam-plan-subject-names',
+    run: (db) => {
+      /**
+       * Պլանից ինքնաշխատ ավելացված տողերի անունների ուղղում։ Առաջին տարբերակը
+       * առարկան գրում էր պլանի ֆայլի ձևով («Մասնագիտական օտար լեզու - 1
+       * (Անգլերեն) /կ7»), և օտար լեզվի ամեն տարբերակ առանձին տողեր էր ստանում,
+       * թեև քննագրաֆիկում դա մեկ առարկա է։
+       *
+       * Դիպչվում են **միայն չլրացված** տողերը (առանց դասախոսի, օրվա և ժամի),
+       * այսինքն՝ հենց ինքնաշխատ ավելացվածները։ Եթե նույն առարկան կուրսում արդեն
+       * կա, ավելորդ տողը հանվում է, այլապես անունը բերվում է քննագրաֆիկի ձևի։
+       */
+      const all = db.all<{
+        id: string
+        cohort_id: string
+        stream_id: string | null
+        group_id: string | null
+        subject: string
+        is_blank: number
+      }>(
+        `SELECT id, cohort_id, stream_id, group_id, subject,
+                (lecturer = '' AND COALESCE(assistant, '') = '' AND exam_date = '' AND start_time = '') AS is_blank
+         FROM cohort_exams ORDER BY cohort_id, subject, id`,
+      )
+      const isCandidate = (row: (typeof all)[number]): boolean =>
+        row.is_blank === 1 && examSubjectName(row.subject) !== row.subject.trim()
+      const taken = new Set(all.filter((row) => !isCandidate(row)).map((row) => `${row.cohort_id}::${looseSubjectKey(row.subject)}`))
+      const renamedUnits = new Set<string>()
+      let removed = 0
+      let renamed = 0
+      for (const row of all) {
+        if (!isCandidate(row)) continue
+        const key = `${row.cohort_id}::${examSubjectKey(row.subject)}`
+        const unit = `${key}::${row.stream_id ?? ''}::${row.group_id ?? ''}`
+        if (taken.has(key) || renamedUnits.has(unit)) {
+          db.run('DELETE FROM cohort_exams WHERE id = ?', row.id)
+          removed += 1
+        } else {
+          db.run('UPDATE cohort_exams SET subject = ? WHERE id = ?', examSubjectName(row.subject), row.id)
+          renamedUnits.add(unit)
+          renamed += 1
+        }
+      }
+      if (removed || renamed) {
+        console.log(`[DB] Քննագրաֆիկ. պլանից եկած տողերի անուններն ուղղվեցին (${renamed}), կրկնվողները հանվեցին (${removed})`)
+      }
     },
   },
 ]
