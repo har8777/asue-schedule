@@ -235,16 +235,20 @@ describe('Դասախոսը՝ դասացուցակից', () => {
     const saved = await saveLesson(streamIds[0]!, '1-2', 'Խմբային առարկա', ['Պետրոսյան Անի'])
     assert.equal(saved.status, 200, JSON.stringify(saved.body))
     const rows = (await exams()).filter((exam) => exam.subject === 'Խմբային առարկա')
-    assert.ok(rows.filter((exam) => exam.streamId === streamIds[0]).every((exam) => exam.lecturer === 'Պետրոսյան Անի'))
+    const first = rows.filter((exam) => exam.streamId === streamIds[0])
+    assert.ok(first.length > 0)
+    assert.ok(first.every((exam) => exam.lecturer === 'Պետրոսյան Անի'))
+    // Մեկ դասավանդողի դեպքում նա նաև սեմինարավարն է, ինչպես պաշտոնական ձևում
+    assert.ok(first.every((exam) => exam.assistant === 'Պետրոսյան Անի'))
     // Մյուս հոսքում այս առարկան դեռ դասացուցակում չկա
-    assert.ok(rows.filter((exam) => exam.streamId === streamIds[1]).every((exam) => exam.lecturer === ''))
+    assert.ok(rows.filter((exam) => exam.streamId === streamIds[1]).every((exam) => exam.lecturer === '' && !exam.assistant))
   })
 
   it('մի քանի դասախոսի դեպքում դաշտը մնում է ընտրության', async () => {
     const saved = await saveLesson(streamIds[1]!, '5-6', 'Խմբային առարկա', ['Գրիգորյան Նարե', 'Սահակյան Դավիթ'])
     assert.equal(saved.status, 200, JSON.stringify(saved.body))
     const rows = (await exams()).filter((exam) => exam.subject === 'Խմբային առարկա' && exam.streamId === streamIds[1])
-    assert.ok(rows.every((exam) => exam.lecturer === ''))
+    assert.ok(rows.every((exam) => exam.lecturer === '' && !exam.assistant))
   })
 
   it('լրացված տողը չի փոխվում', async () => {

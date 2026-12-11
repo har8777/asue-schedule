@@ -174,10 +174,24 @@ export class ExamsService {
   }
 
   /**
-   * Լրացնում է **դատարկ** «Դասախոս» դաշտերը դասացուցակից։ Կանչվում է պլանը
-   * հաստատելիս և դասացուցակում դաս պահպանելիս, որովհետև դասացուցակը սովորաբար
-   * կազմվում է պլանից հետո։ Արդեն լրացված տողը (դասախոս կամ սեմինարավար
-   * ունեցող) երբեք չի փոխվում։
+   * «Դասախոս» և «Սեմինարավար» դաշտերը՝ դասացուցակից։ Երբ առարկան հոսքում
+   * դասավանդում է մեկ հոգի, նա և՛ դասախոսն է, և՛ սեմինարավարը. պաշտոնական
+   * քննագրաֆիկում այդ դեպքում երկու սյունակում էլ նույն անունն է գրվում։
+   */
+  private static staffFromSchedule(
+    lecturers: Map<string, string[]>,
+    streamId: string | null,
+    subject: string,
+  ): Pick<Exam, 'lecturer' | 'assistant'> {
+    const name = ExamsService.soleLecturer(lecturers, streamId, subject)
+    return { lecturer: name, assistant: name }
+  }
+
+  /**
+   * Լրացնում է **դատարկ** «Դասախոս» և «Սեմինարավար» դաշտերը դասացուցակից։
+   * Կանչվում է պլանը հաստատելիս և դասացուցակում դաս պահպանելիս, որովհետև
+   * դասացուցակը սովորաբար կազմվում է պլանից հետո։ Արդեն լրացված տողը
+   * (դասախոս կամ սեմինարավար ունեցող) երբեք չի փոխվում։
    */
   fillLecturersFromSchedule(cohortId: string): number {
     const empty = this.exams.findByCohort(cohortId).filter((exam) => !exam.lecturer && !exam.assistant)
@@ -185,9 +199,9 @@ export class ExamsService {
     const lecturers = this.lecturersByStream(cohortId)
     let filled = 0
     for (const exam of empty) {
-      const lecturer = ExamsService.soleLecturer(lecturers, exam.streamId, exam.subject)
-      if (!lecturer) continue
-      this.exams.update({ ...exam, lecturer })
+      const staff = ExamsService.staffFromSchedule(lecturers, exam.streamId, exam.subject)
+      if (!staff.lecturer) continue
+      this.exams.update({ ...exam, ...staff })
       filled += 1
     }
     return filled
@@ -201,8 +215,8 @@ export class ExamsService {
    *   պաշտոնական ձևում)։ Եթե կուրսը խմբերի բաժանված չէ՝ մեկ տող ամեն հոսքի համար։
    * - Առարկայի անունը գրվում է քննագրաֆիկի ձևով (տե՛ս `examSubjectName`).
    *   օտար լեզվի տարբերակները մեկ առարկա են։
-   * - «Դասախոս»-ը լրացվում է դասացուցակից, եթե միանշանակ է. օրը, ժամը և
-   *   լուծարքները մնում են դատարկ՝ լրացվում են հետո։
+   * - «Դասախոս»-ը և «Սեմինարավար»-ը լրացվում են դասացուցակից, եթե միանշանակ
+   *   է. օրը, ժամը և լուծարքները մնում են դատարկ՝ լրացվում են հետո։
    * - Առարկան, որն **արդեն կա այս կուրսի քննագրաֆիկում** (թեկուզ մեկ տողով),
    *   չի դիպչվում. նոր տողեր չեն ավելանում և եղածը չի փոխվում։ Պաշտոնական
    *   քննագրաֆիկում դասախոսական առարկան գրվում է մեկ անգամ, ոչ թե ամեն խմբի
@@ -249,8 +263,7 @@ export class ExamsService {
           streamId: unit.streamId,
           groupId: unit.groupId,
           subject,
-          lecturer: ExamsService.soleLecturer(lecturers, unit.streamId, subject),
-          assistant: '',
+          ...ExamsService.staffFromSchedule(lecturers, unit.streamId, subject),
           assistant2: '',
           room: '',
           date: '',
