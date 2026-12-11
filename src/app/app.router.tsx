@@ -40,24 +40,24 @@ export const appRouter = createBrowserRouter(
         { path: 'schedule', element: <FacultiesPage /> },
         { path: 'schedule/:cohortId', element: <ScheduleViewPage /> },
         { path: 'schedule/:cohortId/exams', element: <LegacyExamsRedirect /> },
+        // Քննագրաֆիկը բաց է բոլորին, ինչպես դասացուցակը, բայց սերվերը դրսի
+        // դիտողին տալիս է միայն հրապարակվածը (հաստատման շղթայից հետո)։
         {
-          // Քննագրաֆիկը և դասախոսների դասացուցակը բաց են միայն մուտքից հետո։
+          path: 'exams',
+          element: lazyPage(() => import('../modules/exams/pages/exams-index.page'), (m) => m.ExamsIndexPage),
+        },
+        {
+          path: 'exams/faculty/:facultyId',
+          element: lazyPage(() => import('../modules/exams/pages/exam-faculty.page'), (m) => m.ExamFacultyPage),
+        },
+        {
+          path: 'exams/:cohortId',
+          element: lazyPage(() => import('../modules/exams/pages/exam-schedule.page'), (m) => m.ExamSchedulePage),
+        },
+        {
+          // Դասախոսների դասացուցակը բաց է միայն մուտքից հետո։
           element: <RequireAuthGuard />,
-          children: [
-            {
-              path: 'exams',
-              element: lazyPage(() => import('../modules/exams/pages/exams-index.page'), (m) => m.ExamsIndexPage),
-            },
-            {
-              path: 'exams/faculty/:facultyId',
-              element: lazyPage(() => import('../modules/exams/pages/exam-faculty.page'), (m) => m.ExamFacultyPage),
-            },
-            {
-              path: 'exams/:cohortId',
-              element: lazyPage(() => import('../modules/exams/pages/exam-schedule.page'), (m) => m.ExamSchedulePage),
-            },
-            { path: 'lecturers', element: <LecturerSchedulePage /> },
-          ],
+          children: [{ path: 'lecturers', element: <LecturerSchedulePage /> }],
         },
         { path: '403', element: <ForbiddenPage /> },
         {

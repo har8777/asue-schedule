@@ -2,7 +2,7 @@ import { FileCheck2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
-import { ErrorState, PageLoader } from '../../common/components/feedback.component'
+import { EmptyState, ErrorState, PageLoader } from '../../common/components/feedback.component'
 import { PageHeader } from '../../common/components/page-header.component'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
@@ -14,8 +14,9 @@ import { useExamSummary } from '../hooks/use-exam-summary'
  * է տվյալ կուրսի քննությունների ցանկը։ Կոճակի կողքի թիվը ցույց է տալիս, թե քանի
  * քննություն կա արդեն կազմված։
  *
- * Ֆակուլտետի ադմինը տեսնում է **միայն իր ֆակուլտետը** (ինչպես վահանակում), իսկ
- * գլխավոր ադմինը՝ բոլորը։
+ * Էջը բաց է բոլորին։ Դրսի դիտողը տեսնում է միայն **հրապարակված**
+ * քննագրաֆիկները. համալսարանական մակարդակի հաշիվները՝ բոլորը, ֆակուլտետի
+ * ադմինը՝ նաև իր ֆակուլտետի դեռ չհրապարակվածները։
  */
 export const ExamsIndexPage = () => {
   useDocumentTitle('Քննագրաֆիկ')
@@ -25,10 +26,18 @@ export const ExamsIndexPage = () => {
   const counts = new Map((summary ?? []).map((entry) => [entry.cohortId, entry.count]))
 
   const visibleFaculties = useMemo(() => {
-    if (!faculties) return null
+    if (!faculties || !summary) return null
     if (hasFullScope) return faculties
-    return user?.facultyId ? faculties.filter((faculty) => faculty.id === user.facultyId) : []
-  }, [faculties, hasFullScope, user?.facultyId])
+    // Քանակների ցանկում արդեն միայն այն կուրսերն են, որոնց քննագրաֆիկը այս դիտողին բաց է
+    const open = new Set(summary.map((entry) => entry.cohortId))
+    return faculties
+      .map((faculty) =>
+        faculty.id === user?.facultyId
+          ? faculty
+          : { ...faculty, cohorts: faculty.cohorts.filter((cohort) => open.has(cohort.id)) },
+      )
+      .filter((faculty) => faculty.cohorts.length > 0)
+  }, [faculties, summary, hasFullScope, user?.facultyId])
 
   return (
     <>
@@ -44,7 +53,14 @@ export const ExamsIndexPage = () => {
 
       {isLoading && !faculties && <PageLoader />}
       {error && <ErrorState message={error} onRetry={reload} />}
-      {visibleFaculties && (
+      {visibleFaculties?.length === 0 && (
+        <EmptyState
+          icon={<FileCheck2 className="size-10" />}
+          title="Քննագրաֆիկները դեռ հրապարակված չեն"
+          description="Հրապարակվելուց հետո դրանք կերևան այստեղ։ Փորձեք ավելի ուշ։"
+        />
+      )}
+      {visibleFaculties && visibleFaculties.length > 0 && (
         <ExamFacultyGrid
           faculties={visibleFaculties}
           buildFacultyLink={APP_ROUTES.examsFaculty}

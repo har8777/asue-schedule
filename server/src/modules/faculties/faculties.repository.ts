@@ -10,6 +10,7 @@ interface FacultyRow {
   dean_signature: string
   sort_order: number
   is_published: number
+  exam_approval_mode: string
   created_at: string
 }
 
@@ -22,6 +23,7 @@ const toFaculty = (row: FacultyRow): Faculty => ({
   deanSignature: row.dean_signature ?? '',
   sortOrder: row.sort_order,
   isPublished: row.is_published === 1,
+  examApprovalMode: row.exam_approval_mode === 'cohort' ? 'cohort' : 'faculty',
   createdAt: row.created_at,
 })
 
@@ -52,7 +54,7 @@ export class FacultiesRepository {
 
   insert(faculty: Faculty): void {
     this.db.run(
-      'INSERT INTO faculties (id, name, short_name, building, dean, dean_signature, sort_order, is_published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO faculties (id, name, short_name, building, dean, dean_signature, sort_order, is_published, exam_approval_mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       faculty.id,
       faculty.name,
       faculty.shortName,
@@ -61,13 +63,14 @@ export class FacultiesRepository {
       faculty.deanSignature,
       faculty.sortOrder,
       faculty.isPublished ? 1 : 0,
+      faculty.examApprovalMode,
       faculty.createdAt,
     )
   }
 
   update(faculty: Faculty): void {
     this.db.run(
-      'UPDATE faculties SET name = ?, short_name = ?, building = ?, dean = ?, dean_signature = ?, sort_order = ?, is_published = ? WHERE id = ?',
+      'UPDATE faculties SET name = ?, short_name = ?, building = ?, dean = ?, dean_signature = ?, sort_order = ?, is_published = ?, exam_approval_mode = ? WHERE id = ?',
       faculty.name,
       faculty.shortName,
       faculty.building,
@@ -75,6 +78,7 @@ export class FacultiesRepository {
       faculty.deanSignature,
       faculty.sortOrder,
       faculty.isPublished ? 1 : 0,
+      faculty.examApprovalMode,
       faculty.id,
     )
   }

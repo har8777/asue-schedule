@@ -106,11 +106,11 @@ after(async () => {
 })
 
 describe('Քննագրաֆիկ', () => {
-  it('քննագրաֆիկը փակ է անանունին և հասանելի է մուտքով', async () => {
+  it('չհրապարակված քննագրաֆիկը փակ է դրսի դիտողին և հասանելի է ֆակուլտետի ադմինին', async () => {
     assert.equal(
       (await api('GET', `/cohorts/${financeCohortId}/exams`)).status,
-      401,
-      'Առանց մուտքի քննագրաֆիկը չի տրվում',
+      404,
+      'Մինչև հրապարակումը քննագրաֆիկը դրսի դիտողին չի տրվում',
     )
     const { status, body } = await api('GET', `/cohorts/${financeCohortId}/exams`, { token: financeToken })
     assert.equal(status, 200)
@@ -353,7 +353,7 @@ describe('Քննագրաֆիկ', () => {
 
     assert.equal(
       (await api('GET', `/cohorts/${draftCohortId}/exams`)).status,
-      401,
+      404,
       'Առանց մուտքի սևագիրը չի տրվում',
     )
     assert.equal(
@@ -373,9 +373,10 @@ describe('Քննագրաֆիկ', () => {
     )
 
     assert.equal((await api('POST', `/cohorts/${draftCohortId}/publish`, { token: superToken })).status, 200)
+    // Կուրսի (դասացուցակի) հրապարակումը բավարար չէ. քննագրաֆիկը բացվում է միայն
+    // հաստատման շղթայից և գլխավոր ադմինի «Հրապարակել»-ից հետո (տե՛ս exam-approvals.test.ts)
     const afterPublish = await api('GET', `/cohorts/${draftCohortId}/exams`, { token: managementToken })
-    assert.equal(afterPublish.status, 200, 'Հրապարակումից հետո տեսնում են բոլոր մուտք գործածները')
-    assert.equal(afterPublish.body.exams.length, 1)
+    assert.equal(afterPublish.status, 404, 'Քննագրաֆիկը դեռ հրապարակված չէ')
   })
 
   it('քննության ստեղծումը, խմբագրումը և ջնջումը գրանցվում են պատմության մեջ', async () => {
@@ -464,7 +465,7 @@ describe('Քննագրաֆիկի ցանկը (summary)', () => {
   const toCounts = (entries: { cohortId: string; count: number }[]): Map<string, number> =>
     new Map(entries.map((entry) => [entry.cohortId, entry.count]))
 
-  it('ցանկը փակ է անանունին և ցույց է տալիս միայն թույլատրված կուրսերը', async () => {
+  it('ցանկը դրսի դիտողին ցույց է տալիս միայն հրապարակվածը, ներսի հաշիվներին՝ թույլատրված կուրսերը', async () => {
     const publicCohortId = financeSecondCohortId
     db.run('DELETE FROM cohort_exams WHERE cohort_id = ?', publicCohortId)
     for (const [date, room, lecturer] of [
@@ -490,7 +491,9 @@ describe('Քննագրաֆիկի ցանկը (summary)', () => {
     })
     assert.equal(draftExam.status, 201)
 
-    assert.equal((await api('GET', '/exams/summary')).status, 401, 'Առանց մուտքի ցանկը փակ է')
+    const anonymous = await api('GET', '/exams/summary')
+    assert.equal(anonymous.status, 200)
+    assert.deepEqual(anonymous.body, [], 'Դրսի դիտողը տեսնում է միայն հրապարակված քննագրաֆիկները, իսկ դրանք դեռ չկան')
 
     const facultyAdmin = toCounts((await api('GET', '/exams/summary', { token: financeToken })).body)
     assert.equal(facultyAdmin.get(publicCohortId), 2, 'Ֆակուլտետի ադմինը տեսնում է իր կուրսերը')

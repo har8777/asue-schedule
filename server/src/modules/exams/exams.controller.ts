@@ -3,10 +3,13 @@ import { Router } from '../../core/http/router.ts'
 import { requireUser, type AuthGuards } from '../auth/auth.guards.ts'
 import type { ExamsService } from './exams.service.ts'
 
-/** Քննագրաֆիկը փակ է. տեսնում են միայն մուտք գործած օգտատերերը։ */
+/**
+ * Հրապարակված քննագրաֆիկը բաց է բոլորին՝ առանց մուտքի, ինչպես դասացուցակը։
+ * Դեռ չհրապարակվածը տեսնում են միայն ներսի հաշիվները (ստուգում է service-ը)։
+ */
 export const createExamsController = (examsService: ExamsService, guards: AuthGuards): Router =>
   new Router('/cohorts/:cohortId')
-    .get('/exams', guards.authenticate, (ctx) => examsService.getSchedule(ctx.params.cohortId, requireUser(ctx)))
+    .get('/exams', guards.identify, (ctx) => examsService.getSchedule(ctx.params.cohortId, ctx.user ?? null))
     .post('/exams', guards.authenticate, (ctx) =>
       HttpResult.created(examsService.create(requireUser(ctx), ctx.params.cohortId, ctx.body)),
     )
@@ -21,7 +24,7 @@ export const createExamsController = (examsService: ExamsService, guards: AuthGu
 
 /** «Քննագրաֆիկ» բաժնի ցանկը. քանի քննություն կա յուրաքանչյուր կուրսում։ */
 export const createExamsSummaryController = (examsService: ExamsService, guards: AuthGuards): Router =>
-  new Router('/exams').get('/summary', guards.authenticate, (ctx) => examsService.summary(requireUser(ctx)))
+  new Router('/exams').get('/summary', guards.identify, (ctx) => examsService.summary(ctx.user ?? null))
 
 /** Պաշտոնական Excel ֆայլի ներմուծումը՝ մեկ ֆակուլտետի բոլոր կուրսերով։ */
 export const createExamsImportController = (examsService: ExamsService, guards: AuthGuards): Router =>

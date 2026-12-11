@@ -17,6 +17,8 @@ interface ExamFacultyGridProps {
   isDimmed?: (cohort: Cohort) => boolean
   /** Ֆակուլտետի կողքի ընդհանուր թիվը (օր.՝ բոլոր քննությունները)։ */
   facultyCount?: (faculty: FacultyWithCohorts) => number
+  /** Ֆակուլտետի վերնագրի տակի նշումը (օր.՝ հաստատման քայլը)։ */
+  renderFacultyNote?: (faculty: FacultyWithCohorts) => ReactNode
 }
 
 /**
@@ -33,6 +35,7 @@ export const ExamFacultyGrid = ({
   renderBadge,
   isDimmed,
   facultyCount,
+  renderFacultyNote,
 }: ExamFacultyGridProps) => (
   <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
     {faculties.map((faculty) => {
@@ -60,6 +63,7 @@ export const ExamFacultyGrid = ({
               </p>
             </div>
           </Link>
+          {renderFacultyNote?.(faculty)}
 
           <div className="flex flex-col gap-3">
             {groupCohorts(faculty, sortExamCohorts).map((group) => (

@@ -1,6 +1,7 @@
 import type { Faculty } from '../faculties/faculties.types'
 import type { Cohort } from '../schedule/schedule.types'
 import type { ExamForm, ExamKind } from './exams.constants'
+import type { ExamStatus } from './exam-approval.types'
 
 /** Քննագրաֆիկի մեկ գրառում։ */
 export interface Exam {
@@ -40,6 +41,10 @@ export interface CohortExams {
   exams: Exam[]
   /** Դասացուցակում յուրաքանչյուր առարկան դասավանդողները՝ ձևի առաջարկների համար։ */
   subjectLecturers?: SubjectLecturers[]
+  /** Հաստատման շղթայի քայլը։ */
+  status: ExamStatus
+  /** Այս օգտատերը կարո՞ղ է հիմա խմբագրել տողերը (կախված է քայլից և դերից)։ */
+  canEdit: boolean
 }
 
 export interface SubjectLecturers {

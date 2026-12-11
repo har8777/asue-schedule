@@ -1,3 +1,4 @@
+import type { ExamStatus } from '../exam-approvals/exam-approvals.constants.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
 import type { Faculty } from '../faculties/faculties.types.ts'
 import type { ExamForm, ExamKind } from './exams.constants.ts'
@@ -62,6 +63,10 @@ export interface CohortExams {
   exams: Exam[]
   /** Դասացուցակում յուրաքանչյուր առարկան դասավանդողները՝ ձևի առաջարկների համար։ */
   subjectLecturers: { subject: string; lecturers: string[] }[]
+  /** Հաստատման շղթայի քայլը։ */
+  status: ExamStatus
+  /** Այս օգտատերը կարո՞ղ է հիմա խմբագրել տողերը (կախված է քայլից և դերից)։ */
+  canEdit: boolean
 }
 
 /** Քննագրաֆիկի գրառումը՝ ֆակուլտետի/կուրսի համատեքստով (բախումների համար)։ */

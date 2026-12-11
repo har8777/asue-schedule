@@ -1,7 +1,7 @@
 import type { Database } from '../../core/database/database.ts'
 import { conflict, notFound } from '../../core/http/http-error.ts'
 import { createId, nowIso } from '../../core/utils/id.ts'
-import { asRecord, optionalString, requireString } from '../../core/validation/validators.ts'
+import { asRecord, optionalString, requireOneOf, requireString } from '../../core/validation/validators.ts'
 import { hasFullScope } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
@@ -11,7 +11,7 @@ import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import type { DivisionsRepository } from '../divisions/divisions.repository.ts'
 import type { FacultiesRepository } from './faculties.repository.ts'
 import { readImageField } from '../settings/settings.images.ts'
-import type { Faculty, FacultyInput, FacultyWithCohorts } from './faculties.types.ts'
+import { EXAM_APPROVAL_MODES, type Faculty, type FacultyInput, type FacultyWithCohorts } from './faculties.types.ts'
 
 export class FacultiesService {
   private readonly db: Database
@@ -190,6 +190,10 @@ export class FacultiesService {
       building: optionalString(body.building, 'Մասնաշենք', 100) || name,
       dean: optionalString(body.dean, 'Դեկան', 120) ?? '',
       deanSignature: readImageField(body.deanSignature, 'Դեկանի ստորագրությունը'),
+      examApprovalMode:
+        body.examApprovalMode === undefined
+          ? 'faculty'
+          : requireOneOf(body.examApprovalMode, EXAM_APPROVAL_MODES, 'Քննագրաֆիկի հաստատման կարգը'),
     }
   }
 }

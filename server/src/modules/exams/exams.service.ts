@@ -1,12 +1,14 @@
 import type { Database } from '../../core/database/database.ts'
 import { badRequest, conflict, notFound } from '../../core/http/http-error.ts'
 import { createId, normalizeName, nowIso } from '../../core/utils/id.ts'
-import { assertFacultyAccess, hasFullScope } from '../auth/auth.guards.ts'
+import { hasFullScope } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { ChangeLogAction } from '../change-log/change-log.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
 import type { CohortsRepository } from '../cohorts/cohorts.repository.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
+import { assertCanEditExams, canEditExams, canViewExams } from '../exam-approvals/exam-approvals.policy.ts'
+import type { ExamApprovalsRepository } from '../exam-approvals/exam-approvals.repository.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { Faculty } from '../faculties/faculties.types.ts'
 import type { LessonsRepository } from '../lessons/lessons.repository.ts'
@@ -104,6 +106,7 @@ export class ExamsService {
   private readonly faculties: FacultiesRepository
   private readonly changeLog: ChangeLogRepository
   private readonly lessons: LessonsRepository
+  private readonly approvals: ExamApprovalsRepository
 
   constructor(
     db: Database,
@@ -112,8 +115,10 @@ export class ExamsService {
     faculties: FacultiesRepository,
     changeLog: ChangeLogRepository,
     lessons: LessonsRepository,
+    approvals: ExamApprovalsRepository,
   ) {
     this.lessons = lessons
+    this.approvals = approvals
     this.db = db
     this.exams = exams
     this.cohorts = cohorts
@@ -130,21 +135,34 @@ export class ExamsService {
   }
 
   /**
-   * Քննագրաֆիկը տեսնում են միայն մուտք գործած օգտատերերը։ Սևագիր կուրսը (կամ
-   * սևագիր ֆակուլտետը) տեսնում է գլխավոր ադմինը և տվյալ ֆակուլտետի ադմինը,
-   * մնացած մուտք գործած օգտատերերը՝ միայն հրապարակվածը։
+   * Խմբագրման իրավունքը՝ ըստ հաստատման շղթայի քայլի։ Լրացման ընթացքում խմբագրում
+   * է փոխդեկանը, նրա հաստատումից հետո՝ միայն այն ստուգողը, ում մոտ է քննագրաֆիկը։
    */
-  getSchedule(cohortId: string, user: AuthUser): CohortExams {
+  private assertCanEdit(user: AuthUser, cohort: Cohort): void {
+    assertCanEditExams(user, cohort.facultyId, this.approvals.statusOf(cohort.id))
+  }
+
+  /**
+   * Մինչև գլխավոր ադմինի հրապարակումը քննագրաֆիկը փակ է դրսի դիտողների համար.
+   * տեսնում են միայն ֆակուլտետի աշխատողը և համալսարանական մակարդակի հաշիվները։
+   * Հրապարակվելուց հետո այն բաց է բոլորին՝ առանց մուտքի, ինչպես դասացուցակը
+   * (եթե կուրսն ու ֆակուլտետը հրապարակված են)։
+   */
+  getSchedule(cohortId: string, user: AuthUser | null): CohortExams {
     const { cohort, faculty } = this.getContext(cohortId)
-    const isOwner = user.facultyId === faculty.id
-    if (!hasFullScope(user) && !isOwner && (!cohort.isPublished || !faculty.isPublished)) {
-      throw notFound('Կուրսը չի գտնվել')
+    const status = this.approvals.statusOf(cohortId)
+    const isOwner = user?.facultyId === faculty.id
+    const isInsider = hasFullScope(user) || isOwner
+    if (!canViewExams(user, faculty.id, status) || (!isInsider && (!cohort.isPublished || !faculty.isPublished))) {
+      throw notFound('Քննագրաֆիկը դեռ հրապարակված չէ')
     }
     return {
       faculty,
       cohort,
       exams: this.exams.findByCohort(cohortId),
       subjectLecturers: this.subjectLecturers(cohortId),
+      status,
+      canEdit: canEditExams(user, faculty.id, status),
     }
   }
 
@@ -218,6 +236,8 @@ export class ExamsService {
    * (դասախոս կամ սեմինարավար ունեցող) երբեք չի փոխվում։
    */
   fillLecturersFromSchedule(cohortId: string): number {
+    // Հաստատման ուղարկված քննագրաֆիկը ինքնաշխատ չի փոխվում
+    if (this.approvals.statusOf(cohortId) !== 'draft') return 0
     const empty = this.exams.findByCohort(cohortId).filter((exam) => !exam.lecturer && !exam.assistant)
     if (empty.length === 0) return 0
     const lecturers = this.lecturersByStream(cohortId)
@@ -249,6 +269,9 @@ export class ExamsService {
   syncFromPlan(user: AuthUser, cohort: Cohort, subjects: { subject: string; assessment: 'exam' | 'credit' }[]): number {
     const faculty = this.faculties.findById(cohort.facultyId)
     if (!faculty) return 0
+    // Հաստատման ուղարկված քննագրաֆիկը ինքնաշխատ չի փոխվում. պլանի նոր առարկաները
+    // կավելանան, երբ քննագրաֆիկը վերադարձվի լրացման
+    if (this.approvals.statusOf(cohort.id) !== 'draft') return 0
 
     const hasGroups = cohort.settings.streams.some((stream) => (stream.groups?.length ?? 0) > 0)
     const units: { streamId: string; groupId: string | null }[] = []
@@ -331,6 +354,7 @@ export class ExamsService {
    * երբ պլանը հաստատողը հարցմանը պատասխանել է «ջնջել»։
    */
   removeRowsOfSubjects(user: AuthUser, cohort: Cohort, subjects: string[]): number {
+    if (this.approvals.statusOf(cohort.id) !== 'draft') return 0
     const rows = this.rowsOfSubjects(cohort.id, subjects)
     for (const exam of rows) this.exams.deleteById(exam.id)
     if (rows.length > 0) this.logBulk(user, cohort, 'exam.clear', `պլանից հանված առարկաներ՝ ${rows.length} տող`)
@@ -342,8 +366,8 @@ export class ExamsService {
    * դասախոս, օր, ժամ…). էջը, հոսքերը և խմբերը մնում են։
    */
   clearCohort(user: AuthUser, cohortId: string): { removed: number } {
-    const { cohort, faculty } = this.getContext(cohortId)
-    assertFacultyAccess(user, faculty.id)
+    const { cohort } = this.getContext(cohortId)
+    this.assertCanEdit(user, cohort)
     return this.db.transaction(() => {
       const removed = this.exams.deleteByCohort(cohort.id)
       if (removed > 0) this.logBulk(user, cohort, 'exam.clear', `${removed} տող`)
@@ -355,11 +379,16 @@ export class ExamsService {
   clearFaculty(user: AuthUser, facultyId: string): { removed: number; cohorts: number } {
     const faculty = this.faculties.findById(facultyId)
     if (!faculty) throw notFound('Ֆակուլտետը չի գտնվել')
-    assertFacultyAccess(user, facultyId)
+    const all = this.cohorts.findByFaculty(facultyId)
+    // Ստուգվում է ամեն կուրս. հաստատման ուղարկվածը չի մաքրվում ուրիշի ձեռքով
+    for (const cohort of all) {
+      if (this.exams.countByCohort(cohort.id) > 0) this.assertCanEdit(user, cohort)
+    }
+    assertCanEditExams(user, facultyId, 'draft')
     return this.db.transaction(() => {
       let removed = 0
       let cohorts = 0
-      for (const cohort of this.cohorts.findByFaculty(facultyId)) {
+      for (const cohort of all) {
         const count = this.exams.deleteByCohort(cohort.id)
         if (count === 0) continue
         this.logBulk(user, cohort, 'exam.clear', `${count} տող`)
@@ -392,15 +421,22 @@ export class ExamsService {
    * Գլխավոր ադմինը տեսնում է ամբողջ համալսարանը, ֆակուլտետի ադմինը՝ իր
    * ֆակուլտետը (ներառյալ սևագրերը), մյուս օգտատերերը՝ միայն հրապարակվածը։
    */
-  summary(user: AuthUser): { cohortId: string; count: number }[] {
+  summary(user: AuthUser | null): { cohortId: string; count: number }[] {
     if (hasFullScope(user)) return this.exams.countsByCohort()
-    if (user.facultyId) return this.exams.countsByCohort({ facultyId: user.facultyId })
-    return this.exams.countsByCohort({ publishedOnly: true })
+    // Դրսի դիտողը տեսնում է միայն հրապարակված քննագրաֆիկները, ֆակուլտետի
+    // աշխատողը՝ նաև իր ֆակուլտետի դեռ չհրապարակվածները
+    const visible = this.exams.countsByCohort({ publishedOnly: true })
+    const published = new Set([...this.approvals.allStates()].filter(([, state]) => state.status === 'published').map(([id]) => id))
+    const open = visible.filter((entry) => published.has(entry.cohortId))
+    if (!user?.facultyId) return open
+    const own = this.exams.countsByCohort({ facultyId: user.facultyId })
+    const ownIds = new Set(own.map((entry) => entry.cohortId))
+    return [...own, ...open.filter((entry) => !ownIds.has(entry.cohortId))]
   }
 
   create(user: AuthUser, cohortId: string, input: unknown): Exam {
     const { cohort, faculty } = this.getContext(cohortId)
-    assertFacultyAccess(user, faculty.id)
+    this.assertCanEdit(user, cohort)
     const parsed = parseExamInput(cohort, input)
     if (this.exams.countByCohort(cohortId) >= MAX_EXAMS_PER_COHORT) {
       throw badRequest(`Մեկ կուրսի համար կարելի է ավելացնել առավելագույնը ${MAX_EXAMS_PER_COHORT} քննություն`)
@@ -426,7 +462,7 @@ export class ExamsService {
 
   update(user: AuthUser, cohortId: string, examId: string, input: unknown): Exam {
     const { cohort, faculty } = this.getContext(cohortId)
-    assertFacultyAccess(user, faculty.id)
+    this.assertCanEdit(user, cohort)
     const existing = this.exams.findById(examId)
     if (!existing || existing.cohortId !== cohortId) throw notFound('Քննությունը չի գտնվել')
 
@@ -458,7 +494,8 @@ export class ExamsService {
   importExams(user: AuthUser, facultyId: string, input: unknown): ExamImportResult {
     const faculty = this.faculties.findById(facultyId)
     if (!faculty) throw notFound('Ֆակուլտետը չի գտնվել')
-    assertFacultyAccess(user, facultyId)
+    // Ներմուծում է ֆակուլտետի քննագրաֆիկը լրացնողը. ամեն կուրսի քայլը ստուգվում է ստորև
+    assertCanEditExams(user, facultyId, 'draft')
 
     const { mode, sheets } = parseExamImportInput(input)
 
@@ -470,6 +507,8 @@ export class ExamsService {
       const cohort = this.cohorts.findById(sheet.cohortId)
       if (!cohort) throw badRequest(`Կուրսը չի գտնվել՝ ${sheet.cohortId}`)
       if (cohort.facultyId !== facultyId) throw badRequest(`«${cohort.name}»-ը այս ֆակուլտետի կուրսը չէ`)
+      // Հաստատման ուղարկված կուրսի քննագրաֆիկը ներմուծմամբ չի փոխվում
+      this.assertCanEdit(user, cohort)
       const entry = merged.get(cohort.id) ?? { cohort, rows: [] }
       entry.rows.push(...sheet.rows)
       merged.set(cohort.id, entry)
@@ -517,7 +556,7 @@ export class ExamsService {
 
   remove(user: AuthUser, cohortId: string, examId: string): void {
     const { cohort, faculty } = this.getContext(cohortId)
-    assertFacultyAccess(user, faculty.id)
+    this.assertCanEdit(user, cohort)
     const existing = this.exams.findById(examId)
     if (!existing || existing.cohortId !== cohortId) throw notFound('Քննությունը չի գտնվել')
     this.db.transaction(() => {

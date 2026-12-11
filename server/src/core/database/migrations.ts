@@ -302,6 +302,65 @@ const MIGRATIONS: Migration[] = [
       UPDATE cohorts SET exam_sort_order = sort_order;
     `,
   },
+  {
+    // 25 համարը տվյալների միգրացիա է (seed/data-migrations.ts)
+    version: 26,
+    name: 'exam-approval-workflow',
+    // Քննագրաֆիկի հաստատման շղթան՝ փոխդեկան → ակադեմիական կազմի սպասարկման
+    // բաժնի պետ → պրոռեկտոր → գլխավոր ադմինի հրապարակում։
+    //
+    // 1. Նոր դեր՝ PRORECTOR։ SQLite-ում CHECK-ը ALTER-ով չի փոխվում, ուստի
+    //    users աղյուսակը վերակառուցվում է՝ տվյալները նույնությամբ պատճենելով
+    //    (ինչպես #20-ում)։ Այդ աղյուսակին ուրիշ աղյուսակ FK-ով չի հղվում։
+    // 2. Ֆակուլտետի կարգավորում՝ հաստատումը ամբողջ ֆակուլտետով, թե ամեն կուրս առանձին։
+    // 3. Կուրսի քննագրաֆիկի կարգավիճակը։ Տող չունեցող կուրսը սևագիր է, ուստի
+    //    արդեն եղած բոլոր քննագրաֆիկները փակ են դրսի դիտողների համար՝ մինչև հրապարակումը։
+    // 4. Շղթայի պատմությունը՝ ով, երբ, ինչ արեց և ինչ նշում թողեց։
+    sql: `
+      CREATE TABLE users_new (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT NOT NULL,
+        position TEXT NOT NULL DEFAULT '',
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('SUPER_ADMIN', 'ACADEMIC_STAFF', 'PRORECTOR', 'ADMIN')),
+        permissions TEXT NOT NULL DEFAULT '[]',
+        faculty_id TEXT REFERENCES faculties(id) ON DELETE SET NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO users_new (id, username, display_name, position, password_hash, role, permissions, faculty_id, is_active, created_at, updated_at)
+        SELECT id, username, display_name, position, password_hash, role, permissions, faculty_id, is_active, created_at, updated_at
+        FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+
+      ALTER TABLE faculties ADD COLUMN exam_approval_mode TEXT NOT NULL DEFAULT 'faculty';
+
+      CREATE TABLE cohort_exam_approvals (
+        cohort_id TEXT PRIMARY KEY REFERENCES cohorts(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'submitted', 'reviewed', 'approved', 'published')),
+        unlock_note TEXT NOT NULL DEFAULT '',
+        unlock_by TEXT NOT NULL DEFAULT '',
+        unlock_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE exam_approval_events (
+        id TEXT PRIMARY KEY,
+        faculty_id TEXT NOT NULL REFERENCES faculties(id) ON DELETE CASCADE,
+        cohort_id TEXT REFERENCES cohorts(id) ON DELETE CASCADE,
+        action TEXT NOT NULL,
+        to_status TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_exam_approval_events_faculty ON exam_approval_events (faculty_id, created_at);
+    `,
+  },
 ]
 
 /**

@@ -68,9 +68,12 @@ const HomeTile = ({ to, icon: Icon, title, description, meta, accent, onClick, r
 
 /**
  * Գլխավոր էջը կայքի **մուտքի հատվածն է**. Այն միշտ երևում է՝ հերոսով և երկու
- * քարտերով։ Երկու քարտերն էլ բացվում են միայն մուտք գործելուց հետո. անանուն
- * այցելուն սեղմելիս ուղարկվում է մուտքի էջ և վերադառնում է հենց այդ բաժին։
- * Առանց մուտքի հասանելի է միայն վերևի «Դասացուցակներ» հղումը։
+ * քարտերով։ «Դասացուցակներ» քարտը անանուն այցելուին ուղարկում է մուտքի էջ
+ * (առանց մուտքի դասացուցակը հասանելի է վերևի հղումով)։
+ *
+ * «Քննագրաֆիկ» քարտը դրսի դիտողի համար **ակտիվանում է միայն հրապարակումից
+ * հետո**. քանի դեռ ոչ մի քննագրաֆիկ չի անցել հաստատման շղթան և չի հրապարակվել,
+ * քարտը փակ է, իսկ հրապարակվելուց հետո բացվում է առանց մուտքի։
  */
 export const HomePage = () => {
   const { isInitializing } = useAuth()
@@ -85,11 +88,13 @@ const HomeHub = () => {
   const navigate = useNavigate()
   const { settings } = useSettings()
   const { data: faculties } = useFaculties()
-  // Քննությունների քանակը տեսնում են միայն մուտք գործած օգտատերերը
-  const { data: examSummary } = useExamSummary(isAuthenticated)
+  // Դրսի դիտողին սերվերը վերադարձնում է միայն հրապարակված քննագրաֆիկները
+  const { data: examSummary } = useExamSummary()
 
   const cohortCount = faculties?.reduce((total, faculty) => total + faculty.cohorts.length, 0) ?? 0
   const examCount = examSummary?.reduce((total, entry) => total + entry.count, 0) ?? 0
+  // Հրապարակված քննագրաֆիկ կա՝ բաժինը բաց է բոլորին, առանց մուտքի
+  const isExamsOpen = isAuthenticated || examCount > 0
 
   // Անանուն այցելուն քարտից չի մտնում բաժին, այլ՝ մուտքի էջ (և հետո վերադառնում է)
   const openSection = (to: string) => (event: MouseEvent<HTMLAnchorElement>) => {
@@ -123,10 +128,12 @@ const HomeHub = () => {
           icon={FileCheck2}
           title="Քննագրաֆիկ"
           description="Քննություններ, ստուգարքներ, խորհրդատվություններ և պաշտպանություններ՝ ըստ օրերի։"
-          meta={examSummary && examCount > 0 ? `${examCount} գրառում` : 'Դեռ լրացված չէ'}
+          meta={
+            examSummary && examCount > 0 ? `${examCount} գրառում` : isAuthenticated ? 'Դեռ լրացված չէ' : 'Դեռ հրապարակված չէ'
+          }
           accent="emerald"
-          onClick={openSection(APP_ROUTES.examsList)}
-          requiresAuth={!isAuthenticated}
+          onClick={isExamsOpen ? undefined : openSection(APP_ROUTES.examsList)}
+          requiresAuth={!isExamsOpen}
         />
       </div>
 
@@ -144,8 +151,9 @@ const HomeHub = () => {
           </>
         ) : (
           <>
-            Երկու բաժիններն էլ բացվում են մուտքից հետո։ Առանց մուտքի հասանելի է միայն վերևի
-            «Դասացուցակներ» հղումը։
+            {examCount > 0
+              ? 'Քննագրաֆիկը հրապարակված է և բաց է բոլորին։ Դասացուցակը առանց մուտքի հասանելի է վերևի «Դասացուցակներ» հղումով։'
+              : 'Քննագրաֆիկը կբացվի հրապարակվելուց հետո։ Առանց մուտքի հասանելի է վերևի «Դասացուցակներ» հղումը։'}
             <Link to={APP_ROUTES.login} className="font-semibold text-brand-600 hover:underline">
               Մուտք գործել
             </Link>

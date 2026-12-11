@@ -23,6 +23,8 @@ import type { CurriculumRepository } from '../curriculum/curriculum.repository.t
 import type { CohortPlan, PlanContent, PlanSubject } from '../curriculum/curriculum.types.ts'
 import type { DivisionsRepository } from '../divisions/divisions.repository.ts'
 import type { FacultyDivision } from '../divisions/divisions.types.ts'
+import { EXAM_STATUSES, type ExamStatus } from '../exam-approvals/exam-approvals.constants.ts'
+import type { ExamApprovalsRepository } from '../exam-approvals/exam-approvals.repository.ts'
 import type { ExamsRepository } from '../exams/exams.repository.ts'
 import type { Exam } from '../exams/exams.types.ts'
 import { parseExamInput } from '../exams/exams.validation.ts'
@@ -64,6 +66,8 @@ export interface BackupFile {
   cohorts: Cohort[]
   plans: CohortPlan[]
   exams: Exam[]
+  /** Քննագրաֆիկների հաստատման քայլերը. բացակայող կուրսը սևագիր է։ Հին պահուստներում չկա։ */
+  examStatuses?: { cohortId: string; status: ExamStatus }[]
   lessons: Lesson[]
   catalog: CatalogItem[]
 }
@@ -90,6 +94,7 @@ interface BackupDependencies {
   cohortsService: CohortsService
   plans: CurriculumRepository
   exams: ExamsRepository
+  examApprovals: ExamApprovalsRepository
   lessons: LessonsRepository
   catalog: CatalogRepository
   catalogService: CatalogService
@@ -263,7 +268,7 @@ export class BackupService {
   }
 
   export(): BackupFile {
-    const { faculties, divisions, cohorts, plans, exams, lessons, catalog, settings } = this.deps
+    const { faculties, divisions, cohorts, plans, exams, examApprovals, lessons, catalog, settings } = this.deps
     return {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
@@ -274,6 +279,7 @@ export class BackupService {
       cohorts: cohorts.findAll(),
       plans: plans.findAll(),
       exams: exams.findAll(),
+      examStatuses: [...examApprovals.allStates()].map(([cohortId, state]) => ({ cohortId, status: state.status })),
       lessons: lessons.findAll(),
       catalog: catalog.findAll(),
     }
@@ -314,6 +320,8 @@ export class BackupService {
           sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : 0,
           // Հին պահուստներում դաշտը չկա. այդ տվյալները արդեն հրապարակված էին
           isPublished: item.isPublished !== false,
+          // Հին պահուստներում դաշտը չկա՝ ամբողջ ֆակուլտետով
+          examApprovalMode: item.examApprovalMode === 'cohort' ? 'cohort' : 'faculty',
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : nowIso(),
         }
       },
@@ -455,6 +463,16 @@ export class BackupService {
       cohortList.forEach((cohort) => cohorts.insert(cohort))
       planList.forEach((plan) => plans.save(plan))
       examList.forEach((exam) => exams.insert(exam))
+      // Հաստատման քայլերը վերականգնվում են միայն գոյություն ունեցող կուրսերի համար.
+      // հին պահուստում դրանք չկան, և բոլոր քննագրաֆիկները դառնում են սևագիր
+      const restoredCohorts = new Set(cohortList.map((cohort) => cohort.id))
+      for (const raw of Array.isArray(body.examStatuses) ? body.examStatuses : []) {
+        const item = asRecord(raw, 'Քննագրաֆիկի կարգավիճակը')
+        const status = EXAM_STATUSES.find((value) => value === item.status)
+        if (typeof item.cohortId === 'string' && restoredCohorts.has(item.cohortId) && status) {
+          this.deps.examApprovals.setStatus(item.cohortId, status)
+        }
+      }
       lessonList.forEach((lesson) => lessons.upsert(lesson))
       catalogList.forEach((item) => catalog.insertRaw(item))
       if (body.settings !== undefined) settings.updatePublic(body.settings)

@@ -32,6 +32,9 @@ import {
   createExamsImportController,
   createExamsSummaryController,
 } from './modules/exams/exams.controller.ts'
+import { createExamApprovalsController } from './modules/exam-approvals/exam-approvals.controller.ts'
+import { ExamApprovalsRepository } from './modules/exam-approvals/exam-approvals.repository.ts'
+import { ExamApprovalsService } from './modules/exam-approvals/exam-approvals.service.ts'
 import { removedPlanSubjects } from './modules/exams/exams.plan.ts'
 import { ExamsRepository } from './modules/exams/exams.repository.ts'
 import type { PlanContent } from './modules/curriculum/curriculum.types.ts'
@@ -101,6 +104,8 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     changeLogRepository,
   )
   const cohortsService = new CohortsService(db, cohortsRepository, facultiesRepository, lessonsRepository, changeLogRepository)
+  const examApprovalsRepository = new ExamApprovalsRepository(db)
+  const examApprovalsService = new ExamApprovalsService(db, examApprovalsRepository, facultiesRepository, cohortsRepository)
   const examsService = new ExamsService(
     db,
     examsRepository,
@@ -108,6 +113,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     facultiesRepository,
     changeLogRepository,
     lessonsRepository,
+    examApprovalsRepository,
   )
   /** Պլանի ընթացիկ կիսամյակի առարկաները (քննագրաֆիկը կազմվում է հենց դրա համար)։ */
   const activeSubjects = (content: PlanContent | null): string[] => {
@@ -171,6 +177,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     cohortsService,
     plans: curriculumRepository,
     exams: examsRepository,
+    examApprovals: examApprovalsRepository,
     lessons: lessonsRepository,
     catalog: catalogRepository,
     catalogService,
@@ -201,6 +208,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     .use(createExamsController(examsService, guards))
     .use(createExamsSummaryController(examsService, guards))
     .use(createExamsImportController(examsService, guards))
+    .use(createExamApprovalsController(examApprovalsService, guards))
     .use(createCohortsController(cohortsService, guards))
     .use(createLessonsController(lessonsService, guards))
     .use(createCurriculumController(curriculumService, guards))

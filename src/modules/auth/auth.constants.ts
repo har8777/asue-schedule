@@ -6,19 +6,30 @@ export const USER_ROLES = {
    * նրա համար։ Թույլտվությունը ցանկացած պահի կարելի է փակել։
    */
   ACADEMIC_STAFF: 'ACADEMIC_STAFF',
+  /**
+   * Պրոռեկտորը։ Տեսնում է ամբողջ համալսարանը, բայց միակ գործողությունը
+   * քննագրաֆիկի հաստատումն է՝ բաժնի պետի հաստատումից հետո։
+   */
+  PRORECTOR: 'PRORECTOR',
   ADMIN: 'ADMIN',
 } as const
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES]
 
-export const ADMIN_ROLES: UserRole[] = [USER_ROLES.SUPER_ADMIN, USER_ROLES.ACADEMIC_STAFF, USER_ROLES.ADMIN]
+export const ADMIN_ROLES: UserRole[] = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.ACADEMIC_STAFF,
+  USER_ROLES.PRORECTOR,
+  USER_ROLES.ADMIN,
+]
 
 /** Համալսարանական մակարդակի դերերը՝ տեսնում են բոլոր ֆակուլտետները և սևագրերը։ */
-export const FULL_SCOPE_ROLES: UserRole[] = [USER_ROLES.SUPER_ADMIN, USER_ROLES.ACADEMIC_STAFF]
+export const FULL_SCOPE_ROLES: UserRole[] = [USER_ROLES.SUPER_ADMIN, USER_ROLES.ACADEMIC_STAFF, USER_ROLES.PRORECTOR]
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   SUPER_ADMIN: 'Գլխավոր ադմինիստրատոր',
   ACADEMIC_STAFF: 'Ակադեմիական կազմի սպասարկման բաժին',
+  PRORECTOR: 'Պրոռեկտոր',
   ADMIN: 'Ֆակուլտետի ադմինիստրատոր',
 }
 
@@ -28,6 +39,7 @@ export const PERMISSIONS = {
   CONFIRM_PLAN: 'CONFIRM_PLAN',
   EDIT_PLAN: 'EDIT_PLAN',
   EDIT_SCHEDULES: 'EDIT_SCHEDULES',
+  REVIEW_EXAMS: 'REVIEW_EXAMS',
   MANAGE_FACULTIES: 'MANAGE_FACULTIES',
   MANAGE_CATALOG: 'MANAGE_CATALOG',
   GRANT_ROOMS: 'GRANT_ROOMS',
@@ -47,6 +59,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   CONFIRM_PLAN: 'Ուսումնական պլանը հաստատել',
   EDIT_PLAN: 'Ուսումնական պլանը խմբագրել',
   EDIT_SCHEDULES: 'Բոլոր ֆակուլտետների դասացուցակը խմբագրել',
+  REVIEW_EXAMS: 'Քննագրաֆիկը հաստատել (բաժնի պետ)',
   MANAGE_FACULTIES: 'Ֆակուլտետներ և բաժիններ',
   MANAGE_CATALOG: 'Տեղեկատու և ներմուծում',
   GRANT_ROOMS: 'Լսարանների տրամադրում',
@@ -62,6 +75,7 @@ export const PERMISSION_HINTS: Record<Permission, string> = {
   CONFIRM_PLAN: 'Պլանի վերջնական հաստատումը և չեղարկումը',
   EDIT_PLAN: 'Առարկաներ և ժամաքանակ՝ առանց հաստատելու',
   EDIT_SCHEDULES: 'Դասեր և քննություններ՝ ցանկացած ֆակուլտետում',
+  REVIEW_EXAMS: 'Փոխդեկանի հաստատումից հետո ստուգել, ուղղել, հաստատել կամ վերադարձնել քննագրաֆիկը',
   MANAGE_FACULTIES: 'Ստեղծել, խմբագրել և ջնջել',
   MANAGE_CATALOG: 'Դասախոս, առարկա, լսարան՝ ներմուծում բոլոր ֆակուլտետներում',
   GRANT_ROOMS: 'Մի ֆակուլտետի լսարանը տալ մյուսին և հետ վերցնել',

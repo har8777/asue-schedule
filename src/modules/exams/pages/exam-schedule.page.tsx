@@ -13,6 +13,7 @@ import { getErrorMessage } from '../../common/http/http-error'
 import { ForbiddenPage } from '../../common/pages/status.page'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
 import { ScheduleHeader } from '../../schedule/components/schedule-header.component'
+import { ExamApprovalPanel } from '../components/exam-approval-panel.component'
 import { ExamCellEditorModal, type ExamCellTarget } from '../components/exam-cell-editor-modal.component'
 import { ExamFormModal } from '../components/exam-form-modal.component'
 import { ExamCohortManagerModal } from '../components/exam-cohort-manager-modal.component'
@@ -24,6 +25,8 @@ import { examsRequests } from '../exams.requests'
 import type { Exam } from '../exams.types'
 import { useAdminHeaderLabel } from '../../common/layouts/admin-layout.component'
 import { useCohortExams } from '../hooks/use-cohort-exams'
+import { useExamApproval } from '../hooks/use-exam-approval'
+import { useExamSummary } from '../hooks/use-exam-summary'
 
 
 interface ExamSchedulePageProps {
@@ -42,10 +45,14 @@ interface FormTarget {
  */
 export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => {
   const { cohortId } = useParams<{ cohortId: string }>()
-  const { canEditFaculty, can } = useAuth()
+  const { user, canEditFaculty, can, hasFullScope } = useAuth()
   const toast = useToast()
   const { schedule, error, isLoading, reload, applyExam, removeExam } = useCohortExams(cohortId)
   const { data: faculty, reload: reloadFaculty } = useFaculty(schedule?.faculty.id)
+  // Հաստատման շղթան՝ միայն կառավարման էջում. հանրային էջում ներդիրները ցույց են
+  // տալիս միայն այն կուրսերը, որոնց քննագրաֆիկը դիտողին բաց է
+  const approval = useExamApproval(schedule?.faculty.id, isAdmin)
+  const { data: summary } = useExamSummary(!isAdmin)
   const navigate = useNavigate()
   // Ադմինի բաժնում վերնագիրը ցույց է տալիս ընթացիկ ֆակուլտետի անունը
   useAdminHeaderLabel(isAdmin ? (schedule?.faculty.name ?? null) : undefined)
@@ -63,10 +70,14 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   if (error) return <ErrorState message={error} onRetry={reload} />
   if (!schedule) return null
 
+  // Ֆակուլտետի քննագրաֆիկը լրացնողը (փոխդեկանը)
   const canEdit = canEditFaculty(schedule.faculty.id)
-  if (isAdmin && !canEdit) return <ForbiddenPage />
+  // Կառավարման էջը բաց է նաև ստուգողներին՝ բաժնի պետին և պրոռեկտորին
+  const isInsider = canEdit || hasFullScope || user?.facultyId === schedule.faculty.id
+  if (isAdmin && !isInsider) return <ForbiddenPage />
 
-  const canManage = isAdmin && canEdit
+  // Տողերը խմբագրում է նա, ում մոտ է հիմա քննագրաֆիկը. որոշում է սերվերը
+  const canManage = isAdmin && schedule.canEdit
   const buildLink = isAdmin ? APP_ROUTES.admin.examsEditor : APP_ROUTES.exams
   const { cohort, faculty: examFaculty, exams } = schedule
 
@@ -108,7 +119,7 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   )
 
   // Ներմուծումը ֆակուլտետի մակարդակով է՝ մեկ ֆայլը բոլոր կուրսերով
-  const importButton = canManage && faculty && (
+  const importButton = canManage && canEdit && faculty && (
     <Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => setIsImportOpen(true)}>
       Ներմուծել Excel-ից
     </Button>
@@ -174,7 +185,13 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
       {faculty && faculty.cohorts.length > 1 && (
         <div className="-mt-1 mb-4">
           <ExamCohortTabs
-            cohorts={faculty.cohorts}
+            cohorts={
+              isAdmin || isInsider
+                ? faculty.cohorts
+                : faculty.cohorts.filter(
+                    (item) => item.id === cohort.id || (summary ?? []).some((entry) => entry.cohortId === item.id),
+                  )
+            }
             divisions={faculty.divisions}
             buildLink={buildLink}
           />
@@ -188,6 +205,19 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
             Այս կուրսը դեռ հրապարակված չէ՝ քննագրաֆիկը տեսնում եք միայն Դուք։ Հրապարակեք կուրսը դասացուցակի խմբագրիչից։
           </p>
         </div>
+      )}
+
+      {isAdmin && approval.data && (
+        <ExamApprovalPanel
+          approval={approval.data}
+          facultyName={examFaculty.name}
+          cohort={{ id: cohort.id, name: cohort.name }}
+          onChanged={(next) => {
+            approval.setData(next)
+            // Քայլի հետ փոխվում է նաև խմբագրման իրավունքը
+            reload()
+          }}
+        />
       )}
 
       {canManage && exams.length > 0 && (

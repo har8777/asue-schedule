@@ -14,8 +14,11 @@ import { ForbiddenPage } from '../../common/pages/status.page'
 import { cn } from '../../common/utils/classnames'
 import { groupCohorts } from '../../faculties/faculties.utils'
 import { useFaculty } from '../../faculties/hooks/use-faculties'
+import { ExamApprovalPanel } from '../components/exam-approval-panel.component'
+import { ExamStatusBadge } from '../components/exam-status-badge.component'
 import { examsRequests } from '../exams.requests'
 import { sortExamCohorts } from '../exams.utils'
+import { useExamApproval } from '../hooks/use-exam-approval'
 import { useExamSummary } from '../hooks/use-exam-summary'
 
 interface ExamFacultyPageProps {
@@ -31,9 +34,11 @@ interface ExamFacultyPageProps {
  */
 export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
   const { facultyId } = useParams<{ facultyId: string }>()
-  const { canEditFaculty } = useAuth()
+  const { user, canEditFaculty, hasFullScope } = useAuth()
   const { data: faculty, error, isLoading, reload } = useFaculty(facultyId)
   const { data: summary, reload: reloadSummary } = useExamSummary()
+  // Հաստատման շղթան երևում է միայն կառավարման էջում
+  const approval = useExamApproval(facultyId, isAdmin)
   const toast = useToast()
   const [isClearOpen, setIsClearOpen] = useState(false)
   const counts = new Map((summary ?? []).map((entry) => [entry.cohortId, entry.count]))
@@ -43,11 +48,17 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
   if (isLoading && !faculty) return <PageLoader />
   if (error) return <ErrorState message={error} onRetry={reload} />
   if (!faculty) return null
-  if (isAdmin && !canEditFaculty(faculty.id)) return <ForbiddenPage />
+  // Կառավարման էջը բաց է ֆակուլտետի աշխատողին և ստուգողներին (բաժնի պետ, պրոռեկտոր)
+  const canEdit = canEditFaculty(faculty.id)
+  const isInsider = canEdit || hasFullScope || user?.facultyId === faculty.id
+  if (isAdmin && !isInsider) return <ForbiddenPage />
 
   const buildLink = isAdmin ? APP_ROUTES.admin.examsEditor : APP_ROUTES.exams
   const backLink = isAdmin ? APP_ROUTES.admin.exams : APP_ROUTES.examsList
-  const groups = groupCohorts(faculty, sortExamCohorts).filter((group) => group.cohorts.length > 0)
+  // Դրսի դիտողին երևում են միայն հրապարակված քննագրաֆիկ ունեցող կուրսերը
+  const visibleCohorts = isInsider ? faculty.cohorts : faculty.cohorts.filter((cohort) => counts.has(cohort.id))
+  const groups = groupCohorts({ ...faculty, cohorts: visibleCohorts }, sortExamCohorts).filter((group) => group.cohorts.length > 0)
+  const statusOf = new Map((approval.data?.cohorts ?? []).map((item) => [item.cohortId, item.status]))
   const total = faculty.cohorts.reduce((sum, cohort) => sum + (counts.get(cohort.id) ?? 0), 0)
 
   // Մաքրվում են բոլոր կուրսերի տողերը. էջերը, հոսքերը և խմբերը մնում են
@@ -86,6 +97,7 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
         }
         actions={
           isAdmin &&
+          canEdit &&
           total > 0 && (
             <Button
               variant="secondary"
@@ -108,11 +120,22 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
         onClose={() => setIsClearOpen(false)}
       />
 
+      {isAdmin && approval.data && (
+        <ExamApprovalPanel
+          approval={approval.data}
+          facultyName={faculty.name}
+          onChanged={(next) => {
+            approval.setData(next)
+            void reloadSummary()
+          }}
+        />
+      )}
+
       {groups.length === 0 ? (
         <EmptyState
           icon={<FileCheck2 className="size-10" />}
-          title="Այս ֆակուլտետում էջեր չկան"
-          description="Կուրսեր դեռ ավելացված չեն։"
+          title={isInsider ? 'Այս ֆակուլտետում էջեր չկան' : 'Քննագրաֆիկը դեռ հրապարակված չէ'}
+          description={isInsider ? 'Կուրսեր դեռ ավելացված չեն։' : 'Հրապարակվելուց հետո այն կերևա այստեղ։'}
         />
       ) : (
         <div className="flex flex-col gap-6">
@@ -151,6 +174,10 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
                           {count > 0 ? `${count} քննություն` : 'դատարկ'}
                         </span>
                       </span>
+                      {/* Ամեն կուրս առանձին հաստատելիս քայլը երևում է հենց քարտի վրա */}
+                      {isAdmin && approval.data?.mode === 'cohort' && count > 0 && (
+                        <ExamStatusBadge status={statusOf.get(cohort.id) ?? 'draft'} className="mt-1 self-start" />
+                      )}
                     </Link>
                   )
                 })}

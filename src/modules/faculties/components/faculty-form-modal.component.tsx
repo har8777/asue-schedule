@@ -8,7 +8,7 @@ import { Modal } from '../../common/components/modal.component'
 import { useToast } from '../../common/components/toast.context'
 import { getErrorMessage } from '../../common/http/http-error'
 import { facultiesRequests } from '../faculties.requests'
-import type { FacultyWithCohorts } from '../faculties.types'
+import type { ExamApprovalMode, FacultyWithCohorts } from '../faculties.types'
 
 /** Նոր գրառումը կարող է լինել առանձին ֆակուլտետ կամ գոյություն ունեցողին կցված բաժին։ */
 type CreateMode = 'faculty' | 'division'
@@ -22,6 +22,7 @@ interface FacultyFormValues {
   deanSignature: string
   parentFacultyId: string
   roomsMode: RoomsMode
+  examApprovalMode: ExamApprovalMode
 }
 
 interface FacultyFormModalProps {
@@ -59,6 +60,7 @@ export const FacultyFormModal = ({ isOpen, faculty, faculties, onClose, onSaved 
       deanSignature: faculty?.deanSignature ?? '',
       parentFacultyId: faculties[0]?.id ?? '',
       roomsMode: 'shared',
+      examApprovalMode: faculty?.examApprovalMode ?? 'faculty',
     })
   }, [isOpen, faculty, faculties, reset])
 
@@ -71,6 +73,7 @@ export const FacultyFormModal = ({ isOpen, faculty, faculties, onClose, onSaved 
           building: values.building.trim(),
           dean: values.dean.trim(),
           deanSignature: values.deanSignature,
+          examApprovalMode: values.examApprovalMode,
         })
         toast.success('Ֆակուլտետը թարմացվեց')
       } else if (mode === 'division') {
@@ -86,6 +89,7 @@ export const FacultyFormModal = ({ isOpen, faculty, faculties, onClose, onSaved 
           building: values.building.trim(),
           dean: values.dean.trim(),
           deanSignature: values.deanSignature,
+          examApprovalMode: values.examApprovalMode,
         })
         toast.success('Ֆակուլտետը ստեղծվեց՝ 5 կուրսերով։ Հրապարակելուց հետո կերևա բոլորին։')
       }
@@ -181,6 +185,26 @@ export const FacultyFormModal = ({ isOpen, faculty, faculties, onClose, onSaved 
                 />
               )}
             />
+            <FormField
+              label="Քննագրաֆիկի հաստատումը"
+              hint="Ամբողջ ֆակուլտետով՝ բոլոր կուրսերը միասին են անցնում հաստատման շղթան և միասին հրապարակվում։ Ամեն կուրս առանձին՝ ամեն կուրսի քննագրաֆիկը հաստատվում և հրապարակվում է առանձին։"
+            >
+              <Controller
+                control={control}
+                name="examApprovalMode"
+                render={({ field }) => (
+                  <SegmentedControl<ExamApprovalMode>
+                    value={field.value ?? 'faculty'}
+                    onChange={field.onChange}
+                    className="w-full"
+                    options={[
+                      { value: 'faculty', label: 'Ամբողջ ֆակուլտետով' },
+                      { value: 'cohort', label: 'Ամեն կուրս առանձին' },
+                    ]}
+                  />
+                )}
+              />
+            </FormField>
           </>
         )}
 
