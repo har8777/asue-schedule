@@ -5,7 +5,7 @@ import { readImageField } from '../settings/settings.images.ts'
 import { createId, nowIso } from '../../core/utils/id.ts'
 import { asRecord, requireArray, requireOneOf, requireString } from '../../core/validation/validators.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
-import type { CatalogRepository } from '../catalog/catalog.repository.ts'
+import type { CatalogRepository, RoomGrantRecord, RoomGrantsRepository } from '../catalog/catalog.repository.ts'
 import type { CatalogService } from '../catalog/catalog.service.ts'
 import { CATALOG_TYPES, type CatalogItem } from '../catalog/catalog.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
@@ -20,7 +20,7 @@ import {
   toPlanSemester,
 } from '../curriculum/curriculum.constants.ts'
 import type { CurriculumRepository } from '../curriculum/curriculum.repository.ts'
-import type { CohortPlan, PlanContent, PlanSubject } from '../curriculum/curriculum.types.ts'
+import { PLAN_ASSESSMENTS, type CohortPlan, type PlanContent, type PlanSubject } from '../curriculum/curriculum.types.ts'
 import type { DivisionsRepository } from '../divisions/divisions.repository.ts'
 import type { FacultyDivision } from '../divisions/divisions.types.ts'
 import { EXAM_STATUSES, type ExamStatus } from '../exam-approvals/exam-approvals.constants.ts'
@@ -47,8 +47,14 @@ import type { UsersRepository } from '../users/users.repository.ts'
 import { isLegacyBackup, parseLegacyBackup, type LegacyCell } from './legacy-backup.parser.ts'
 
 export const BACKUP_FORMAT = 'asue-schedule-backup'
-/** v2-ում ավելացան բաժինները, ուսումնական պլանները և քննագրաֆիկը։ v1-ը շարունակում է ընթերցվել։ */
-export const BACKUP_VERSION = 2
+/**
+ * v2-ում ավելացան բաժինները, ուսումնական պլանները և քննագրաֆիկը։
+ * v3-ում՝ տրամադրված լսարանները և պլանի առարկայի բոլոր դաշտերը («Քննություն/
+ * Ստուգարք» նշումը, ընտրովի խումբը). մինչ այդ վերականգնումը դրանք կորցնում էր։
+ * Հին ֆայլերը (v1, v2) շարունակում են ընթերցվել։ Տարբերակը բարձրացված է, որ
+ * **հին կոդով կայքը նոր ֆայլը մերժի**, ոչ թե լուռ վերականգնի թերի։
+ */
+export const BACKUP_VERSION = 3
 const MIN_SUPPORTED_VERSION = 1
 
 /** Վերականգնվող ֆայլի չափի ողջամիտ սահմաններ՝ սերվերը չծանրաբեռնելու համար։ */
@@ -70,6 +76,8 @@ export interface BackupFile {
   examStatuses?: { cohortId: string; status: ExamStatus }[]
   lessons: Lesson[]
   catalog: CatalogItem[]
+  /** Ուրիշ ֆակուլտետին տրամադրված լսարանները։ v3-ից. հին ֆայլերում չկա։ */
+  roomGrants?: RoomGrantRecord[]
 }
 
 export interface RestoreResult {
@@ -98,6 +106,7 @@ interface BackupDependencies {
   lessons: LessonsRepository
   catalog: CatalogRepository
   catalogService: CatalogService
+  roomGrants: RoomGrantsRepository
   settings: SettingsService
   users: UsersRepository
   changeLog: ChangeLogRepository
@@ -136,12 +145,20 @@ const parsePlanContent = (value: unknown, label: string): PlanContent => {
     if (!Number.isFinite(hours) || hours < MIN_SUBJECT_HOURS || hours > MAX_SUBJECT_HOURS) {
       throw badRequest('Պլանի «Ժամաքանակ» դաշտը անվավեր է')
     }
-    return {
+    const subject: PlanSubject = {
       subject: requireString(row.subject, 'Առարկա', { max: 200 }),
       hours: Math.round(hours),
       // Հին պահոցներում կիսամյակ չկա. այդպիսի առարկաները 1-ին կիսամյակինն են
       semester: toPlanSemester(row.semester),
     }
+    // Ոչ պարտադիր դաշտերը պահվում են միայն երբ կան, ինչպես բազայում. առանց
+    // սրանց վերականգնված պլանը կորցնում էր «Քննություն/Ստուգարք» նշումը և
+    // ընտրովի/լեզվի խմբերը
+    if (typeof row.group === 'string' && row.group !== '') subject.group = requireString(row.group, 'Խումբ', { max: 20 })
+    if (row.isElective === true) subject.isElective = true
+    const assessment = PLAN_ASSESSMENTS.find((value) => value === row.assessment)
+    if (assessment) subject.assessment = assessment
+    return subject
   })
 
   const days = requireArray(item.days ?? [], 'Օրեր', { max: 7 }).map((day) => requireOneOf(day, DAY_KEYS, 'Օր'))
@@ -179,6 +196,7 @@ const validateBackupReferences = (
   examRows: BackupExamRow[],
   lessonList: Lesson[],
   catalogList: CatalogItem[],
+  roomGrantList: RoomGrantRecord[],
 ): string[] => {
   const problems: string[] = []
   const facultyIds = new Set<string>()
@@ -251,9 +269,18 @@ const validateBackupReferences = (
     lessonKeys.add(key)
   }
 
+  const roomIds = new Set<string>()
   for (const item of catalogList) {
     if (!facultyIds.has(item.facultyId)) {
       problems.push(`Տեղեկատուի «${item.name}» տարրը հղված է ֆայլում չեղած ֆակուլտետի`)
+    }
+    if (item.type === 'room') roomIds.add(item.id)
+  }
+
+  for (const grant of roomGrantList) {
+    if (!roomIds.has(grant.roomItemId)) problems.push(`Տրամադրված լսարանը (${grant.roomItemId}) ֆայլի տեղեկատուում չկա`)
+    if (!facultyIds.has(grant.toFacultyId)) {
+      problems.push(`Լսարանը տրամադրված է ֆայլում չեղած ֆակուլտետի (${grant.toFacultyId})`)
     }
   }
   return problems
@@ -268,7 +295,7 @@ export class BackupService {
   }
 
   export(): BackupFile {
-    const { faculties, divisions, cohorts, plans, exams, examApprovals, lessons, catalog, settings } = this.deps
+    const { faculties, divisions, cohorts, plans, exams, examApprovals, lessons, catalog, roomGrants, settings } = this.deps
     return {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
@@ -282,6 +309,7 @@ export class BackupService {
       examStatuses: [...examApprovals.allStates()].map(([cohortId, state]) => ({ cohortId, status: state.status })),
       lessons: lessons.findAll(),
       catalog: catalog.findAll(),
+      roomGrants: roomGrants.findAllRaw(),
     }
   }
 
@@ -424,6 +452,19 @@ export class BackupService {
       },
     )
 
+    // Հին ֆայլերում (v1, v2) ցուցակը չկա
+    const roomGrantList = requireArray(body.roomGrants ?? [], 'Տրամադրված լսարաններ', { max: MAX_BACKUP_ROWS }).map(
+      (raw): RoomGrantRecord => {
+        const item = asRecord(raw, 'Լսարանի տրամադրումը')
+        return {
+          id: requireString(item.id, 'id', { max: 100 }),
+          roomItemId: requireString(item.roomItemId, 'roomItemId', { max: 100 }),
+          toFacultyId: requireString(item.toFacultyId, 'toFacultyId', { max: 100 }),
+          createdAt: typeof item.createdAt === 'string' ? item.createdAt : nowIso(),
+        }
+      },
+    )
+
     // Նախ ստուգում ենք բոլոր հղումները, հետո միայն ջնջում ենք գործող տվյալները
     const problems = validateBackupReferences(
       facultyList,
@@ -433,6 +474,7 @@ export class BackupService {
       examRows,
       lessonList,
       catalogList,
+      roomGrantList,
     )
     if (problems.length > 0) {
       throw badRequest('Պահուստային ֆայլը ամբողջական չէ. վերականգնումը չեղարկվեց, տվյալները մնացին անփոփոխ', {
@@ -475,6 +517,8 @@ export class BackupService {
       }
       lessonList.forEach((lesson) => lessons.upsert(lesson))
       catalogList.forEach((item) => catalog.insertRaw(item))
+      // Տրամադրումները հղվում են տեղեկատուի լսարաններին՝ տեղադրվում են դրանցից հետո
+      roomGrantList.forEach((grant) => this.deps.roomGrants.insertRaw(grant))
       if (body.settings !== undefined) settings.updatePublic(body.settings)
 
       const facultyIds = new Set(facultyList.map((faculty) => faculty.id))

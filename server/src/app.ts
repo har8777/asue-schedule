@@ -183,6 +183,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     lessons: lessonsRepository,
     catalog: catalogRepository,
     catalogService,
+    roomGrants: roomGrantsRepository,
     settings: settingsService,
     users: usersRepository,
     changeLog: changeLogRepository,

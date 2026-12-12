@@ -170,4 +170,32 @@ export class RoomGrantsRepository {
   remove(roomItemId: string, toFacultyId: string): void {
     this.db.run('DELETE FROM room_grants WHERE room_item_id = ? AND to_faculty_id = ?', roomItemId, toFacultyId)
   }
+
+  /** Աղյուսակի տողերը ինչպես կան՝ պահուստի համար (առանց լսարանի և ֆակուլտետի տվյալների միացման)։ */
+  findAllRaw(): RoomGrantRecord[] {
+    return this.db
+      .all<{ id: string; room_item_id: string; to_faculty_id: string; created_at: string }>(
+        'SELECT id, room_item_id, to_faculty_id, created_at FROM room_grants ORDER BY created_at, id',
+      )
+      .map((row) => ({ id: row.id, roomItemId: row.room_item_id, toFacultyId: row.to_faculty_id, createdAt: row.created_at }))
+  }
+
+  /** Պահուստից վերականգնում՝ նույն id-ով և ամսաթվով։ */
+  insertRaw(grant: RoomGrantRecord): void {
+    this.db.run(
+      'INSERT INTO room_grants (id, room_item_id, to_faculty_id, created_at) VALUES (?, ?, ?, ?)',
+      grant.id,
+      grant.roomItemId,
+      grant.toFacultyId,
+      grant.createdAt,
+    )
+  }
+}
+
+/** Լսարանի տրամադրման գրառումը՝ ինչպես պահվում է բազայում և պահուստային ֆայլում։ */
+export interface RoomGrantRecord {
+  id: string
+  roomItemId: string
+  toFacultyId: string
+  createdAt: string
 }
