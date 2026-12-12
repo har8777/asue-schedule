@@ -167,7 +167,7 @@ export const AdminLayout = () => {
 
   return (
     <AdminHeaderContext.Provider value={headerValue}>
-      <div className="flex min-h-screen">
+      <div className="min-h-viewport flex">
         {!isSidebarHidden && (
           <aside className="print-hidden sticky top-0 hidden h-screen w-64 shrink-0 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
             <SidebarContent onNavigate={() => undefined} />

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="hy">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ստուգում Բ" />
+    <meta name="robots" content="noindex" />
+    <title>Հեռախոսի ստուգում (black-translucent)</title>
+    <!-- Ժամանակավոր ախտորոշիչ էջ՝ iPhone-ի «գլխավոր էկրանի» հավելվածում վերևի տողի
+         կորչելու պատճառը չափելու համար։ Կայքի էջերից հղված չէ. խնդիրը փակվելուց
+         հետո ջնջվում է (phone-check*.html, phone-check.js)։ -->
+    <style>
+      html, body { margin: 0; background: #0f172a; color: #e2e8f0; font: 14px/1.45 ui-monospace, Menlo, monospace; }
+      #sticky { position: sticky; top: 0; z-index: 3; height: 44px; background: #b91c1c; color: #fff; display: flex; align-items: center; padding: 0 12px; font-weight: 700; }
+      #fixed-top { position: fixed; top: 0; right: 0; z-index: 4; width: 34%; height: 18px; background: #16a34a; color: #fff; font-size: 11px; text-align: center; }
+      #fixed-bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 4; height: 24px; background: #2563eb; color: #fff; font-size: 12px; text-align: center; }
+      #ruler { position: absolute; top: 0; left: 0; width: 46px; z-index: 5; pointer-events: none; }
+      #ruler div { height: 9px; border-top: 1px solid #facc15; color: #facc15; font-size: 8px; line-height: 9px; padding-left: 2px; }
+      #out { margin: 0; padding: 12px 12px 12px 56px; white-space: pre-wrap; word-break: break-word; }
+      #filler { height: 1400px; padding-left: 56px; color: #64748b; }
+      .probe { position: fixed; top: 0; left: 0; width: 0; visibility: hidden; pointer-events: none; }
+    </style>
+  </head>
+  <body data-mode="black-translucent">
+    <div id="ruler"></div>
+    <div id="sticky">STICKY top:0 &nbsp;·&nbsp; black-translucent</div>
+    <div id="fixed-top">FIXED top:0</div>
+    <pre id="out">…</pre>
+    <div id="filler">↓ ոլորեք մինչև վերջ և արեք երկրորդ նկարը ↓</div>
+    <div id="fixed-bottom">FIXED bottom:0</div>
+    <script src="/phone-check.js"></script>
+  </body>
+</html>
