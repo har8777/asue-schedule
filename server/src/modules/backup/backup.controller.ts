@@ -1,11 +1,19 @@
 import { HttpResult } from '../../core/http/request-context.ts'
 import { Router } from '../../core/http/router.ts'
-import { PERMISSIONS } from '../auth/auth.constants.ts'
+import { PERMISSIONS, USER_ROLES } from '../auth/auth.constants.ts'
 import { requireUser, type AuthGuards } from '../auth/auth.guards.ts'
 import type { BackupService } from './backup.service.ts'
+import type { DatabaseCopyService } from './database-copy.service.ts'
 
-export const createBackupController = (backupService: BackupService, guards: AuthGuards): Router => {
+export const createBackupController = (
+  backupService: BackupService,
+  databaseCopy: DatabaseCopyService,
+  guards: AuthGuards,
+): Router => {
   const canBackup = [guards.authenticate, guards.requirePermission(PERMISSIONS.MANAGE_BACKUP)]
+  // Ամբողջական պատճենը պարունակում է օգտատերերի գաղտնաբառերի հեշերը և փոխարինում է
+  // նաև օգտատերերին, ուստի հասանելի է միայն գլխավոր ադմինին
+  const superOnly = [guards.authenticate, guards.requireRoles(USER_ROLES.SUPER_ADMIN)]
 
   return new Router('/backup')
     .get('/', ...canBackup, () => {
@@ -13,4 +21,9 @@ export const createBackupController = (backupService: BackupService, guards: Aut
       return HttpResult.file(JSON.stringify(backupService.export(), null, 2), fileName, 'application/json; charset=utf-8')
     })
     .post('/restore', ...canBackup, (ctx) => backupService.restore(requireUser(ctx), ctx.body))
+    .get('/database', ...superOnly, () => {
+      const fileName = `asue-schedule-full-copy-${new Date().toISOString().slice(0, 10)}.json`
+      return HttpResult.file(JSON.stringify(databaseCopy.export()), fileName, 'application/json; charset=utf-8')
+    })
+    .post('/database/restore', ...superOnly, (ctx) => databaseCopy.restore(requireUser(ctx), ctx.body))
 }

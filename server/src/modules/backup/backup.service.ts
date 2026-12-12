@@ -155,7 +155,7 @@ const parsePlanContent = (value: unknown, label: string): PlanContent => {
     // սրանց վերականգնված պլանը կորցնում էր «Քննություն/Ստուգարք» նշումը և
     // ընտրովի/լեզվի խմբերը
     if (typeof row.group === 'string' && row.group !== '') subject.group = requireString(row.group, 'Խումբ', { max: 20 })
-    if (row.isElective === true) subject.isElective = true
+    if (typeof row.isElective === 'boolean') subject.isElective = row.isElective
     const assessment = PLAN_ASSESSMENTS.find((value) => value === row.assessment)
     if (assessment) subject.assessment = assessment
     return subject

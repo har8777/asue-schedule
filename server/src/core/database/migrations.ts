@@ -363,6 +363,10 @@ const MIGRATIONS: Migration[] = [
   },
 ]
 
+/** Կոդի իմացած վերջին միգրացիայի համարը (կառուցվածքի և տվյալների միգրացիաները մեկ շարքում են)։ */
+export const latestMigrationVersion = (dataMigrations: Migration[] = []): number =>
+  Math.max(0, ...[...MIGRATIONS, ...dataMigrations].map((migration) => migration.version))
+
 /**
  * Կիրառում է դեռ չկիրառված միգրացիաները՝ ըստ տարբերակի։ Տվյալների միգրացիաները
  * (օր.՝ տեղեկատուի թարմացում) փոխանցվում են դրսից, որպեսզի core-ը կախված չլինի մոդուլներից։

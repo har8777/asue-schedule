@@ -10,6 +10,7 @@ export type ChangeLogAction =
   | 'faculty.clear'
   | 'schedule.clear-all'
   | 'backup.restore'
+  | 'backup.restore-database'
   | 'exam.create'
   | 'exam.update'
   | 'exam.delete'

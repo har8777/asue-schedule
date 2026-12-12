@@ -53,6 +53,7 @@ import { SettingsService } from './modules/settings/settings.service.ts'
 import { createUsersController } from './modules/users/users.controller.ts'
 import { UsersRepository } from './modules/users/users.repository.ts'
 import { UsersService } from './modules/users/users.service.ts'
+import { DatabaseCopyService } from './modules/backup/database-copy.service.ts'
 import { DATA_MIGRATIONS } from './seed/data-migrations.ts'
 import { seedDatabase } from './seed/seed.service.ts'
 
@@ -188,6 +189,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     users: usersRepository,
     changeLog: changeLogRepository,
   })
+  const databaseCopyService = new DatabaseCopyService({ db, dataMigrations: DATA_MIGRATIONS, changeLog: changeLogRepository })
 
   await seedDatabase({
     db,
@@ -218,7 +220,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     .use(createCatalogController(catalogService, lessonsRepository, guards))
     .use(createReportsController(reportsService, guards))
     .use(createChangeLogController(changeLogRepository, guards))
-    .use(createBackupController(backupService, guards))
+    .use(createBackupController(backupService, databaseCopyService, guards))
 
   const staticFiles = new StaticFiles(config.clientDistDir)
   const server = createHttpServer({
