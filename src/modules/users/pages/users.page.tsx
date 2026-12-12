@@ -75,7 +75,7 @@ export const UsersPage = () => {
       {isLoading && !data && <PageLoader />}
       {error && <ErrorState message={error} onRetry={reload} />}
 
-      <ul className="grid gap-3 lg:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {data?.map((user) => (
           <li
             key={user.id}

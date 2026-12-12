@@ -406,7 +406,7 @@ export const CatalogPage = () => {
       {catalog.error && <ErrorState message={catalog.error} onRetry={catalog.reload} />}
       {catalog.data && items.length === 0 && <EmptyState icon={<Icon className="size-10" />} title="Ցուցակը դատարկ է" />}
 
-      <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((item) => (
           <li key={item.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
             <Icon className="size-4 shrink-0 text-slate-400" />

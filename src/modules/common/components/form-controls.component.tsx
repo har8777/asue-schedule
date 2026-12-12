@@ -292,9 +292,15 @@ interface SegmentedControlProps<T extends string> {
   className?: string
 }
 
-/** Մի քանի տարբերակից մեկի ընտրություն (tab-երի տեսքով)։ */
+/**
+ * Մի քանի տարբերակից մեկի ընտրություն (tab-երի տեսքով)։ Հեռախոսում, երբ
+ * ներդիրները էկրանից լայն են, շարքը ոլորվում է իր ներսում և էջը չի լայնացնում։
+ */
 export const SegmentedControl = <T extends string>({ value, options, onChange, className }: SegmentedControlProps<T>) => (
-  <div className={cn('inline-flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800', className)} role="tablist">
+  <div
+    className={cn('inline-flex rounded-lg bg-slate-100 p-1 max-sm:max-w-full max-sm:overflow-x-auto dark:bg-slate-800', className)}
+    role="tablist"
+  >
     {options.map((option) => (
       <button
         key={option.value}

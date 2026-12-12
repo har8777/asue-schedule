@@ -234,7 +234,7 @@ export const PlanSubjectsEditor = ({
           description={canEdit ? 'Ավելացրեք դասընթաց և նշեք կիսամյակային ժամաքանակը։' : undefined}
         />
       ) : (
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-1 gap-2">
           {plain.map((item) => {
             const subjectUsage = usageBySubject.get(subjectKey(item.semester, item.subject))
             const limit = entriesForHours(item.hours)
@@ -315,7 +315,7 @@ export const PlanSubjectsEditor = ({
             Նույն խմբի տարբերակներից ուսանողը վերցնում է մեկը, ուստի ժամաքանակը ընդհանուր է, իսկ դասացուցակում խումբը
             զբաղեցնում է մեկ վանդակ։
           </p>
-          <ul className="grid gap-2">
+          <ul className="grid grid-cols-1 gap-2">
             {groups.map((group) => (
               <li
                 key={group.code}
