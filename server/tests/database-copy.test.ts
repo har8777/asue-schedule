@@ -22,7 +22,12 @@ interface Site {
   db: Database
   file: string
   token: string
-  api: <T = any>(method: string, path: string, body?: unknown, token?: string) => Promise<{ status: number; body: T }>
+  api: <T = any>(
+    method: string,
+    path: string,
+    body?: unknown,
+    token?: string,
+  ) => Promise<{ status: number; body: T; headers: Headers }>
   close: () => Promise<void>
 }
 
@@ -59,7 +64,7 @@ const startSite = async (databaseFile: string, password: string): Promise<Site> 
         body: body === undefined ? undefined : JSON.stringify(body),
       })
       const text = await response.text()
-      return { status: response.status, body: text ? JSON.parse(text) : undefined }
+      return { status: response.status, body: text ? JSON.parse(text) : undefined, headers: response.headers }
     },
     close: () => new Promise((resolve) => app.server.close(() => (app.db.close(), resolve()))),
   }
@@ -144,6 +149,9 @@ describe('Կայքի ամբողջական պատճեն', () => {
     assert.equal(exported.status, 200, JSON.stringify(exported.body).slice(0, 300))
     copy = exported.body
     assert.equal(copy.format, 'asue-schedule-database')
+    // Առանձին տեսակի ֆայլ է՝ իր ընդլայնմամբ, որ չշփոթվի սովորական JSON պահուստի հետ
+    assert.match(exported.headers.get('content-disposition') ?? '', /filename="asue-schedule-full-copy-\d{4}-\d{2}-\d{2}\.asuedb"/)
+    assert.equal(exported.headers.get('content-type'), 'application/octet-stream')
     assert.equal(typeof copy.schemaVersion, 'number')
 
     const path = join(dir, 'inspect.db')

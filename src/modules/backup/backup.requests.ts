@@ -13,6 +13,12 @@ export interface RestoreResult {
 
 /** Կայքի ամբողջական պատճենի ֆայլի նշանը (տե՛ս սերվերի `database-copy.service.ts`)։ */
 export const DATABASE_COPY_FORMAT = 'asue-schedule-database'
+/** Ամբողջական պատճենի ֆայլի ընդլայնումը. առանձին է, որ չշփոթվի սովորական `.json` պահուստի հետ։ */
+export const DATABASE_COPY_EXTENSION = 'asuedb'
+
+/** Ֆայլի բովանդակությունը կայքի ամբողջական պատճե՞ն է։ */
+export const isDatabaseCopy = (data: unknown): boolean =>
+  typeof data === 'object' && data !== null && (data as { format?: unknown }).format === DATABASE_COPY_FORMAT
 
 export interface DatabaseRestoreResult {
   faculties: number

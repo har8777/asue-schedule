@@ -26,6 +26,8 @@ import type { ChangeLogRepository } from '../change-log/change-log.repository.ts
  */
 export const DATABASE_COPY_FORMAT = 'asue-schedule-database'
 export const DATABASE_COPY_VERSION = 1
+/** Ներբեռնվող ֆայլի ընդլայնումը. առանձին է, որ չշփոթվի սովորական `.json` պահուստի հետ։ */
+export const DATABASE_COPY_EXTENSION = 'asuedb'
 
 const SQLITE_HEADER = 'SQLite format 3\u0000'
 /** Աղյուսակներ, առանց որոնց ֆայլը այս կայքի բազա չէ։ */
