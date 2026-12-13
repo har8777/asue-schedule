@@ -40,7 +40,7 @@ const SidebarContent = ({ onNavigate }: { onNavigate: () => void }) => {
   return (
     <div className="flex h-full flex-col">
       {/* Լոգոն անցում է դեպի կայքի հանրային կողմը. վահանակը բացվում է
-          մենյուի «Վահանակ» կետից։ Հանրային էջում լոգոն հետ է բերում այստեղ։ */}
+          մենյուի «Դասացուցակ» կետից։ Հանրային էջում լոգոն հետ է բերում այստեղ։ */}
       <Link
         to={APP_ROUTES.home}
         onClick={onNavigate}

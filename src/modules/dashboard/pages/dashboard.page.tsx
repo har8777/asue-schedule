@@ -120,7 +120,7 @@ const NewCohortModal = ({
 
 /** Ադմինի մեկնարկային էջը. իր ֆակուլտետի (կամ բոլոր ֆակուլտետների) կուրսերը՝ խմբագրման համար։ */
 export const DashboardPage = () => {
-  useDocumentTitle('Վահանակ')
+  useDocumentTitle('Դասացուցակ')
   const { user, hasFullScope, can, canEditFaculty } = useAuth()
   const { data, error, isLoading, reload } = useFaculties()
   const { settings } = useSettings()
