@@ -37,26 +37,43 @@ const HomeTile = ({ to, icon: Icon, title, description, meta, accent, onClick, r
     to={to}
     onClick={onClick}
     className={cn(
-      'group relative flex min-h-56 flex-col justify-between gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition-all',
+      // Հեռախոսում քարտը սեղմ է, որ գլխավոր էջը տեղավորվի մեկ էկրանում՝ առանց ոլորելու
+      'group relative flex flex-col justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm transition-all',
       'hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-xl hover:shadow-brand-900/10 dark:border-slate-800 dark:bg-slate-900',
-      'sm:min-h-64 sm:p-8',
+      'sm:min-h-64 sm:gap-6 sm:p-8',
     )}
   >
-    <span className={cn('flex size-14 items-center justify-center rounded-2xl shadow-sm', ACCENTS[accent])}>
-      <Icon className="size-7" />
-    </span>
-
-    {requiresAuth && (
-      <span className="absolute top-5 right-5 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-        <Lock className="size-3" />
-        Մուտք
+    {/* Հեռախոսում պատկերակը անվան կողքին է. sm-ից սկսած այս շրջանակը «չկա»
+        (display: contents), և դասավորությունը նույնն է, ինչ միշտ՝ սյունակով։ */}
+    <div className="flex items-start gap-3 sm:contents">
+      <span
+        className={cn(
+          'flex size-12 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:size-14',
+          ACCENTS[accent],
+        )}
+      >
+        <Icon className="size-6 sm:size-7" />
       </span>
-    )}
 
+      {requiresAuth && (
+        <span className="absolute top-4 right-4 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500 sm:top-5 sm:right-5 dark:bg-slate-800 dark:text-slate-300">
+          <Lock className="size-3" />
+          Մուտք
+        </span>
+      )}
 
-    <div>
-      <h2 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">{title}</h2>
-      <p className="mt-2 max-w-sm text-sm text-slate-500 dark:text-slate-400">{description}</p>
+      <div className="max-sm:min-w-0 max-sm:flex-1">
+        <h2
+          className={cn(
+            'text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white',
+            // Նեղ էկրանում անունը չի մտնում «Մուտք» պիտակի տակ
+            requiresAuth && 'max-sm:pr-18 max-[380px]:text-lg',
+          )}
+        >
+          {title}
+        </h2>
+        <p className="mt-2 max-w-sm text-sm text-slate-500 dark:text-slate-400">{description}</p>
+      </div>
     </div>
 
     <div className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -105,14 +122,14 @@ const HomeHub = () => {
 
   return (
     <div className="flex flex-1 flex-col justify-center py-2">
-      <section className="mb-6 rounded-3xl bg-gradient-to-br from-brand-900 to-brand-600 px-5 py-7 text-white shadow-lg sm:px-8 sm:py-9">
+      <section className="mb-4 rounded-3xl bg-gradient-to-br from-brand-900 to-brand-600 px-5 py-5 text-white shadow-lg sm:mb-6 sm:px-8 sm:py-9">
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{settings.universityName} դասացուցակ</h1>
         <p className="mt-2 max-w-xl text-sm text-blue-100 sm:text-base">
           Ընտրեք բաժինը՝ դասացուցակը կամ քննագրաֆիկը դիտելու համար։
         </p>
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
         <HomeTile
           to={APP_ROUTES.schedules}
           icon={CalendarDays}
@@ -137,7 +154,7 @@ const HomeHub = () => {
         />
       </div>
 
-      <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 sm:mt-6 dark:text-slate-400">
         {isAuthenticated ? (
           <>
             Մուտք գործած եք։
