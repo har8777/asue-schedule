@@ -12,8 +12,11 @@
          վերևի տողերն իրենք են իջնում ժամի տողի տակ (safe-top, src/index.css)։ -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Դասացուցակ" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- ?v=2՝ պատկերակները փոխելուց հետո։ Հասցեն նոր է, ուստի ո՛չ բրաուզերի քեշը
+         (max-age=3600), ո՛չ հին service worker-ը հին նկարը չեն տալիս։ Պատկերակը
+         նորից փոխելիս՝ մեծացնել թիվը։ -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
     <title>Ակադեմիական դասացուցակ</title>
     <!-- Թեման կիրառվում է մինչև React-ը. առանձին ֆայլ է՝ CSP-ն inline սկրիպտ չի թույլատրում -->
     <script src="/theme-init.js"></script>
