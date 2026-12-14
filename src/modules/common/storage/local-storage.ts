@@ -33,4 +33,6 @@ export const STORAGE_KEYS = {
   STREAM_PREFIX: 'asue.stream.',
   CHANGE_LOG_SEEN: 'asue.change-log-seen',
   ADMIN_SIDEBAR_HIDDEN: 'asue.admin-sidebar-hidden',
+  /** «Խաչվող դասեր» էջում մաքրված ծանուցումները՝ ըստ օգտատիրոջ (հետո ավելանում է id-ն)։ */
+  CONFLICTS_DISMISSED_PREFIX: 'asue.conflicts-dismissed.',
 } as const
