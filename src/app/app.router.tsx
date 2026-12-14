@@ -38,6 +38,10 @@ export const appRouter = createBrowserRouter(
       children: [
         { index: true, element: <HomePage /> },
         { path: 'schedule', element: <FacultiesPage /> },
+        {
+          path: 'schedule/faculty/:facultyId',
+          element: lazyPage(() => import('../modules/faculties/pages/schedule-faculty.page'), (m) => m.ScheduleFacultyPage),
+        },
         { path: 'schedule/:cohortId', element: <ScheduleViewPage /> },
         { path: 'schedule/:cohortId/exams', element: <LegacyExamsRedirect /> },
         // Քննագրաֆիկը բաց է բոլորին, ինչպես դասացուցակը, բայց սերվերը դրսի

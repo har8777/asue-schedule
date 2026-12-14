@@ -4,6 +4,8 @@ export const APP_ROUTES = {
   /** Ուսանողների համար. ֆակուլտետների և կուրսերի ցանկը (առանց մուտքի)։ */
   schedules: '/schedule',
   schedule: (cohortId: string) => `/schedule/${cohortId}`,
+  /** Մեկ ֆակուլտետի դասացուցակների էջը՝ իր կուրսերով։ */
+  scheduleFaculty: (facultyId: string) => `/schedule/faculty/${facultyId}`,
   /** Քննագրաֆիկը առանձին բաժին է, ոչ թե դասացուցակի ներդիր։ */
   examsList: '/exams',
   /** Մեկ ֆակուլտետի քննագրաֆիկների էջը՝ իր կուրսերով։ */

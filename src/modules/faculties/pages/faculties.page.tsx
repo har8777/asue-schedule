@@ -28,7 +28,9 @@ export const FacultiesPage = () => {
 
       {isLoading && !faculties && <PageLoader />}
       {error && <ErrorState message={error} onRetry={reload} />}
-      {faculties && <CohortLinkGrid faculties={faculties} buildLink={APP_ROUTES.schedule} />}
+      {faculties && (
+        <CohortLinkGrid faculties={faculties} buildLink={APP_ROUTES.schedule} buildFacultyLink={APP_ROUTES.scheduleFaculty} />
+      )}
     </>
   )
 }
