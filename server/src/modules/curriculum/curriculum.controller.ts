@@ -26,7 +26,13 @@ export const createCurriculumController = (curriculum: CurriculumService, guards
           asRecord(ctx.body).semester,
         ),
       )
-      .post('/plan/publish', ...canConfirmPlan, (ctx) => curriculum.publish(requireUser(ctx), ctx.params.cohortId))
+      // Հաստատումից առաջ. պլանից հանված առարկաների հետքը քննագրաֆիկում
+      .get('/plan/publish-preview', ...canConfirmPlan, (ctx) =>
+        curriculum.previewPublish(requireUser(ctx), ctx.params.cohortId),
+      )
+      .post('/plan/publish', ...canConfirmPlan, (ctx) =>
+        curriculum.publish(requireUser(ctx), ctx.params.cohortId, ctx.body),
+      )
       .post('/plan/discard', ...canConfirmPlan, (ctx) => curriculum.discardDraft(requireUser(ctx), ctx.params.cohortId))
 
   return (

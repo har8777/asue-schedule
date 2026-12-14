@@ -21,6 +21,8 @@ export const SLOTS_PER_DAY = 4
 export const DEFAULT_DAY_SLOTS: SlotKey[] = ['1-2', '3-4', '5-6', '7-8']
 
 export const MAX_STREAMS = 6
+/** Մեկ հոսքի խմբերի վերին սահմանը (պաշտոնական ձևում հանդիպում է մինչև 8-րդ խումբ)։ */
+export const MAX_GROUPS = 12
 export const MIN_STREAMS = 1
 /**
  * Դասաժամը բաժանվում է միայն երկու կեսի (համարիչ / հայտարար)։ Ավելի շատ «մասեր»

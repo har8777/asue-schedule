@@ -46,7 +46,7 @@ export const ConflictsPage = () => {
           <p className="mt-4 text-xs text-slate-500">
             Ուղղելու համար բացեք համապատասխան կուրսը{' '}
             <Link to={APP_ROUTES.admin.dashboard} className="font-semibold text-brand-600 hover:underline">
-              վահանակից
+              «Դասացուցակ» էջից
             </Link>
             ։
           </p>

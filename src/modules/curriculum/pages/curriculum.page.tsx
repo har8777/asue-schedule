@@ -24,6 +24,9 @@ import { semesterName, type PlanSemester } from '../curriculum.constants'
 import type { PlanContent } from '../curriculum.types'
 import { useCohortPlan } from '../hooks/use-cohort-plan'
 import { PlanStatusOverview } from '../components/plan-status-overview.component'
+import { PlanExportMenu } from '../components/plan-export-menu.component'
+import { PlanPrintable } from '../components/plan-printable.component'
+import type { PlanExportOptions } from '../services/plan-export.service'
 
 /** Կուրսի ընտրիչի «Բոլորը» արժեքը՝ բոլոր պլանները մեկ հայացքով տեսնելու համար։ */
 const ALL_COHORTS = '__all__'
@@ -99,6 +102,24 @@ export const CurriculumPage = () => {
   const canEdit = hasFullScope && can(PERMISSIONS.EDIT_PLAN) && Boolean(cohort)
   const canConfirm = hasFullScope && can(PERMISSIONS.CONFIRM_PLAN) && Boolean(cohort)
 
+  /**
+   * Արտահանվում է հենց այն, ինչ երևում է էկրանին՝ գլխավոր ադմինին սևագիրը,
+   * մյուսներին՝ հաստատվածը։ «Բոլոր կուրսերը» տեսքում արտահանում չկա, քանի որ
+   * կոնկրետ պլան ընտրված չէ։
+   */
+  const exportOptions: PlanExportOptions | null =
+    faculty && cohort && content
+      ? {
+          facultyName: faculty.name,
+          cohortName: cohort.name,
+          universityName: settings.universityName,
+          content,
+          usage: plan.data?.usage ?? [],
+          isPublished: !hasFullScope || !hasPending,
+          defaultSlotTimes: settings.slotTimes,
+        }
+      : null
+
   const run = async (action: () => Promise<unknown>, successMessage?: string) => {
     setIsSaving(true)
     try {
@@ -144,11 +165,25 @@ export const CurriculumPage = () => {
     if (!isConfirmed) return
     setIsSaving(true)
     try {
-      const result = await curriculumRequests.publish(cohort.id)
+      // Պլանից հանված առարկաները քննագրաֆիկում տող ունե՞ն. որոշում է հաստատողը
+      const impact = await curriculumRequests.publishPreview(cohort.id)
+      const shouldRemoveExams =
+        impact.rows > 0 &&
+        (await confirm({
+          title: 'Ջնջե՞լ նաև քննագրաֆիկից',
+          message: `Պլանից հանված առարկաները քննագրաֆիկում ունեն ${impact.rows} տող՝ ${impact.subjects.join(', ')}։ Ջնջե՞լ այդ տողերը, թե՞ պահպանել։`,
+          confirmText: 'Ջնջել քննագրաֆիկից',
+          cancelText: 'Պահպանել',
+          isDanger: true,
+        }))
+      const result = await curriculumRequests.publish(cohort.id, shouldRemoveExams ? 'delete' : 'keep')
       await plan.reload()
       await faculties.reload()
       // Այլ ձևաչափով գրված դասերը չեն ջնջվում — օգտատերը պետք է իմանա, որ դրանք տեղում են
-      const kept = result.keptUnknownLessons > 0 ? ` ${result.keptUnknownLessons} այլ ձևաչափի դաս պահպանվեց։` : ''
+      const lessonsKept = result.keptUnknownLessons > 0 ? ` ${result.keptUnknownLessons} այլ ձևաչափի դաս պահպանվեց։` : ''
+      const examsAdded = result.createdExams > 0 ? ` Քննագրաֆիկում ավելացվեց ${result.createdExams} տող։` : ''
+      const examsRemoved = result.removedExams > 0 ? ` Քննագրաֆիկից ջնջվեց ${result.removedExams} տող։` : ''
+      const kept = `${lessonsKept}${examsAdded}${examsRemoved}`
       toast.success(
         result.removedLessons > 0
           ? `Պլանը հաստատվեց։ Աղյուսակից դուրս մնացած ${result.removedLessons} դաս ջնջվեց։${kept}`
@@ -179,8 +214,9 @@ export const CurriculumPage = () => {
         title="Ուսումնական պլան"
         description="Կուրսի դասընթացները կիսամյակային ժամաքանակով, շաբաթվա օրերը և դասաժամերի ժամերը"
         actions={
-          (canEdit || canConfirm) && (
+          (canEdit || canConfirm || exportOptions) && (
             <>
+              {exportOptions && <PlanExportMenu options={exportOptions} />}
               {canEdit && (
               <Button
                 variant="ghost"
@@ -294,6 +330,18 @@ export const CurriculumPage = () => {
             content && <PlanScheduleGrid content={content} canEdit={canEdit} onChange={onChangeGrid} />
           )}
         </Card>
+      )}
+
+      {exportOptions && (
+        <PlanPrintable
+          universityName={exportOptions.universityName}
+          facultyName={exportOptions.facultyName}
+          cohortName={exportOptions.cohortName}
+          content={exportOptions.content}
+          usage={exportOptions.usage}
+          isPublished={exportOptions.isPublished}
+          defaultSlotTimes={exportOptions.defaultSlotTimes}
+        />
       )}
 
       {!isAllCohorts && plan.data && !cohort && (

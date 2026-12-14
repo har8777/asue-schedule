@@ -27,8 +27,17 @@ import { CurriculumService } from './modules/curriculum/curriculum.service.ts'
 import { createDivisionsController } from './modules/divisions/divisions.controller.ts'
 import { DivisionsRepository } from './modules/divisions/divisions.repository.ts'
 import { DivisionsService } from './modules/divisions/divisions.service.ts'
-import { createExamsController, createExamsSummaryController } from './modules/exams/exams.controller.ts'
+import {
+  createExamsController,
+  createExamsImportController,
+  createExamsSummaryController,
+} from './modules/exams/exams.controller.ts'
+import { createExamApprovalsController } from './modules/exam-approvals/exam-approvals.controller.ts'
+import { ExamApprovalsRepository } from './modules/exam-approvals/exam-approvals.repository.ts'
+import { ExamApprovalsService } from './modules/exam-approvals/exam-approvals.service.ts'
+import { removedPlanSubjects } from './modules/exams/exams.plan.ts'
 import { ExamsRepository } from './modules/exams/exams.repository.ts'
+import type { PlanContent } from './modules/curriculum/curriculum.types.ts'
 import { ExamsService } from './modules/exams/exams.service.ts'
 import { createFacultiesController } from './modules/faculties/faculties.controller.ts'
 import { FacultiesRepository } from './modules/faculties/faculties.repository.ts'
@@ -44,6 +53,7 @@ import { SettingsService } from './modules/settings/settings.service.ts'
 import { createUsersController } from './modules/users/users.controller.ts'
 import { UsersRepository } from './modules/users/users.repository.ts'
 import { UsersService } from './modules/users/users.service.ts'
+import { DatabaseCopyService } from './modules/backup/database-copy.service.ts'
 import { DATA_MIGRATIONS } from './seed/data-migrations.ts'
 import { seedDatabase } from './seed/seed.service.ts'
 
@@ -95,7 +105,24 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     changeLogRepository,
   )
   const cohortsService = new CohortsService(db, cohortsRepository, facultiesRepository, lessonsRepository, changeLogRepository)
-  const examsService = new ExamsService(db, examsRepository, cohortsRepository, facultiesRepository, changeLogRepository)
+  const examApprovalsRepository = new ExamApprovalsRepository(db)
+  const examApprovalsService = new ExamApprovalsService(db, examApprovalsRepository, facultiesRepository, cohortsRepository)
+  const examsService = new ExamsService(
+    db,
+    examsRepository,
+    cohortsRepository,
+    facultiesRepository,
+    changeLogRepository,
+    lessonsRepository,
+    examApprovalsRepository,
+    divisionsRepository,
+    curriculumRepository,
+  )
+  /** Պլանի ընթացիկ կիսամյակի առարկաները (քննագրաֆիկը կազմվում է հենց դրա համար)։ */
+  const activeSubjects = (content: PlanContent | null): string[] => {
+    const semester = settingsService.getPublic().activeSemester
+    return (content?.subjects ?? []).flatMap((item) => (item.semester === semester ? [item.subject] : []))
+  }
   const curriculumService = new CurriculumService(
     db,
     curriculumRepository,
@@ -103,6 +130,31 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     facultiesRepository,
     lessonsRepository,
     changeLogRepository,
+    {
+      // Դասացուցակ ↔ քննագրաֆիկ կապը՝ **ընթացիկ կիսամյակի** շրջանակում.
+      // պլանից հանված առարկաների տողերը ջնջվում են հաստատողի որոշմամբ, իսկ
+      // «Քննություն»/«Ստուգարք» նշում ունեցողները ավելանում են քննագրաֆիկում
+      affectedExams: (cohort, previous, next) => {
+        const subjects = removedPlanSubjects(activeSubjects(previous), activeSubjects(next)).filter(
+          (subject) => examsService.countRowsOfSubjects(cohort.id, [subject]) > 0,
+        )
+        return { rows: examsService.countRowsOfSubjects(cohort.id, subjects), subjects }
+      },
+      onPublished: (user, cohort, published, { previous, removeExams }) => {
+        const semester = settingsService.getPublic().activeSemester
+        const removed = removeExams
+          ? examsService.removeRowsOfSubjects(
+              user,
+              cohort,
+              removedPlanSubjects(activeSubjects(previous), activeSubjects(published)),
+            )
+          : 0
+        const subjects = published.subjects.flatMap((item) =>
+          item.semester === semester && item.assessment ? [{ subject: item.subject, assessment: item.assessment }] : [],
+        )
+        return { created: examsService.syncFromPlan(user, cohort, subjects), removed }
+      },
+    },
   )
   const lessonsService = new LessonsService(
     db,
@@ -113,6 +165,8 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     catalogService,
     curriculumService,
     changeLogRepository,
+    // Դասացուցակում դաս պահպանելիս քննագրաֆիկի դատարկ «Դասախոս» դաշտերը լրացվում են
+    { onLessonSaved: (cohortId) => void examsService.fillLecturersFromSchedule(cohortId) },
   )
   const reportsService = new ReportsService(lessonsRepository, catalogRepository, facultiesRepository, cohortsRepository, () =>
     catalogService.roomResolver(),
@@ -126,13 +180,16 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     cohortsService,
     plans: curriculumRepository,
     exams: examsRepository,
+    examApprovals: examApprovalsRepository,
     lessons: lessonsRepository,
     catalog: catalogRepository,
     catalogService,
+    roomGrants: roomGrantsRepository,
     settings: settingsService,
     users: usersRepository,
     changeLog: changeLogRepository,
   })
+  const databaseCopyService = new DatabaseCopyService({ db, dataMigrations: DATA_MIGRATIONS, changeLog: changeLogRepository })
 
   await seedDatabase({
     db,
@@ -155,13 +212,15 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     .use(createDivisionsController(divisionsService, guards))
     .use(createExamsController(examsService, guards))
     .use(createExamsSummaryController(examsService, guards))
+    .use(createExamsImportController(examsService, guards))
+    .use(createExamApprovalsController(examApprovalsService, guards))
     .use(createCohortsController(cohortsService, guards))
     .use(createLessonsController(lessonsService, guards))
     .use(createCurriculumController(curriculumService, guards))
     .use(createCatalogController(catalogService, lessonsRepository, guards))
     .use(createReportsController(reportsService, guards))
     .use(createChangeLogController(changeLogRepository, guards))
-    .use(createBackupController(backupService, guards))
+    .use(createBackupController(backupService, databaseCopyService, guards))
 
   const staticFiles = new StaticFiles(config.clientDistDir)
   const server = createHttpServer({
@@ -171,6 +230,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     maxBodyBytes: config.maxBodyBytes,
     staticFiles,
     isProduction: config.isProduction,
+    isDevelopment: config.isDevelopment,
     trustProxy: config.trustProxy,
   })
 

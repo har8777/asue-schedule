@@ -25,6 +25,12 @@ export interface ModalProps {
    * սեղմումը չկորցնի մուտքագրածը (մնում են ✕-ը, «Չեղարկել»-ը և Escape-ը)։
    */
   closeOnBackdrop?: boolean
+  /**
+   * Դիրքը համակարգչում. `top`՝ վերևից ամրացված (երկար ձևերի համար, որ
+   * պարունակության աճից դիրքը չցատկի), `center`՝ էկրանի մեջտեղում (կարճ
+   * պատուհանների համար)։ Հեռախոսում պատուհանը միշտ բացվում է ներքևից։
+   */
+  align?: 'top' | 'center'
   children: ReactNode
 }
 
@@ -43,6 +49,7 @@ export const Modal = ({
   size = 'md',
   footer,
   closeOnBackdrop = true,
+  align = 'top',
   children,
 }: ModalProps) => {
   const titleId = useId()
@@ -53,8 +60,12 @@ export const Modal = ({
   useEffect(() => {
     if (!isOpen) return
     openModals.push(titleId)
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    // Էջի ոլորումը կողպվում է միայն առաջին պատուհանի բացվելիս և բացվում՝
+    // վերջինի փակվելիս։ Նախկինում ամեն պատուհան պահում էր «նախորդ արժեքը».
+    // ներդրված պատուհանի դեպքում այդ արժեքը արդեն 'hidden' էր, ու եթե
+    // մայր պատուհանը փակվեր առաջինը (օր.՝ նավիգացիայի պատճառով), վերջում
+    // վերականգնվում էր 'hidden'-ը և էջն ընդմիշտ մնում էր առանց ոլորման։
+    if (openModals.length === 1) document.body.style.overflow = 'hidden'
     const previouslyFocused = document.activeElement as HTMLElement | null
     const focusable = panelRef.current?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close])')
     focusable?.focus()
@@ -67,7 +78,7 @@ export const Modal = ({
     return () => {
       const index = openModals.lastIndexOf(titleId)
       if (index >= 0) openModals.splice(index, 1)
-      document.body.style.overflow = previousOverflow
+      if (openModals.length === 0) document.body.style.overflow = ''
       window.removeEventListener('keydown', handleKey)
       previouslyFocused?.focus?.()
     }
@@ -76,8 +87,13 @@ export const Modal = ({
   if (!isOpen) return null
 
   return createPortal(
-    // Համակարգչում պատուհանը ամրացված է վերևից. պարունակության աճից դիրքը չի ցատկում
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto sm:items-start sm:py-[6vh]">
+    // Համակարգչում պատուհանը լռելյայն ամրացված է վերևից. պարունակության աճից դիրքը չի ցատկում
+    <div
+      className={cn(
+        'fixed inset-0 z-50 flex items-end justify-center overflow-y-auto sm:py-[6vh]',
+        align === 'center' ? 'sm:items-center' : 'sm:items-start',
+      )}
+    >
       <div
         className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px]"
         onClick={closeOnBackdrop ? onClose : undefined}

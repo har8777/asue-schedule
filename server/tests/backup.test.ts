@@ -125,7 +125,7 @@ describe('Պահուստային պատճեն v2', () => {
     const exported = await api('GET', '/backup', { token: superToken })
     assert.equal(exported.status, 200)
     backup = exported.body
-    assert.equal(backup.version, 2, 'Նոր արտահանումը v2 է')
+    assert.equal(backup.version, 3, 'Նոր արտահանումը v3 է')
     assert.deepEqual(
       [backup.divisions, backup.plans, backup.exams].map((list) => Array.isArray(list)),
       [true, true, true],

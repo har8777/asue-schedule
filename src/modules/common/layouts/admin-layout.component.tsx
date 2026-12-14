@@ -39,7 +39,14 @@ const SidebarContent = ({ onNavigate }: { onNavigate: () => void }) => {
 
   return (
     <div className="flex h-full flex-col">
-      <Link to={APP_ROUTES.admin.dashboard} onClick={onNavigate} className="flex items-center gap-2 px-4 py-4">
+      {/* Լոգոն անցում է դեպի կայքի հանրային կողմը. վահանակը բացվում է
+          մենյուի «Դասացուցակ» կետից։ Հանրային էջում լոգոն հետ է բերում այստեղ։ */}
+      <Link
+        to={APP_ROUTES.home}
+        onClick={onNavigate}
+        title="Հանրային դասացուցակ"
+        className="flex items-center gap-2 px-4 py-4"
+      >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
           <GraduationCap className="size-5" />
         </span>
@@ -160,7 +167,7 @@ export const AdminLayout = () => {
 
   return (
     <AdminHeaderContext.Provider value={headerValue}>
-      <div className="flex min-h-screen">
+      <div className="min-h-viewport flex">
         {!isSidebarHidden && (
           <aside className="print-hidden sticky top-0 hidden h-screen w-64 shrink-0 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
             <SidebarContent onNavigate={() => undefined} />

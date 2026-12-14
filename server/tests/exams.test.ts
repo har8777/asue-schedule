@@ -22,6 +22,8 @@ let financeToken = ''
 let managementToken = ''
 let financeCohortId = ''
 let financeCohortName = ''
+/** Ֆինանսների 1-ին կուրսի հոսքերը. դասախոսը նույն ժամին կարող է լինել միայն նույն հոսքում։ */
+let financeStreamIds: string[] = []
 let financeSecondCohortId = ''
 let managementCohortId = ''
 
@@ -97,6 +99,7 @@ before(async () => {
   const finance = (await api('GET', '/faculties/finance')).body
   financeCohortId = finance.cohorts[0].id
   financeCohortName = finance.cohorts[0].name
+  financeStreamIds = finance.cohorts[0].settings.streams.map((stream: any) => stream.id)
   financeSecondCohortId = finance.cohorts[1].id
   managementCohortId = (await api('GET', '/faculties/management')).body.cohorts[0].id
 })
@@ -106,11 +109,11 @@ after(async () => {
 })
 
 describe('Քննագրաֆիկ', () => {
-  it('քննագրաֆիկը փակ է անանունին և հասանելի է մուտքով', async () => {
+  it('չհրապարակված քննագրաֆիկը փակ է դրսի դիտողին և հասանելի է ֆակուլտետի ադմինին', async () => {
     assert.equal(
       (await api('GET', `/cohorts/${financeCohortId}/exams`)).status,
-      401,
-      'Առանց մուտքի քննագրաֆիկը չի տրվում',
+      404,
+      'Մինչև հրապարակումը քննագրաֆիկը դրսի դիտողին չի տրվում',
     )
     const { status, body } = await api('GET', `/cohorts/${financeCohortId}/exams`, { token: financeToken })
     assert.equal(status, 200)
@@ -205,8 +208,6 @@ describe('Քննագրաֆիկ', () => {
   it('մերժում է անվավեր կամ թերի դաշտերը', async () => {
     const invalid = [
       exam({ subject: '   ' }),
-      exam({ lecturer: '' }),
-      exam({ room: '' }),
       exam({ date: '2026-02-31' }),
       exam({ date: '15.12.2026' }),
       exam({ startTime: '9:00' }),
@@ -218,6 +219,11 @@ describe('Քննագրաֆիկ', () => {
       exam({ lecturer: 'Դ'.repeat(101) }),
       exam({ subject: 'Ա'.repeat(151) }),
       exam({ room: 'Ս'.repeat(51) }),
+      exam({ form: 'unknown' }),
+      exam({ retake1Date: '31.01.2027' }),
+      exam({ retake1Time: '9:00' }),
+      exam({ groupId: 'group-99' }),
+      exam({ assistant: 'Ս'.repeat(101) }),
     ]
     for (const body of invalid) {
       const response = await api('POST', `/cohorts/${financeCohortId}/exams`, { token: financeToken, body })
@@ -226,9 +232,13 @@ describe('Քննագրաֆիկ', () => {
   })
 
   it('մերժում է դասախոսի և լսարանի կրկնությունը նույն ժամին', async () => {
+    // Առկա բակալավրիատ. նույն ուսանողները նույն օրը երկու քննություն չեն ունենում,
+    // ուստի համընկնող քննությունները ուրիշ հոսքում են
+    const [firstStream, otherStream] = financeStreamIds
     const base = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: firstStream,
         subject: 'Միկրոտնտեսագիտություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '201',
@@ -242,6 +252,7 @@ describe('Քննագրաֆիկ', () => {
     const sameLecturer = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Մակրոտնտեսագիտություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '305',
@@ -250,7 +261,7 @@ describe('Քննագրաֆիկ', () => {
         endTime: '11:00',
       }),
     })
-    assert.equal(sameLecturer.status, 409, 'Նույն դասախոսը համընկնող ժամին չի թույլատրվում')
+    assert.equal(sameLecturer.status, 409, 'Նույն դասախոսը համընկնող ժամին ուրիշ հոսքում չի թույլատրվում')
     assert.ok(
       sameLecturer.body.details.conflicts.some((conflict: any) => conflict.kind === 'lecturer'),
       'Պատասխանը պետք է պարունակի դասախոսի բախումը',
@@ -261,6 +272,7 @@ describe('Քննագրաֆիկ', () => {
     const sameRoom = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Վիճակագրություն',
         lecturer: 'Դ. Դանիելյան',
         room: '201',
@@ -288,6 +300,7 @@ describe('Քննագրաֆիկ', () => {
     const later = await api('POST', `/cohorts/${financeCohortId}/exams`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Ֆինանսական վերլուծություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '201',
@@ -301,6 +314,7 @@ describe('Քննագրաֆիկ', () => {
     const updateIntoConflict = await api('PATCH', `/cohorts/${financeCohortId}/exams/${later.body.id}`, {
       token: financeToken,
       body: exam({
+        streamId: otherStream,
         subject: 'Ֆինանսական վերլուծություն',
         lecturer: 'Գ. Գրիգորյան',
         room: '201',
@@ -350,7 +364,7 @@ describe('Քննագրաֆիկ', () => {
 
     assert.equal(
       (await api('GET', `/cohorts/${draftCohortId}/exams`)).status,
-      401,
+      404,
       'Առանց մուտքի սևագիրը չի տրվում',
     )
     assert.equal(
@@ -370,9 +384,10 @@ describe('Քննագրաֆիկ', () => {
     )
 
     assert.equal((await api('POST', `/cohorts/${draftCohortId}/publish`, { token: superToken })).status, 200)
+    // Կուրսի (դասացուցակի) հրապարակումը բավարար չէ. քննագրաֆիկը բացվում է միայն
+    // հաստատման շղթայից և գլխավոր ադմինի «Հրապարակել»-ից հետո (տե՛ս exam-approvals.test.ts)
     const afterPublish = await api('GET', `/cohorts/${draftCohortId}/exams`, { token: managementToken })
-    assert.equal(afterPublish.status, 200, 'Հրապարակումից հետո տեսնում են բոլոր մուտք գործածները')
-    assert.equal(afterPublish.body.exams.length, 1)
+    assert.equal(afterPublish.status, 404, 'Քննագրաֆիկը դեռ հրապարակված չէ')
   })
 
   it('քննության ստեղծումը, խմբագրումը և ջնջումը գրանցվում են պատմության մեջ', async () => {
@@ -461,12 +476,13 @@ describe('Քննագրաֆիկի ցանկը (summary)', () => {
   const toCounts = (entries: { cohortId: string; count: number }[]): Map<string, number> =>
     new Map(entries.map((entry) => [entry.cohortId, entry.count]))
 
-  it('ցանկը փակ է անանունին և ցույց է տալիս միայն թույլատրված կուրսերը', async () => {
+  it('ցանկը դրսի դիտողին ցույց է տալիս միայն հրապարակվածը, ներսի հաշիվներին՝ թույլատրված կուրսերը', async () => {
     const publicCohortId = financeSecondCohortId
     db.run('DELETE FROM cohort_exams WHERE cohort_id = ?', publicCohortId)
     for (const [date, room, lecturer] of [
+      // Նույն ուսանողների քննությունների միջև մեկ օր հանգիստ է
       ['2027-03-01', '501', 'Լ. Լազարյան'],
-      ['2027-03-02', '502', 'Լ. Լազարյան'],
+      ['2027-03-03', '502', 'Լ. Լազարյան'],
     ] as const) {
       const saved = await api('POST', `/cohorts/${publicCohortId}/exams`, {
         token: financeToken,
@@ -487,7 +503,9 @@ describe('Քննագրաֆիկի ցանկը (summary)', () => {
     })
     assert.equal(draftExam.status, 201)
 
-    assert.equal((await api('GET', '/exams/summary')).status, 401, 'Առանց մուտքի ցանկը փակ է')
+    const anonymous = await api('GET', '/exams/summary')
+    assert.equal(anonymous.status, 200)
+    assert.deepEqual(anonymous.body, [], 'Դրսի դիտողը տեսնում է միայն հրապարակված քննագրաֆիկները, իսկ դրանք դեռ չկան')
 
     const facultyAdmin = toCounts((await api('GET', '/exams/summary', { token: financeToken })).body)
     assert.equal(facultyAdmin.get(publicCohortId), 2, 'Ֆակուլտետի ադմինը տեսնում է իր կուրսերը')

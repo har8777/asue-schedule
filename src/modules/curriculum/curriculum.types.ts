@@ -11,6 +11,8 @@ export interface PlanSubject {
   group?: string
   /** Ընտրովի խումբ (ոչ օտար լեզու)՝ դասացուցակում մեկ վանդակ է։ */
   isElective?: boolean
+  /** Քննությո՞ւն, թե՞ ստուգարք. սրանով առարկան հայտնվում է քննագրաֆիկում։ */
+  assessment?: 'exam' | 'credit'
 }
 
 export interface PlanContent {
@@ -47,6 +49,16 @@ export interface PublishPlanResult extends CohortPlanView {
   removedLessons: number
   /** Դասեր, որոնց օրը կոդը չի ճանաչում — պահվել են, ոչ թե ջնջվել։ */
   keptUnknownLessons: number
+  /** Քննագրաֆիկում ավելացված տողեր՝ պլանի «Քննություն» / «Ստուգարք»-ից։ */
+  createdExams: number
+  /** Քննագրաֆիկից ջնջված տողեր՝ պլանից հանված առարկաների։ */
+  removedExams: number
+}
+
+/** Պլանից հանված առարկաների հետքը քննագրաֆիկում (հաստատումից առաջ)։ */
+export interface PlanExamImpact {
+  rows: number
+  subjects: string[]
 }
 
 export const EMPTY_PLAN_VIEW: CohortPlanView = {
@@ -67,6 +79,7 @@ export interface PlanImportRow {
   subject: string
   hours: number
   semester: PlanSemester
+  assessment?: 'exam' | 'credit'
   /** ֖այլի տողի համարը՝ սխալները ցույց տալու համար (չի ուղարկվում սերվեր)։ */
   line?: number
 }

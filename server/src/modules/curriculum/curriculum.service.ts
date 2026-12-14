@@ -37,7 +37,9 @@ import {
 } from './curriculum.constants.ts'
 import { emptyPlanContent, type CurriculumRepository } from './curriculum.repository.ts'
 import {
+  PLAN_ASSESSMENTS,
   PLAN_IMPORT_MODES,
+  type PlanAssessment,
   type CohortPlan,
   type CohortPlanView,
   type FacultyPlanStatus,
@@ -93,9 +95,26 @@ export const withGroups = (subjects: PlanSubject[]): PlanSubject[] => {
     const key = `${item.semester}::${group}`
     maxHours.set(key, Math.max(maxHours.get(key) ?? 0, item.hours))
   }
+  // Ստուգման ձևը նույնպես խմբինն է. ֆայլում «Ստ»/«Քնն» գրվում է միայն այն
+  // տարբերակի տողում, որտեղ ժամերն են
+  const groupAssessment = new Map<string, PlanAssessment>()
+  for (const item of subjects) {
+    const group = planGroupCode(item.subject)
+    if (group && item.assessment && !groupAssessment.has(`${item.semester}::${group}`)) {
+      groupAssessment.set(`${item.semester}::${group}`, item.assessment)
+    }
+  }
   return subjects.map((item) => {
     const group = planGroupCode(item.subject)
-    if (!group) return { subject: item.subject, hours: item.hours, semester: item.semester }
+    if (!group) {
+      return {
+        subject: item.subject,
+        hours: item.hours,
+        semester: item.semester,
+        ...(item.assessment ? { assessment: item.assessment } : {}),
+      }
+    }
+    const assessment = item.assessment ?? groupAssessment.get(`${item.semester}::${group}`)
     return {
       subject: item.subject,
       hours: maxHours.get(`${item.semester}::${group}`) ?? item.hours,
@@ -103,6 +122,7 @@ export const withGroups = (subjects: PlanSubject[]): PlanSubject[] => {
       group,
       // Օտար լեզուները խումբ են, բայց ոչ ընտրովի՝ ամեն լեզու իր խումբն է
       isElective: !isLanguageSubject(item.subject),
+      ...(assessment ? { assessment } : {}),
     }
   })
 }
@@ -168,7 +188,36 @@ const countNamesEntries = (lessons: Lesson[], streamId: string, names: string[])
   return roundEntries(total)
 }
 
+/**
+ * Պլանի հաստատմանը հետևող գործողությունները։ Քննագրաֆիկը լրացվում է հենց
+ * այստեղից, բայց պլանի մոդուլը քննությունների մասին ոչինչ չգիտի՝ ստանում է
+ * միայն այս կանչը (կախվածությունը միակողմանի է)։
+ */
+export interface PlanPublishHooks {
+  /**
+   * Հաստատումից **առաջ**. քանի՞ տող կա քննագրաֆիկում այն առարկաների համար,
+   * որոնք նոր պլանում այլևս չկան։ Հաստատողը որոշում է՝ ջնջել, թե պահպանել։
+   */
+  affectedExams?: (cohort: Cohort, previous: PlanContent | null, next: PlanContent) => PlanExamImpact
+  /** Հաստատումից հետո. վերադարձնում է քննագրաֆիկում ավելացված և ջնջված տողերի քանակը։ */
+  onPublished?: (
+    user: AuthUser,
+    cohort: Cohort,
+    published: PlanContent,
+    context: { previous: PlanContent | null; removeExams: boolean },
+  ) => { created: number; removed: number }
+}
+
+/** Պլանից հանված առարկաների հետքը քննագրաֆիկում։ */
+export interface PlanExamImpact {
+  /** Քննագրաֆիկի տողերի քանակը։ */
+  rows: number
+  /** Պլանից հանված առարկաները, որոնք քննագրաֆիկում տող ունեն։ */
+  subjects: string[]
+}
+
 export class CurriculumService {
+  private readonly hooks: PlanPublishHooks
   private readonly db: Database
   private readonly plans: CurriculumRepository
   private readonly cohorts: CohortsRepository
@@ -183,7 +232,9 @@ export class CurriculumService {
     faculties: FacultiesRepository,
     lessons: LessonsRepository,
     changeLog: ChangeLogRepository,
+    hooks: PlanPublishHooks = {},
   ) {
+    this.hooks = hooks
     this.db = db
     this.plans = plans
     this.cohorts = cohorts
@@ -328,9 +379,14 @@ export class CurriculumService {
     const hours = this.parseHours(body.hours)
     const semester = this.parseSemester(body.semester)
     const key = subjectKey(semester, subject)
+    // Ժամաքանակը խմբագրելիս ստուգման ձևը չպետք է կորչի. այն փոխվում է միայն
+    // եթե հստակ ուղարկվել է
+    const previous = plan.draft.subjects.find((item) => subjectKey(item.semester, item.subject) === key)
+    const assessment =
+      body.assessment === undefined ? previous?.assessment : this.parseAssessment(body.assessment)
     const subjects = dedupeSubjects([
       ...plan.draft.subjects.filter((item) => subjectKey(item.semester, item.subject) !== key),
-      { subject, hours, semester },
+      { subject, hours, semester, ...(assessment ? { assessment } : {}) },
     ])
     this.plans.save({ ...plan, draft: { ...plan.draft, subjects }, updatedAt: nowIso() })
     return this.getView(cohortId, user)
@@ -451,6 +507,7 @@ export class CurriculumService {
         return
       }
 
+      const assessment = PLAN_ASSESSMENTS.find((item) => item === row.assessment)
       const group = groups.get(cohort.id) ?? { cohort, rows: [] }
       group.rows.push({
         facultyName: facultyNameById.get(cohort.facultyId) ?? facultyName,
@@ -458,6 +515,7 @@ export class CurriculumService {
         subject,
         hours: Math.round(hours),
         semester,
+        ...(assessment ? { assessment } : {}),
       })
       groups.set(cohort.id, group)
     })
@@ -472,12 +530,19 @@ export class CurriculumService {
         )
 
         // Ֆայլում նույն դասընթացը նույն կիսամյակում մի քանի անգամ հանդիպելու դեպքում վերջինը հաղթում է
+        // Հին ձևաչափի ֆայլը ստուգման ձև չունի. այդ դեպքում եղածը պահպանվում է
+        const previousAssessment = new Map(
+          plan.draft.subjects.map((item) => [subjectKey(item.semester, item.subject), item.assessment]),
+        )
         const incoming = new Map<string, PlanSubject>()
         for (const item of group.rows) {
-          incoming.set(subjectKey(item.semester, item.subject), {
+          const key = subjectKey(item.semester, item.subject)
+          const assessment = item.assessment ?? previousAssessment.get(key)
+          incoming.set(key, {
             subject: item.subject,
             hours: item.hours,
             semester: item.semester,
+            ...(assessment ? { assessment } : {}),
           })
         }
 
@@ -538,10 +603,18 @@ export class CurriculumService {
     }
   }
 
-  publish(user: AuthUser, cohortId: string): CohortPlanView & { removedLessons: number; keptUnknownLessons: number } {
+  publish(
+    user: AuthUser,
+    cohortId: string,
+    input?: unknown,
+  ): CohortPlanView & { removedLessons: number; keptUnknownLessons: number; createdExams: number; removedExams: number } {
     assertCanConfirmPlan(user)
     const cohort = this.getCohort(cohortId)
     const plan = this.getOrCreatePlan(cohort)
+    // Պլանից հանված առարկաների քննագրաֆիկի տողերը ջնջվում են միայն հաստատողի
+    // բացահայտ որոշմամբ. լռելյայն պահպանվում են
+    const removeExams = input !== null && typeof input === 'object' && (input as { removedExams?: unknown }).removedExams === 'delete'
+    const previous = plan.published
     if (plan.draft.days.length === 0) throw badRequest('Ընտրեք շաբաթվա առնվազն մեկ օր')
     // Հաստատվող պլանը պետք է համաձայն լինի արդեն նշված դասերի հետ, այլապես
     // աղյուսակում կմնային ժամաքանակը գերազանցող դասեր
@@ -568,6 +641,8 @@ export class CurriculumService {
       }
       this.cohorts.update(updated)
       const { removed, keptUnknown } = this.removeLessonsOutsideGrid(updated)
+      // Հաստատված պլանի քննություններն ու ստուգարքները ավելանում են քննագրաֆիկում
+      const exams = this.hooks.onPublished?.(user, updated, published, { previous, removeExams }) ?? { created: 0, removed: 0 }
 
       this.changeLog.insert({
         userId: user.id,
@@ -582,10 +657,27 @@ export class CurriculumService {
         before: null,
         after: null,
       })
-      return { removed, keptUnknown }
+      return { removed, keptUnknown, exams }
     })
 
-    return { ...this.getView(cohortId, user), removedLessons: removedLessons.removed, keptUnknownLessons: removedLessons.keptUnknown }
+    return {
+      ...this.getView(cohortId, user),
+      removedLessons: removedLessons.removed,
+      keptUnknownLessons: removedLessons.keptUnknown,
+      createdExams: removedLessons.exams.created,
+      removedExams: removedLessons.exams.removed,
+    }
+  }
+
+  /**
+   * Հաստատումից առաջ՝ ի՞նչ է փոխվելու քննագրաֆիկում։ Եթե պլանից հանված
+   * առարկաները քննագրաֆիկում տող ունեն, կայքը հարցնում է՝ ջնջել, թե պահպանել։
+   */
+  previewPublish(user: AuthUser, cohortId: string): PlanExamImpact {
+    assertCanConfirmPlan(user)
+    const cohort = this.getCohort(cohortId)
+    const plan = this.getOrCreatePlan(cohort)
+    return this.hooks.affectedExams?.(cohort, plan.published, plan.draft) ?? { rows: 0, subjects: [] }
   }
 
   /** Չեղարկում է չհաստատված փոփոխությունները՝ վերադառնալով հաստատված տարբերակին։ */
@@ -703,15 +795,22 @@ export class CurriculumService {
     return semester as PlanSemester
   }
 
+  private parseAssessment(value: unknown): PlanAssessment | undefined {
+    if (value === undefined || value === null || value === '') return undefined
+    return requireOneOf(value, PLAN_ASSESSMENTS, 'Ստուգման ձև')
+  }
+
   private parseSubjects(value: unknown): PlanSubject[] {
     const rows = requireArray(value, 'Առարկաներ', { max: MAX_PLAN_SUBJECTS })
     return dedupeSubjects(
       rows.map((raw) => {
         const row = asRecord(raw, 'Առարկան')
+        const assessment = this.parseAssessment(row.assessment)
         return {
           subject: requireString(row.subject, 'Առարկա', { max: 200 }),
           hours: this.parseHours(row.hours),
           semester: this.parseSemester(row.semester),
+          ...(assessment ? { assessment } : {}),
         }
       }),
     )

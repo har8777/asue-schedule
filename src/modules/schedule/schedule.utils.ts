@@ -53,8 +53,14 @@ export const formatParts = (parts: LessonPart[] | null): string => {
     .join(' | ')
 }
 
+/**
+ * Դասացուցակի ցանկերում կուրսերը դասավորվում են **ճիշտ այնպես, ինչպես ադմինը
+ * դասավորել է** վահանակի «Դասավորել» պատուհանում (`sortOrder`)։ Ոչ մի
+ * ավտոմատ խմբավորում կամ վերադասավորում չի կիրառվում, որպեսզի արդյունքը
+ * կանխատեսելի լինի։ Քննագրաֆիկը ունի իր առանձին կարգը՝ `sortExamCohorts`։
+ */
 export const sortCohorts = (cohorts: Cohort[]): Cohort[] =>
-  [...cohorts].sort((a, b) => (a.kind === b.kind ? a.sortOrder - b.sortOrder : a.kind === 'year' ? -1 : 1))
+  [...cohorts].sort((a, b) => (a.sortOrder !== b.sortOrder ? a.sortOrder - b.sortOrder : a.name.localeCompare(b.name, 'hy')))
 
 const normalizeName = (name: string): string => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
 

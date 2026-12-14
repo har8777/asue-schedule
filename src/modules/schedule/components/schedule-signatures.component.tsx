@@ -24,14 +24,17 @@ interface ScheduleSignaturesProps {
  * Կարևոր՝ ամբողջ բլոկը կանգնում է թղթի **մեջտեղում** և **չի ձգվում** ձախ ու աջ
  * եզրերին։ Երեք սյունակը (պաշտոն · ստորագրության տեղ · անուն/ազգանուն)
  * հավասարեցված են իրար տակ, ինչպես թղթային տարբերակում։
+ *
+ * Կենտրոնացումը `mx-auto` + `w-max`-ով է. երբ բլոկը էկրանից լայն է (հեռախոս),
+ * այն սկսվում է ձախ եզրից և ոլորվում թերթի հետ, ոչ թե երկու կողմից դուրս գալիս։
  */
 export const ScheduleSignatures = ({ lines, showSignatures = false }: ScheduleSignaturesProps) => {
   const visible = lines.filter((line) => line.name.trim() || line.label.trim())
   if (visible.length === 0) return null
 
   return (
-    <footer className="mt-6 flex justify-center px-4 text-[11px]">
-      <div className="grid grid-cols-[auto_auto_auto] items-end gap-x-6 gap-y-8">
+    <footer className="mt-6 px-4 text-[11px]">
+      <div className="mx-auto grid w-max grid-cols-[auto_auto_auto] items-end gap-x-6 gap-y-8">
         {visible.map((line) => (
           <Fragment key={line.label}>
             <span className="font-semibold whitespace-nowrap">{line.label}՝</span>

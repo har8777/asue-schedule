@@ -7,27 +7,18 @@
     <meta name="theme-color" content="#82181a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- «default»՝ iPhone-ի գլխավոր էկրանից բացելիս էջը սկսվում է ժամի/մարտկոցի տողի
+         ՏԱԿԻՑ։ «black-translucent»-ի դեպքում էջը նկարվում էր այդ տողի հետևում, և
+         ամրացված վերևի տողը (մենյու, որոնում) ոլորելիս թաքնվում էր դրա տակ։
+         iOS-ը այս արժեքը կարդում է պատկերակը ավելացնելիս՝ փոխելուց հետո պատկերակը
+         պետք է ջնջել և նորից ավելացնել։ -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Դասացուցակ" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Ակադեմիական դասացուցակ</title>
-    <script>
-      // Մութ թեման կիրառվում է մինչև React-ի բեռնումը, որպեսզի էջը չթարթի
-      try {
-        var rawTheme = localStorage.getItem('asue.theme')
-        var theme = null
-        if (rawTheme) {
-          try {
-            theme = JSON.parse(rawTheme)
-          } catch (parseError) {
-            theme = rawTheme
-          }
-        }
-        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-        if (theme === 'dark' || (!theme && prefersDark)) document.documentElement.classList.add('dark')
-      } catch (e) {}
-    </script>
+    <!-- Թեման կիրառվում է մինչև React-ը. առանձին ֆայլ է՝ CSP-ն inline սկրիպտ չի թույլատրում -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

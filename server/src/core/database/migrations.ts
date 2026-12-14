@@ -273,8 +273,99 @@ const MIGRATIONS: Migration[] = [
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
     `,
-  }
+  },
+  {
+    version: 21,
+    name: 'exam-official-fields',
+    // Պաշտոնական քննագրաֆիկի սյունակները՝ խումբ, երկու սեմինարավար,
+    // երկու լուծարքի օր/ժամ և քննության ձև։ Հին տողերում դատարկ են։
+    sql: `
+      ALTER TABLE cohort_exams ADD COLUMN group_id TEXT;
+      ALTER TABLE cohort_exams ADD COLUMN assistant TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN assistant2 TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake1_date TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake1_time TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake2_date TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN retake2_time TEXT NOT NULL DEFAULT '';
+      ALTER TABLE cohort_exams ADD COLUMN exam_form TEXT NOT NULL DEFAULT 'oral';
+      CREATE INDEX idx_cohort_exams_group ON cohort_exams (cohort_id, stream_id, group_id);
+    `,
+  },
+  {
+    // 22 և 23 համարները տվյալների միգրացիաներ են (seed/data-migrations.ts)
+    version: 24,
+    name: 'cohort-exam-order',
+    // Քննագրաֆիկի էջերի հերթականությունը առանձին է դասացուցակի հերթականությունից։
+    // Սկզբում նույնն է, ինչ դասացուցակինը, որ ադմինի դասավորածը չկորչի։
+    sql: `
+      ALTER TABLE cohorts ADD COLUMN exam_sort_order INTEGER NOT NULL DEFAULT 0;
+      UPDATE cohorts SET exam_sort_order = sort_order;
+    `,
+  },
+  {
+    // 25 համարը տվյալների միգրացիա է (seed/data-migrations.ts)
+    version: 26,
+    name: 'exam-approval-workflow',
+    // Քննագրաֆիկի հաստատման շղթան՝ փոխդեկան → ակադեմիական կազմի սպասարկման
+    // բաժնի պետ → պրոռեկտոր → գլխավոր ադմինի հրապարակում։
+    //
+    // 1. Նոր դեր՝ PRORECTOR։ SQLite-ում CHECK-ը ALTER-ով չի փոխվում, ուստի
+    //    users աղյուսակը վերակառուցվում է՝ տվյալները նույնությամբ պատճենելով
+    //    (ինչպես #20-ում)։ Այդ աղյուսակին ուրիշ աղյուսակ FK-ով չի հղվում։
+    // 2. Ֆակուլտետի կարգավորում՝ հաստատումը ամբողջ ֆակուլտետով, թե ամեն կուրս առանձին։
+    // 3. Կուրսի քննագրաֆիկի կարգավիճակը։ Տող չունեցող կուրսը սևագիր է, ուստի
+    //    արդեն եղած բոլոր քննագրաֆիկները փակ են դրսի դիտողների համար՝ մինչև հրապարակումը։
+    // 4. Շղթայի պատմությունը՝ ով, երբ, ինչ արեց և ինչ նշում թողեց։
+    sql: `
+      CREATE TABLE users_new (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT NOT NULL,
+        position TEXT NOT NULL DEFAULT '',
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('SUPER_ADMIN', 'ACADEMIC_STAFF', 'PRORECTOR', 'ADMIN')),
+        permissions TEXT NOT NULL DEFAULT '[]',
+        faculty_id TEXT REFERENCES faculties(id) ON DELETE SET NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO users_new (id, username, display_name, position, password_hash, role, permissions, faculty_id, is_active, created_at, updated_at)
+        SELECT id, username, display_name, position, password_hash, role, permissions, faculty_id, is_active, created_at, updated_at
+        FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+
+      ALTER TABLE faculties ADD COLUMN exam_approval_mode TEXT NOT NULL DEFAULT 'faculty';
+
+      CREATE TABLE cohort_exam_approvals (
+        cohort_id TEXT PRIMARY KEY REFERENCES cohorts(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'submitted', 'reviewed', 'approved', 'published')),
+        unlock_note TEXT NOT NULL DEFAULT '',
+        unlock_by TEXT NOT NULL DEFAULT '',
+        unlock_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE exam_approval_events (
+        id TEXT PRIMARY KEY,
+        faculty_id TEXT NOT NULL REFERENCES faculties(id) ON DELETE CASCADE,
+        cohort_id TEXT REFERENCES cohorts(id) ON DELETE CASCADE,
+        action TEXT NOT NULL,
+        to_status TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_exam_approval_events_faculty ON exam_approval_events (faculty_id, created_at);
+    `,
+  },
 ]
+
+/** Կոդի իմացած վերջին միգրացիայի համարը (կառուցվածքի և տվյալների միգրացիաները մեկ շարքում են)։ */
+export const latestMigrationVersion = (dataMigrations: Migration[] = []): number =>
+  Math.max(0, ...[...MIGRATIONS, ...dataMigrations].map((migration) => migration.version))
 
 /**
  * Կիրառում է դեռ չկիրառված միգրացիաները՝ ըստ տարբերակի։ Տվյալների միգրացիաները

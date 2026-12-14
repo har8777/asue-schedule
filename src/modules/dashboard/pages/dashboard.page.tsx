@@ -1,4 +1,4 @@
-import { Building2, DoorOpen, Eye, EyeOff, FileSpreadsheet, Pencil, Plus, TriangleAlert } from 'lucide-react'
+import { Building2, DoorOpen, Eye, EyeOff, FileSpreadsheet, ListOrdered, Pencil, Plus, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
@@ -19,6 +19,7 @@ import type { FacultyWithCohorts } from '../../faculties/faculties.types'
 import { facultiesRequests } from '../../faculties/faculties.requests'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
 import { PublishBanner } from '../../faculties/components/publish-banner.component'
+import { CohortOrderModal } from '../../schedule/components/cohort-order-modal.component'
 import { scheduleRequests } from '../../schedule/schedule.requests'
 import {
   downloadAllFacultiesExcel,
@@ -119,12 +120,14 @@ const NewCohortModal = ({
 
 /** Ադմինի մեկնարկային էջը. իր ֆակուլտետի (կամ բոլոր ֆակուլտետների) կուրսերը՝ խմբագրման համար։ */
 export const DashboardPage = () => {
-  useDocumentTitle('Վահանակ')
+  useDocumentTitle('Դասացուցակ')
   const { user, hasFullScope, can, canEditFaculty } = useAuth()
   const { data, error, isLoading, reload } = useFaculties()
   const { settings } = useSettings()
   const toast = useToast()
   const [newCohortFaculty, setNewCohortFaculty] = useState<FacultyWithCohorts | null>(null)
+  // Դասացուցակի էջերի հերթականությունը. քննագրաֆիկինը դասավորվում է առանձին
+  const [orderFaculty, setOrderFaculty] = useState<FacultyWithCohorts | null>(null)
   const [publishingId, setPublishingId] = useState('')
   const [exportingFacultyId, setExportingFacultyId] = useState('')
   const [isExportingAll, setIsExportingAll] = useState(false)
@@ -234,7 +237,9 @@ export const DashboardPage = () => {
         actions={
           <Button
             variant="secondary"
-            icon={<FileSpreadsheet className="size-4" />}
+            // Նեղ հեռախոսում երկար անվանումը տեղափոխվում է հաջորդ տող
+            className="max-sm:h-auto max-sm:min-h-10 max-sm:shrink max-sm:py-2 max-sm:text-left max-sm:whitespace-normal"
+            icon={<FileSpreadsheet className="size-4 shrink-0" />}
             isLoading={isExportingAll}
             disabled={editable.length === 0 || exportingFacultyId !== ''}
             onClick={exportAllFacultiesExcel}
@@ -270,12 +275,14 @@ export const DashboardPage = () => {
       {isLoading && !data && <PageLoader />}
       {error && <ErrorState message={error} onRetry={reload} />}
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      {/* grid-cols-1՝ նեղ էկրանում քարտը չի լայնանում իր պարունակության չափով */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {editable.map((faculty) => (
           <Card key={faculty.id} className="p-4">
-            <div className="mb-3 flex items-start gap-3">
+            {/* Հեռախոսում կոճակները անցնում են անվան տակ՝ քարտից դուրս չգալով */}
+            <div className="mb-3 flex flex-wrap items-start gap-3">
               <Building2 className="mt-0.5 size-5 shrink-0 text-brand-600" />
-              <div className="flex-1">
+              <div className="min-w-36 flex-1">
                 <h3 className="leading-snug font-bold">{faculty.name}</h3>
                 {!faculty.isPublished && (
                   <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
@@ -284,6 +291,7 @@ export const DashboardPage = () => {
                   </span>
                 )}
               </div>
+              <div className="flex flex-wrap items-start gap-3">
               {can(PERMISSIONS.PUBLISH) && !faculty.isPublished && (
                 <Button
                   variant="success"
@@ -306,11 +314,24 @@ export const DashboardPage = () => {
               >
                 Excel
               </Button>
-              {can(PERMISSIONS.EDIT_SCHEDULES) && (
+              {can(PERMISSIONS.MANAGE_FACULTIES) && faculty.cohorts.length > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<ListOrdered className="size-4" />}
+                  onClick={() => setOrderFaculty(faculty)}
+                  title="Փոխել դասացուցակի էջերի հերթականությունը"
+                  aria-label="Փոխել դասացուցակի էջերի հերթականությունը"
+                >
+                  <span className="hidden sm:inline">Դասավորել</span>
+                </Button>
+              )}
+              {can(PERMISSIONS.MANAGE_FACULTIES) && (
                 <Button variant="ghost" size="sm" icon={<Plus className="size-4" />} onClick={() => setNewCohortFaculty(faculty)}>
                   Կուրս
                 </Button>
               )}
+              </div>
             </div>
             {groupCohorts(faculty).map((group) => (
             <div key={group.division?.id ?? 'main'} className="mb-3 last:mb-0">
@@ -331,7 +352,7 @@ export const DashboardPage = () => {
                   )}
                 </div>
               )}
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {group.cohorts.map((cohort) => (
                 <div key={cohort.id} className="flex flex-col gap-1">
                   <Link
@@ -378,6 +399,12 @@ export const DashboardPage = () => {
         faculty={newCohortFaculty}
         onClose={() => setNewCohortFaculty(null)}
         onCreated={reload}
+      />
+      <CohortOrderModal
+        key={orderFaculty?.id ?? 'order-closed'}
+        faculty={orderFaculty}
+        onClose={() => setOrderFaculty(null)}
+        onSaved={reload}
       />
     </>
   )

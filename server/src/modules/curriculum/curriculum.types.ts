@@ -1,6 +1,13 @@
 import type { DayKey, SlotKey, SlotTime } from '../schedule-config/schedule-config.constants.ts'
 import type { PlanSemester } from './curriculum.constants.ts'
 
+/**
+ * Ամփոփիչ ստուգման ձևը՝ պլանի «Քննություն» / «Ստուգարք» սյունակներից։
+ * Հենց սրանով է առարկան հայտնվում քննագրաֆիկում։
+ */
+export const PLAN_ASSESSMENTS = ['exam', 'credit'] as const
+export type PlanAssessment = (typeof PLAN_ASSESSMENTS)[number]
+
 /** Ուսումնական պլանի տող՝ առարկա, կիսամյակ և այդ կիսամյակի ժամաքանակ։ */
 export interface PlanSubject {
   subject: string
@@ -11,6 +18,8 @@ export interface PlanSubject {
   group?: string
   /** Ընտրովի խումբ (ոչ օտար լեզու)՝ ցանցում զբաղեցնում է **մեկ** վանդակ։ */
   isElective?: boolean
+  /** Քննությո՞ւն, թե՞ ստուգարք։ Բացակայում է, եթե պլանում նշված չէ։ */
+  assessment?: PlanAssessment
 }
 
 /**
@@ -95,6 +104,7 @@ export interface PlanImportRow {
   subject: string
   hours: number
   semester: PlanSemester
+  assessment?: PlanAssessment
 }
 
 /** Ներմուծման ռեժիմ. merge՝ ավելացնում է եղածին, replace՝ փոխարինում է կուրսի ցուցակը։ */

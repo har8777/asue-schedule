@@ -19,11 +19,23 @@ const toAuthUser = (user: UserRecord): AuthUser => ({
   permissions: user.role === USER_ROLES.SUPER_ADMIN ? [...PERMISSION_VALUES] : user.permissions,
 })
 
+/**
+ * Գոյություն չունեցող մուտքանվան դեպքում ստուգվում է այս կեղծ հեշը։ Առանց դրա
+ * պատասխանի ժամանակը կբացահայտեր՝ հաշիվը կա՞, թե ոչ (scrypt-ը տասնյակ
+ * միլիվայրկյան է տևում, իսկ «չկա»-ն վերադառնում էր ակնթարթորեն)։
+ */
+const DUMMY_HASH = 'scrypt$YWFhYWFhYWFhYWFhYWFhYQ==$' + 'A'.repeat(88)
+
 export class AuthService {
   private readonly users: UsersRepository
   private readonly usersService: UsersService
   private readonly jwt: JwtService
   private readonly limiter = new RateLimiter(AUTH_CONSTANTS.LOGIN_ATTEMPTS_LIMIT, AUTH_CONSTANTS.LOGIN_WINDOW_MS)
+  /** Գաղտնաբառի փոփոխությունը նույնպես գաղտնաբառ է ստուգում՝ ուրեմն սահմանաչափ պետք է։ */
+  private readonly passwordChangeLimiter = new RateLimiter(
+    AUTH_CONSTANTS.LOGIN_ATTEMPTS_LIMIT,
+    AUTH_CONSTANTS.LOGIN_WINDOW_MS,
+  )
 
   constructor(users: UsersRepository, usersService: UsersService, jwt: JwtService) {
     this.users = users
@@ -42,7 +54,9 @@ export class AuthService {
     }
 
     const user = this.users.findByUsername(username)
-    const isValid = user ? await passwordHasher.verify(password, user.passwordHash) : false
+    // Հեշավորումը կատարվում է միշտ՝ նույնիսկ երբ հաշիվը չկա, որպեսզի պատասխանի
+    // ժամանակով հնարավոր չլինի պարզել գոյություն ունեցող մուտքանունները
+    const isValid = await passwordHasher.verify(password, user?.passwordHash ?? DUMMY_HASH)
     if (!user || !isValid || !user.isActive) {
       throw unauthorized('Սխալ մուտքանուն կամ գաղտնաբառ')
     }
@@ -63,11 +77,15 @@ export class AuthService {
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+    if (!this.passwordChangeLimiter.consume(`password:${userId}`)) {
+      throw tooManyRequests('Չափազանց շատ փորձեր։ Փորձեք մի քանի րոպե անց։')
+    }
     const user = this.users.findById(userId)
     if (!user) throw unauthorized()
     if (!(await passwordHasher.verify(currentPassword, user.passwordHash))) {
       throw badRequest('Ընթացիկ գաղտնաբառը սխալ է')
     }
+    this.passwordChangeLimiter.reset(`password:${userId}`)
     this.usersService.assertPassword(newPassword)
     this.users.update({ ...user, passwordHash: await passwordHasher.hash(newPassword), updatedAt: nowIso() })
   }

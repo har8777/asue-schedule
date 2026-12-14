@@ -10,20 +10,26 @@ import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import { splitLessonsByGrid } from '../lessons/lessons.validation.ts'
 import {
   DAY_KEYS,
+  MAX_GROUPS,
   MAX_STREAMS,
   MIN_STREAMS,
   SLOT_KEYS,
   type DayKey,
   type SlotKey,
 } from '../schedule-config/schedule-config.constants.ts'
+import { withStructureGroups } from './cohort-groups.ts'
 import { createDefaultCohortSettings } from './cohorts.constants.ts'
 import type { CohortsRepository } from './cohorts.repository.ts'
-import type { Cohort, CohortKind, CohortSettings, CohortStream } from './cohorts.types.ts'
+import type { Cohort, CohortGroup, CohortKind, CohortSettings, CohortStream } from './cohorts.types.ts'
 
 const COHORT_KINDS: CohortKind[] = ['year', 'program']
+/** Որ ցանկի հերթականությունն է փոխվում. դասացուցակի՞, թե՞ քննագրաֆիկի։ */
+const COHORT_ORDER_SCOPES = ['schedule', 'exams'] as const
 /** Օրվա առաջին դասաժամը կարող է լինել մինչև 13-14 (ինչպես հին տարբերակում)։ */
 export const ALLOWED_DAY_STARTS: SlotKey[] = SLOT_KEYS.slice(0, 7)
 const STREAM_ID_PATTERN = /^stream-\d{1,2}$/
+/** Խմբի id-ն՝ `group-1`, `group-2`… ։ */
+const GROUP_ID_PATTERN = /^group-\d{1,2}$/
 
 export interface UpdateCohortResult {
   cohort: Cohort
@@ -96,17 +102,22 @@ export class CohortsService {
       facultyId,
       body.divisionId === undefined || body.divisionId === null ? null : requireString(body.divisionId, 'Բաժին', { max: 100 }),
     )
+    const studyForm = body.studyForm === 'part_time' ? 'part_time' : 'full_time'
+    const defaults = createDefaultCohortSettings()
     const cohort: Cohort = {
       id: createId(),
       facultyId,
       divisionId,
-      studyForm: body.studyForm === 'part_time' ? 'part_time' : 'full_time',
+      studyForm,
       name,
       kind: body.kind === undefined ? 'program' : requireOneOf(body.kind, COHORT_KINDS, 'Տեսակ'),
       sortOrder: this.cohorts.nextSortOrder(facultyId),
+      examSortOrder: this.cohorts.nextExamSortOrder(facultyId),
       // Նոր կուրսը սևագիր է՝ մինչև գլխավոր ադմինի հրապարակումը
       isPublished: false,
-      settings: createDefaultCohortSettings(),
+      // Կառուցվածքում նախատեսված կուրսը միանգամից ստանում է իր խմբերը,
+      // այլապես քննագրաֆիկը կկազմվեր ըստ հոսքերի՝ դատարկ «Խումբը» սյունակով
+      settings: { ...defaults, streams: withStructureGroups({ facultyId, name, studyForm }, defaults.streams) },
     }
     this.cohorts.insert(cohort)
     return cohort
@@ -130,7 +141,7 @@ export class CohortsService {
     // import-distance-schedules.ts-ը) պահպանվում են ինչպես կան. ուղղակի
     // փոխարինելը լուռ կջնջեր ներմուծված հեռակա ռեժիմը։
     // Ժամերը սահմանվում են ուսումնական պլանով, ուստի պահպանվում են անփոփոխ։
-    const settings: CohortSettings =
+    const parsed: CohortSettings =
       body.settings === undefined
         ? cohort.settings
         : {
@@ -139,6 +150,18 @@ export class CohortsService {
             slotTimes: cohort.settings.slotTimes,
           }
     const studyForm = body.studyForm === undefined ? cohort.studyForm : body.studyForm === 'part_time' ? 'part_time' : 'full_time'
+    // Կարգավորումների պատուհանը խմբերի մասին չգիտի և հոսքերը ուղարկում է առանց
+    // դրանց. եղած հոսքի խմբերը պահպանվում են, իսկ նոր հոսքը ստանում է իրենը
+    // կառուցվածքով։ Առանց սրա ցանկացած պահպանում լուռ կջնջեր խմբերը։
+    const previousStreams = new Map(cohort.settings.streams.map((stream) => [stream.id, stream]))
+    const keptStreams = parsed.streams.map((stream): CohortStream => {
+      const groups = stream.groups ?? previousStreams.get(stream.id)?.groups
+      return groups === undefined ? stream : { ...stream, groups }
+    })
+    const settings: CohortSettings = {
+      ...parsed,
+      streams: withStructureGroups({ facultyId: cohort.facultyId, name, studyForm }, keptStreams),
+    }
     const updated: Cohort = { ...cohort, name, studyForm, settings }
 
     return this.db.transaction(() => {
@@ -170,6 +193,41 @@ export class CohortsService {
   }
 
   /**
+   * Ֆակուլտետի էջերի հերթականությունը՝ ադմինի դասավորածով։ Կայքը ոչ մի
+   * ավտոմատ խմբավորում չի անում. ցուցակներում էջերը երևում են հենց այս կարգով։
+   * Ուղարկվում է ամբողջ ցանկը՝ ճիշտ ուզած հերթականությամբ։
+   *
+   * Դասացուցակը և քննագրաֆիկը դասավորվում են **առանձին** (`scope`). մեկի
+   * փոփոխությունը մյուսին չի դիպչում։
+   */
+  reorder(user: AuthUser, facultyId: string, body: unknown): Cohort[] {
+    assertFacultyAccess(user, facultyId)
+    const payload = (body ?? {}) as { cohortIds?: unknown; scope?: unknown }
+    if (!Array.isArray(payload.cohortIds)) throw badRequest('Ուղարկեք էջերի ցանկը')
+    const scope = payload.scope === undefined ? 'schedule' : requireOneOf(payload.scope, COHORT_ORDER_SCOPES, 'Բաժին')
+
+    const existing = this.cohorts.findByFaculty(facultyId)
+    const ids = payload.cohortIds.map((id) => (typeof id === 'string' ? id : ''))
+    if (new Set(ids).size !== ids.length) throw badRequest('Ցանկում կրկնվող էջ կա')
+    if (ids.length !== existing.length) throw badRequest('Ուղարկեք ֆակուլտետի բոլոր էջերը')
+
+    const byId = new Map(existing.map((cohort) => [cohort.id, cohort]))
+    const ordered = ids.map((id) => {
+      const cohort = byId.get(id)
+      if (!cohort) throw badRequest('Էջը այս ֆակուլտետինը չէ')
+      return cohort
+    })
+
+    return this.db.transaction(() => {
+      const saved = ordered.map((cohort, index): Cohort =>
+        scope === 'exams' ? { ...cohort, examSortOrder: index + 1 } : { ...cohort, sortOrder: index + 1 },
+      )
+      for (const cohort of saved) this.cohorts.update(cohort)
+      return saved
+    })
+  }
+
+  /**
    * Կարգավորումների վավերացում։ `allowEmptyDays`-ը միայն պահուստից վերականգնելու
    * համար է. հեռակա կուրսերը պահվում են առանց շաբաթվա օրերի (դասերը՝ ամսաթվերով),
    * և դրանք վերականգնելիս չպետք է «սխալ» համարվեն։
@@ -182,7 +240,20 @@ export class CohortsService {
         const stream = asRecord(raw, 'Հոսքը')
         const id = requireString(stream.id, 'Հոսքի id', { max: 20 })
         if (!STREAM_ID_PATTERN.test(id)) throw badRequest('Հոսքի id-ն անվավեր է')
-        return { id, name: requireString(stream.name, 'Հոսքի անվանում', { max: 60 }) }
+        const name = requireString(stream.name, 'Հոսքի անվանում', { max: 60 })
+        if (stream.groups === undefined) return { id, name }
+
+        // Խմբերը ոչ պարտադիր են. հին կուրսերը դրանք չունեն
+        const groups = requireArray(stream.groups, 'Խմբեր', { min: 0, max: MAX_GROUPS }).map((rawGroup): CohortGroup => {
+          const group = asRecord(rawGroup, 'Խումբը')
+          const groupId = requireString(group.id, 'Խմբի id', { max: 20 })
+          if (!GROUP_ID_PATTERN.test(groupId)) throw badRequest('Խմբի id-ն անվավեր է')
+          return { id: groupId, name: requireString(group.name, 'Խմբի անվանում', { max: 60 }) }
+        })
+        if (new Set(groups.map((group) => group.id)).size !== groups.length) {
+          throw badRequest('Խմբերի id-ները կրկնվում են')
+        }
+        return { id, name, groups }
       },
     )
     if (new Set(streams.map((stream) => stream.id)).size !== streams.length) throw badRequest('Հոսքերի id-ները կրկնվում են')

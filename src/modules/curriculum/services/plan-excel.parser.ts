@@ -19,6 +19,15 @@ export const MAX_IMPORT_HOURS = 320
 /** Վերնագիրը փնտրվում է ֆայլի առաջին տողերում՝ ձևավորման տողերը բաց թողնելով։ */
 export const HEADER_SEARCH_DEPTH = 10
 
+/** Ամփոփիչ ստուգման ձևը՝ «Քննություն» / «Ստուգարք» սյունակներից։ */
+export type PlanAssessment = 'exam' | 'credit'
+
+/** «Քննություն» և «Ստուգարք» սյունակները մեկ կիսամյակի համար։ */
+export interface AssessmentColumns {
+  exam: number | null
+  credit: number | null
+}
+
 export interface PlanHeaderColumns {
   subject: number
   year: number | null
@@ -54,6 +63,8 @@ export interface ParsedPlanRow {
   group: string | null
   /** Օտար լեզվի տարբերակ (գերմաներեն/ֆրանսերեն/անգլերեն…) — ընտրովի չի համարվում։ */
   isLanguage: boolean
+  /** Քննությո՞ւն, թե՞ ստուգարք այս կիսամյակում։ `null`՝ ֆայլում նշված չէ։ */
+  assessment: PlanAssessment | null
 }
 
 export interface ParsedPlanSheet {
@@ -134,6 +145,53 @@ export const findHeaderRow = (matrix: unknown[][]): number => {
     if (mapHeaderRow(matrix[index] ?? []).subject !== -1) return index
   }
   return -1
+}
+
+/**
+ * Գտնում է «Քննություն» և «Ստուգարք» սյունակները՝ **ըստ կիսամյակների**։
+ *
+ * ՀՊՏՀ-ի պլանում դրանք երկրորդ վերնագրի տողում են՝ յուրաքանչյուր կիսամյակի
+ * բլոկի վերջում («…Անհատական պարապմունք | Քննություն | Ստուգարք»)։ Սյունակը
+ * պատկանում է այն կիսամյակին, որի ժամերի սյունակից աջ է գտնվում։
+ */
+export const findAssessmentColumns = (
+  matrix: unknown[][],
+  headerIndex: number,
+  columns: PlanHeaderColumns,
+): Record<PlanSemester, AssessmentColumns> => {
+  const result: Record<PlanSemester, AssessmentColumns> = {
+    1: { exam: null, credit: null },
+    2: { exam: null, credit: null },
+  }
+  const semesterOf = (index: number): PlanSemester => {
+    if (columns.sem2 !== null && index > columns.sem2 && (columns.sem1 === null || columns.sem2 > columns.sem1)) return 2
+    if (columns.sem1 !== null && columns.sem2 !== null && columns.sem1 > columns.sem2 && index > columns.sem1) return 1
+    if (columns.sem1 === null && columns.sem2 !== null) return 2
+    return 1
+  }
+  // Վերնագիրը կարող է լինել մեկ կամ երկու տողով
+  for (const rowIndex of [headerIndex, headerIndex + 1]) {
+    const cells = matrix[rowIndex] ?? []
+    cells.forEach((cell, index) => {
+      const text = normalizeHeader(String(cell ?? ''))
+      const kind: keyof AssessmentColumns | null = text.startsWith('քննություն')
+        ? 'exam'
+        : text.startsWith('ստուգարք')
+          ? 'credit'
+          : null
+      if (!kind) return
+      const target = result[semesterOf(index)]
+      if (target[kind] === null) target[kind] = index
+    })
+  }
+  return result
+}
+
+/** Բջիջում նշում կա՞ («Քնն», «Ստ», «+», «1»)։ Դատարկը, գիծը և 0-ն՝ ոչ։ */
+const isMarked = (row: unknown[], column: number | null): boolean => {
+  if (column === null) return false
+  const text = String(row[column] ?? '').replace(/\s/g, '')
+  return text !== '' && text !== '-' && text !== '—' && text !== '0'
 }
 
 const readText = (row: unknown[], column: number | null): string =>
@@ -233,6 +291,7 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
   }
 
   const columns = mapHeaderRow(matrix[headerIndex] ?? [])
+  const assessmentColumns = findAssessmentColumns(matrix, headerIndex, columns)
   const hasSemesterColumns = columns.sem1 !== null || columns.sem2 !== null
   if (!hasSemesterColumns && columns.generic === null && columns.year === null) {
     throw new Error('Ֆայլում չգտնվեց ժամերի սյունակը։ Վերնագրում պետք է լինի «ժամ» բառը։')
@@ -246,20 +305,25 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
   const seen = new Map<string, number>()
   const fileTotals: ParsedPlanSheet['fileTotals'] = { 1: null, 2: null }
 
-  type RowBase = Omit<ParsedPlanRow, 'hours' | 'semester' | 'status' | 'group' | 'isLanguage'>
+  type RowBase = Omit<ParsedPlanRow, 'hours' | 'semester' | 'status' | 'group' | 'isLanguage' | 'assessment'> & {
+    /** Ֆայլի նշումները՝ ըստ կիսամյակների։ */
+    marks: Record<PlanSemester, PlanAssessment | null>
+  }
   type Entry =
     | { kind: 'resolved'; base: RowBase; semester: PlanSemester; hours: number }
     | { kind: 'deferred'; base: RowBase }
   const entries: Entry[] = []
 
   const pushRow = (base: RowBase, semester: PlanSemester, hours: number, status: PlanRowStatus): void => {
+    const { marks, ...rest } = base
     rows.push({
-      ...base,
+      ...rest,
       semester,
       hours,
       status,
       group: groupCode(base.subject),
       isLanguage: isLanguageSubject(base.subject),
+      assessment: marks[semester],
     })
     const key = `${semester}::${normalizeHeader(base.subject)}`
     seen.set(key, (seen.get(key) ?? 0) + 1)
@@ -297,6 +361,10 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
       hoursYear,
       hoursSem1,
       hoursSem2,
+      marks: {
+        1: isMarked(cells, assessmentColumns[1].exam) ? 'exam' : isMarked(cells, assessmentColumns[1].credit) ? 'credit' : null,
+        2: isMarked(cells, assessmentColumns[2].exam) ? 'exam' : isMarked(cells, assessmentColumns[2].credit) ? 'credit' : null,
+      } as Record<PlanSemester, PlanAssessment | null>,
     }
 
     const outOfRange = [hoursSem1, hoursSem2].some(
@@ -383,6 +451,17 @@ export const parsePlanMatrix = (matrix: unknown[][]): ParsedPlanSheet => {
       row.hours = shared
       row.status = 'ready'
     }
+  }
+
+  // Նույնը՝ ստուգման ձևի համար. «Ստ»/«Քնն» գրվում է միայն ժամեր ունեցող տարբերակի տողում
+  const groupAssessment = new Map<string, PlanAssessment>()
+  for (const row of rows) {
+    if (row.group && row.assessment && !groupAssessment.has(`${row.semester}::${row.group}`)) {
+      groupAssessment.set(`${row.semester}::${row.group}`, row.assessment)
+    }
+  }
+  for (const row of rows) {
+    if (row.group && !row.assessment) row.assessment = groupAssessment.get(`${row.semester}::${row.group}`) ?? null
   }
 
   // Զգուշացումներ — ներմուծմանը չեն խանգարում, բայց օգտատերը պետք է տեսնի

@@ -69,6 +69,7 @@ export class DivisionsService {
             name: `${name} ${cohortName}`,
             kind: 'year',
             sortOrder: 100 + index,
+            examSortOrder: 100 + index,
             isPublished: false,
             settings: createDefaultCohortSettings(),
           }),

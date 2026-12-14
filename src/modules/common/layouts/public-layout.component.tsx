@@ -23,7 +23,12 @@ export const PublicLayout = () => {
     <>
       <header className="print-hidden sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-6">
-          <Link to={APP_ROUTES.home} className="mr-auto flex min-w-0 items-center gap-2">
+          {/* Մուտք գործածին լոգոն տանում է իր վահանակ, հյուրին՝ գլխավոր էջ։ */}
+          <Link
+            to={isAuthenticated ? APP_ROUTES.admin.dashboard : APP_ROUTES.home}
+            title={isAuthenticated ? 'Կառավարման վահանակ' : 'Գլխավոր էջ'}
+            className="mr-auto flex min-w-0 items-center gap-2"
+          >
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
               <GraduationCap className="size-5" />
             </span>
@@ -37,8 +42,8 @@ export const PublicLayout = () => {
               <CalendarDays className="size-4" />
               <span className="hidden sm:inline">Դասացուցակներ</span>
             </NavLink>
-            {/* Քննագրաֆիկը և դասախոսների դասացուցակը մուտքի ենթակա են.
-                դրանք բացվում են գլխավոր էջի քարտերից՝ մուտք գործելուց հետո։ */}
+            {/* Քննագրաֆիկը բացվում է գլխավոր էջի քարտից՝ հրապարակվելուց հետո,
+                իսկ դասախոսների դասացուցակը՝ միայն մուտք գործելուց հետո։ */}
           </nav>
 
           <ThemeToggle />

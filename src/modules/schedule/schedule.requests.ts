@@ -3,6 +3,7 @@ import type {
   StudyForm,
   Cohort,
   CohortKind,
+  CohortOrderScope,
   CohortSchedule,
   CohortSettings,
   LessonKey,
@@ -35,7 +36,7 @@ export const scheduleRequests = {
 
   createCohort: async (
     facultyId: string,
-    payload: { name: string; kind: CohortKind; divisionId?: string | null },
+    payload: { name: string; kind: CohortKind; divisionId?: string | null; studyForm?: StudyForm },
   ): Promise<Cohort> =>
     (await httpClient.post<Cohort>(`/faculties/${facultyId}/cohorts`, payload)).data,
 
@@ -44,6 +45,13 @@ export const scheduleRequests = {
     payload: { name?: string; studyForm?: StudyForm; settings?: CohortSettings },
   ): Promise<UpdateCohortResult> =>
     (await httpClient.patch<UpdateCohortResult>(`/cohorts/${cohortId}`, payload)).data,
+
+  /**
+   * Ֆակուլտետի էջերի հերթականությունը՝ ուղարկվում է ամբողջ ցանկը։ Դասացուցակը
+   * (`schedule`) և քննագրաֆիկը (`exams`) դասավորվում են առանձին։
+   */
+  reorderCohorts: async (facultyId: string, cohortIds: string[], scope: CohortOrderScope): Promise<Cohort[]> =>
+    (await httpClient.patch<Cohort[]>(`/faculties/${facultyId}/cohorts/order`, { cohortIds, scope })).data,
 
   deleteCohort: async (cohortId: string): Promise<void> => {
     await httpClient.delete(`/cohorts/${cohortId}`)

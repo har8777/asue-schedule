@@ -104,11 +104,12 @@ db.transaction(() => {
       } else {
         cohortId = randomUUID()
         db.run(
-          'INSERT INTO cohorts (id, faculty_id, name, kind, sort_order, settings) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO cohorts (id, faculty_id, name, kind, sort_order, exam_sort_order, settings) VALUES (?, ?, ?, ?, ?, ?, ?)',
           cohortId,
           row.id,
           cohort.name,
           'program',
+          SESSION_SORT_BASE + index,
           SESSION_SORT_BASE + index,
           settings,
         )

@@ -259,18 +259,20 @@ export const SettingsPage = () => {
               Լրացրեք բոլոր դասաժամերի սկիզբն ու ավարտը՝ պահպանելու համար։
             </p>
           )}
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {SLOT_KEYS.map((slot) => (
               <div key={slot} className="flex items-center gap-2">
                 <span className="w-14 font-mono text-sm font-bold">{slot}</span>
                 <TextInput
                   type="time"
+                  className="min-w-0"
                   aria-label={`${slot} սկիզբ`}
                   {...register(`slotTimes.${slot}.start`, { required: 'Լրացրեք ժամը' })}
                 />
                 <span className="text-slate-400">–</span>
                 <TextInput
                   type="time"
+                  className="min-w-0"
                   aria-label={`${slot} ավարտ`}
                   {...register(`slotTimes.${slot}.end`, { required: 'Լրացրեք ժամը' })}
                 />

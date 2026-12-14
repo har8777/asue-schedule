@@ -165,9 +165,11 @@ export const ScheduleEditorPage = () => {
                 <Redo2 className="size-4" />
               </Button>
             </div>
-            <Button variant="secondary" icon={<SlidersHorizontal className="size-4" />} onClick={() => setIsSettingsOpen(true)}>
-              Կարգավորումներ
-            </Button>
+            {can(PERMISSIONS.MANAGE_FACULTIES) && (
+              <Button variant="secondary" icon={<SlidersHorizontal className="size-4" />} onClick={() => setIsSettingsOpen(true)}>
+                Կարգավորումներ
+              </Button>
+            )}
             <ButtonLink to={APP_ROUTES.schedule(schedule.cohort.id)} variant="secondary" icon={<Eye className="size-4" />}>
               Դիտել
             </ButtonLink>

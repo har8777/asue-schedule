@@ -28,6 +28,8 @@ export const isRealExamDate = (value: string): boolean => {
 
 /** Շաբաթվա օրը հայերենով՝ YYYY-MM-DD ամսաթվից։ */
 export const getExamWeekday = (date: string): string => {
+  // Պլանից եկած, դեռ օր չունեցող տողը
+  if (!date) return ''
   const parsed = new Date(`${date}T00:00:00`)
   return Number.isNaN(parsed.getTime()) ? '' : (WEEKDAY_LABELS[parsed.getDay()] ?? '')
 }
@@ -47,6 +49,16 @@ export const compareExams = (a: Exam, b: Exam): number =>
   a.subject.localeCompare(b.subject, 'hy')
 
 export const sortExams = (exams: Exam[]): Exam[] => [...exams].sort(compareExams)
+
+/**
+ * Քննագրաֆիկի ցանկերում էջերի կարգը՝ ինչպես ադմինը դասավորել է «Կառավարել
+ * էջերը» պատուհանում (`examSortOrder`)։ Առանձին է դասացուցակի կարգից
+ * (`sortCohorts`). մեկը փոխելը մյուսին չի դիպչում։
+ */
+export const sortExamCohorts = (cohorts: Cohort[]): Cohort[] =>
+  [...cohorts].sort((a, b) =>
+    a.examSortOrder !== b.examSortOrder ? a.examSortOrder - b.examSortOrder : a.name.localeCompare(b.name, 'hy'),
+  )
 
 export interface ExamDateGroup {
   date: string

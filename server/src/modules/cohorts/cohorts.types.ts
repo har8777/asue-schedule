@@ -2,9 +2,20 @@ import type { DayKey, SlotKey, SlotTime } from '../schedule-config/schedule-conf
 
 export type CohortKind = 'year' | 'program'
 
+/** Հոսքի ներսի խումբը՝ քննագրաֆիկի «Խումբը» սյունակը։ */
+export interface CohortGroup {
+  id: string
+  name: string
+}
+
 export interface CohortStream {
   id: string
   name: string
+  /**
+   * Խմբերը։ Ամեն խումբ ունի քննագրաֆիկի իր էջը։ Դատարկ ցուցակը նշանակում է,
+   * որ հոսքը դեռ խմբերի բաժանված չէ (հին կուրսերը այդպիսին են)։
+   */
+  groups?: CohortGroup[]
 }
 
 /** Աղյուսակի կառուցվածքը՝ հոսքեր, օրեր և յուրաքանչյուր օրվա առաջին դասաժամը։ */
@@ -29,7 +40,10 @@ export interface Cohort {
   divisionId: string | null
   name: string
   kind: CohortKind
+  /** Տեղը դասացուցակի ցանկերում (վահանակ, ներդիրներ, ուսումնական պլան)։ */
   sortOrder: number
+  /** Տեղը քննագրաֆիկի ցանկերում. դասավորվում է առանձին։ */
+  examSortOrder: number
   studyForm: StudyForm
   /** Սևագիր կուրսը տեսնում է միայն գլխավոր ադմինը։ */
   isPublished: boolean

@@ -72,7 +72,7 @@ export const hasPermission = (user: AuthUser | null, permission: Permission): bo
  * մասին է. ի՞նչ կարող է փոխել՝ որոշում է `hasPermission`-ը։
  */
 export const hasFullScope = (user: AuthUser | null): boolean =>
-  user?.role === USER_ROLES.SUPER_ADMIN || user?.role === USER_ROLES.ACADEMIC_STAFF
+  user?.role === USER_ROLES.SUPER_ADMIN || user?.role === USER_ROLES.ACADEMIC_STAFF || user?.role === USER_ROLES.PRORECTOR
 
 export const assertPermission = (user: AuthUser | null, permission: Permission): void => {
   if (!user) throw unauthorized()
@@ -89,6 +89,8 @@ export const assertFacultyAccess = (user: AuthUser | null, facultyId: string): v
     assertPermission(user, PERMISSIONS.EDIT_SCHEDULES)
     return
   }
+  // Պրոռեկտորը ֆակուլտետի տվյալներ չի խմբագրում. նրա միակ գործը քննագրաֆիկի հաստատումն է
+  if (user.role === USER_ROLES.PRORECTOR) throw forbidden(PERMISSION_DENIED)
   if (user.facultyId !== facultyId) {
     throw forbidden('Կարող եք խմբագրել միայն Ձեր ֆակուլտետի դասացուցակը')
   }

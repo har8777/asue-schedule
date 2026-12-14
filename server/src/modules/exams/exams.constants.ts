@@ -8,6 +8,18 @@ export const EXAM_KIND_LABELS: Record<ExamKind, string> = {
   defense: 'Պաշտպանություն',
 }
 
+/**
+ * Քննության ձևը՝ պաշտոնական քննագրաֆիկի «Քննության ձև» սյունակը։
+ */
+export const EXAM_FORMS = ['oral', 'written', 'computer'] as const
+export type ExamForm = (typeof EXAM_FORMS)[number]
+
+export const EXAM_FORM_LABELS: Record<ExamForm, string> = {
+  oral: 'Բանավոր',
+  written: 'Գրավոր',
+  computer: 'Համակարգչային',
+}
+
 /** Մեկ կուրսի քննագրաֆիկի ողջամիտ վերին սահմանը։ */
 export const MAX_EXAMS_PER_COHORT = 200
 

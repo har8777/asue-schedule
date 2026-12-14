@@ -7,12 +7,23 @@ export const USER_ROLES = {
    * կարելի է փակել՝ առանց հաշիվը ջնջելու։
    */
   ACADEMIC_STAFF: 'ACADEMIC_STAFF',
+  /**
+   * Պրոռեկտորը։ Տեսնում է ամբողջ համալսարանը, ինչպես ակադեմիական կազմի բաժինը,
+   * բայց միակ գործողությունը քննագրաֆիկի հաստատումն է (կամ վերադարձնելը)՝
+   * բաժնի պետի հաստատումից հետո։ Թույլտվությունների ցանկ չունի։
+   */
+  PRORECTOR: 'PRORECTOR',
   ADMIN: 'ADMIN',
 } as const
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES]
 
-export const USER_ROLE_VALUES: UserRole[] = [USER_ROLES.SUPER_ADMIN, USER_ROLES.ACADEMIC_STAFF, USER_ROLES.ADMIN]
+export const USER_ROLE_VALUES: UserRole[] = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.ACADEMIC_STAFF,
+  USER_ROLES.PRORECTOR,
+  USER_ROLES.ADMIN,
+]
 
 /**
  * Առանձին թույլտվություններ։ Գլխավոր ադմինը միշտ ունի բոլորը, ֆակուլտետի
@@ -28,6 +39,12 @@ export const PERMISSIONS = {
   EDIT_PLAN: 'EDIT_PLAN',
   /** Բոլոր ֆակուլտետների դասացուցակն ու քննագրաֆիկը խմբագրել։ */
   EDIT_SCHEDULES: 'EDIT_SCHEDULES',
+  /**
+   * Քննագրաֆիկի ստուգում և հաստատում՝ ակադեմիական կազմի սպասարկման բաժնի պետի
+   * քայլը (փոխդեկանից հետո, պրոռեկտորից առաջ)։ Տալիս է նաև փոխդեկանին
+   * խմբագրման թույլտվություն վերադարձնելու իրավունքը։
+   */
+  REVIEW_EXAMS: 'REVIEW_EXAMS',
   /** Ֆակուլտետներ և բաժիններ ստեղծել, խմբագրել, ջնջել։ */
   MANAGE_FACULTIES: 'MANAGE_FACULTIES',
   /** Տեղեկատուի ներմուծում (դասախոս, առարկա, լսարան)։ */

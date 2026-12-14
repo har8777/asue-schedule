@@ -74,7 +74,9 @@ export const OfficialScheduleTable = ({
   const streamWidth = (100 - DAY_COLUMN_WIDTH) / Math.max(streams.length, 1)
 
   return (
-    <div className="flex flex-col gap-3 text-slate-900 dark:text-slate-100">
+    // overflow-x-auto՝ հեռախոսում վերնագիրը և ստորագրությունները ոլորվում են թերթի
+    // ներսում (ինչպես քննագրաֆիկի թերթում), էջը չեն լայնացնում
+    <div className="flex flex-col gap-3 overflow-x-auto text-slate-900 dark:text-slate-100">
       <AsueLetterhead subtitle={subtitle} />
 
       <div className="print-table-wrapper overflow-x-auto">

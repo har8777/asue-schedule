@@ -10,9 +10,12 @@ export type ChangeLogAction =
   | 'faculty.clear'
   | 'schedule.clear-all'
   | 'backup.restore'
+  | 'backup.restore-database'
   | 'exam.create'
   | 'exam.update'
   | 'exam.delete'
+  | 'exam.import'
+  | 'exam.clear'
 
 export const CHANGE_LOG_ACTION_LABELS: Record<ChangeLogAction, string> = {
   'lesson.save': 'Դասի փոփոխություն',
@@ -24,9 +27,12 @@ export const CHANGE_LOG_ACTION_LABELS: Record<ChangeLogAction, string> = {
   'faculty.clear': 'Ֆակուլտետի դասացուցակը մաքրվեց',
   'schedule.clear-all': 'Ամբողջ դասացուցակը մաքրվեց',
   'backup.restore': 'Վերականգնում պահուստից',
+  'backup.restore-database': 'Կայքի ամբողջական պատճենի վերականգնում',
   'exam.create': 'Քննություն ավելացվեց',
   'exam.update': 'Քննությունը փոփոխվեց',
   'exam.delete': 'Քննությունը ջնջվեց',
+  'exam.import': 'Քննագրաֆիկը ներմուծվեց',
+  'exam.clear': 'Քննագրաֆիկը մաքրվեց',
 }
 
 export interface ChangeLogEntry {
