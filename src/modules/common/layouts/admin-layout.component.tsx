@@ -177,11 +177,11 @@ export const AdminLayout = () => {
         {isMenuOpen && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-slate-900/60" onClick={() => setIsMenuOpen(false)} aria-hidden />
-            <aside className="animate-sheet-in absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl dark:bg-slate-900">
+            <aside className="animate-sheet-in safe-top absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl dark:bg-slate-900">
               <button
                 type="button"
                 onClick={() => setIsMenuOpen(false)}
-                className="absolute top-4 right-3 cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-3 cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 aria-label="Փակել մենյուն"
               >
                 <X className="size-5" />
@@ -192,7 +192,7 @@ export const AdminLayout = () => {
         )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="print-hidden sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/90">
+        <header className="print-hidden h-header safe-top sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/90">
           <button
             type="button"
             onClick={() => setIsMenuOpen(true)}
