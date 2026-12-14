@@ -1,16 +1,16 @@
-import { Building2, DoorOpen, Eye, EyeOff, FileSpreadsheet, ListOrdered, Pencil, Plus, TriangleAlert } from 'lucide-react'
+import { Building2, Eye, EyeOff, FileSpreadsheet, ListOrdered, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
-import { PERMISSIONS, ROLE_LABELS } from '../../auth/auth.constants'
+import { PERMISSIONS } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { ErrorState, PageLoader } from '../../common/components/feedback.component'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { FormField, SelectInput } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
-import { Badge, Card, PageHeader } from '../../common/components/page-header.component'
+import { Card, PageHeader } from '../../common/components/page-header.component'
 import { useToast } from '../../common/components/toast.context'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
 import { getErrorMessage } from '../../common/http/http-error'
@@ -25,10 +25,6 @@ import { downloadFacultyExcel } from '../../schedule/services/bulk-excel.service
 import { notifyBulkExcelResult } from '../../schedule/components/download-all-schedules-button.component'
 import { useSettings } from '../../settings/settings.context'
 import { groupCohorts } from '../../faculties/faculties.utils'
-
-// Հեռախոսում երկու քարտը կողք կողքի են, ուստի պատկերակը տեքստի վերևում է
-const quickLinkClass =
-  'flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-semibold shadow-sm transition-colors hover:border-brand-300 max-sm:flex-col max-sm:items-start max-sm:gap-2 max-sm:p-3 dark:border-slate-800 dark:bg-slate-900'
 
 const NewCohortModal = ({
   faculty,
@@ -198,24 +194,7 @@ export const DashboardPage = () => {
     <>
       <PageHeader
         title={`Բարի գալուստ, ${user?.displayName ?? ''}`}
-        description={user ? <Badge className="mt-1">{ROLE_LABELS[user.role]}</Badge> : null}
       />
-
-      {/* Հեռախոսում էլ երկուսը կողք կողքի են */}
-      <div className="mb-6 grid grid-cols-2 gap-3">
-        <Link to={APP_ROUTES.admin.conflicts} className={quickLinkClass}>
-          <span className="flex size-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-            <TriangleAlert className="size-5" />
-          </span>
-          Ստուգել խաչվող դասերը
-        </Link>
-        <Link to={APP_ROUTES.admin.freeRooms} className={quickLinkClass}>
-          <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-            <DoorOpen className="size-5" />
-          </span>
-          Գտնել ազատ լսարան
-        </Link>
-      </div>
 
       {can(PERMISSIONS.PUBLISH) && <PublishBanner faculties={draftFaculties} cohorts={draftCohorts} />}
 

@@ -20,6 +20,8 @@ export interface TokenPayload {
    * դաշտը չկա. դրանք ընդունվում են մինչև իրենց ժամկետի ավարտը։
    */
   pwd?: string
+  /** Token-ի եզակի նույնացուցիչ (տե՛ս AuthService.issueToken)։ */
+  jti?: string
 }
 
 export interface TokenResult {

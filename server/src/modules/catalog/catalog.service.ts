@@ -1,8 +1,8 @@
 import type { Database } from '../../core/database/database.ts'
-import { badRequest, notFound } from '../../core/http/http-error.ts'
+import { badRequest, forbidden, notFound } from '../../core/http/http-error.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import { assertFacultyAccess, hasPermission } from '../auth/auth.guards.ts'
-import { PERMISSIONS } from '../auth/auth.constants.ts'
+import { PERMISSIONS, USER_ROLES } from '../auth/auth.constants.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { RoomGrantRow, RoomGrantsRepository } from './catalog.repository.ts'
 import type { LessonPart } from '../lessons/lessons.types.ts'
@@ -24,6 +24,19 @@ const assertCanGrantRooms = (user: AuthUser): void => {
   if (!hasPermission(user, PERMISSIONS.GRANT_ROOMS)) {
     throw badRequest('Լսարանների տրամադրումը բաց չէ Ձեր հաշվի համար')
   }
+}
+
+/**
+ * Ֆակուլտետի ադմինը տեղեկատուն (լսարան, առարկա, դասախոս) միայն դիտում է.
+ * ավելացնել, ջնջել, ներմուծել չի կարող։ Մնացած դերերի կանոնները նույնն են
+ * (assertFacultyAccess)։ Դաս պահպանելիս նոր առարկայի և դասախոսի ինքնաշխատ
+ * ավելացումը (learnFromParts) այս սահմանափակմանը չի վերաբերում։
+ */
+const assertCanEditCatalog = (user: AuthUser, facultyId: string): void => {
+  if (user.role === USER_ROLES.ADMIN) {
+    throw forbidden('Տեղեկատուն փոխելը բաց չէ ֆակուլտետի ադմինի համար։ Դիմեք գլխավոր ադմինիստրատորին։')
+  }
+  assertFacultyAccess(user, facultyId)
 }
 
 /** Բոլոր ֆակուլտետներում ներմուծելը՝ համալսարանական գործողություն է։ */
@@ -212,7 +225,7 @@ export class CatalogService {
   }
 
   add(user: AuthUser, facultyId: string, type: CatalogType, name: string, floor: string): FacultyCatalog {
-    assertFacultyAccess(user, facultyId)
+    assertCanEditCatalog(user, facultyId)
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
     // Արդեն ուրիշ ֆակուլտետում եղած դասախոսը կրկնօրինակ չի ստեղծում՝ ցանկն ընդհանուր է
     const isKnownLecturer = type === 'lecturer' && this.lecturerKeys().has(catalogNameKey(name))
@@ -246,7 +259,7 @@ export class CatalogService {
     rows: CatalogItemImportRow[],
     options: { mode?: 'merge' | 'replace'; scope?: 'faculty' | 'all' } = {},
   ): CatalogImportOutcome {
-    assertFacultyAccess(user, facultyId)
+    assertCanEditCatalog(user, facultyId)
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
 
     const mode = options.mode ?? 'merge'
@@ -339,7 +352,7 @@ export class CatalogService {
   remove(user: AuthUser, itemId: string): void {
     const item = this.catalog.findById(itemId)
     if (!item) throw notFound('Տարրը չի գտնվել')
-    assertFacultyAccess(user, item.facultyId)
+    assertCanEditCatalog(user, item.facultyId)
     this.catalog.delete(itemId)
   }
 
@@ -357,11 +370,11 @@ export class CatalogService {
     // Իրավունքը ստուգվում է **ամեն տարրի** ֆակուլտետով. դասախոսների ընդհանուր
     // ցանկում տարրերը կարող են տարբեր ֆակուլտետներից լինել
     for (const facultyId of new Set(items.map((item) => item.facultyId))) {
-      assertFacultyAccess(user, facultyId)
+      assertCanEditCatalog(user, facultyId)
     }
 
     const facultyId = viewFacultyId ?? items[0].facultyId
-    assertFacultyAccess(user, facultyId)
+    assertCanEditCatalog(user, facultyId)
 
     return this.db.transaction(() => {
       items.forEach((item) => this.catalog.delete(item.id))

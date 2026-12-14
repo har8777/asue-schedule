@@ -375,6 +375,20 @@ const MIGRATIONS: Migration[] = [
       db.exec('CREATE INDEX idx_change_log_faculty ON change_log (faculty_id, created_at DESC)')
     },
   },
+  {
+    version: 28,
+    name: 'revoked-tokens',
+    // «Ելք» սեղմելիս token-ը չեղարկվում է նաև սերվերում. եթե այն ինչ-որ կերպ
+    // պատճենվել էր (օր.՝ ընդհանուր համակարգչից), այլևս չի աշխատի։ Պահվում է
+    // միայն token-ի հեշը և ժամկետը. ժամկետանց տողերը ջնջվում են ինքնաշխատ։
+    sql: `
+      CREATE TABLE revoked_tokens (
+        token_hash TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_revoked_tokens_expires ON revoked_tokens (expires_at);
+    `,
+  },
 ]
 
 /** Կոդի իմացած վերջին միգրացիայի համարը (կառուցվածքի և տվյալների միգրացիաները մեկ շարքում են)։ */

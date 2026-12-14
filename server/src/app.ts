@@ -10,6 +10,7 @@ import { AUTH_CONSTANTS } from './modules/auth/auth.constants.ts'
 import { createAuthController } from './modules/auth/auth.controller.ts'
 import { createAuthGuards } from './modules/auth/auth.guards.ts'
 import { AuthService } from './modules/auth/auth.service.ts'
+import { RevokedTokensRepository } from './modules/auth/revoked-tokens.repository.ts'
 import { createBackupController } from './modules/backup/backup.controller.ts'
 import { BackupService } from './modules/backup/backup.service.ts'
 import { createCatalogController } from './modules/catalog/catalog.controller.ts'
@@ -92,7 +93,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
   const jwt = new JwtService(resolveJwtSecret(config, settingsRepository), config.jwtTtlSeconds)
   const settingsService = new SettingsService(settingsRepository)
   const usersService = new UsersService(usersRepository, facultiesRepository)
-  const authService = new AuthService(usersRepository, usersService, jwt)
+  const authService = new AuthService(usersRepository, usersService, jwt, new RevokedTokensRepository(db))
   const roomGrantsRepository = new RoomGrantsRepository(db)
   const catalogService = new CatalogService(db, catalogRepository, facultiesRepository, roomGrantsRepository)
   const divisionsService = new DivisionsService(db, divisionsRepository, facultiesRepository, cohortsRepository)

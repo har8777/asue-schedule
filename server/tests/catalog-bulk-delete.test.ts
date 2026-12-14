@@ -95,12 +95,14 @@ describe('Տեղեկատուի խմբային ջնջում', () => {
     assert.ok(keep.length > 0)
   })
 
-  it('ֆակուլտետի ադմինը ջնջում է միայն իրենը', async () => {
-    const ownItem = await addSubject('finance', 'Ֆինանսների առարկա', financeToken)
+  // 2026-12-14-ից ֆակուլտետի ադմինը տեղեկատուից ոչինչ չի ջնջում, նույնիսկ իրենը
+  it('ֆակուլտետի ադմինը չի ջնջում ո՛չ իրենը, ո՛չ ուրիշինը', async () => {
+    const ownItem = await addSubject('finance', 'Ֆինանսների առարկա', superToken)
     const otherItem = await addSubject('management', 'Կառավարման առարկա', superToken)
 
     const own = await api('POST', '/catalog/delete', { token: financeToken, body: { itemIds: [ownItem] } })
-    assert.equal(own.status, 200)
+    assert.equal(own.status, 403)
+    assert.ok((await catalogOf('finance')).subjects.some((item: any) => item.name === 'Ֆինանսների առարկա'))
 
     const other = await api('POST', '/catalog/delete', { token: financeToken, body: { itemIds: [otherItem] } })
     assert.equal(other.status, 403, 'Ուրիշ ֆակուլտետի տարրը չպետք է ջնջվեր')

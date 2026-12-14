@@ -100,7 +100,13 @@ export const appRouter = createBrowserRouter(
             },
             { path: 'conflicts', element: lazyPage(() => import('../modules/reports/pages/conflicts.page'), (m) => m.ConflictsPage) },
             { path: 'free-rooms', element: lazyPage(() => import('../modules/reports/pages/free-rooms.page'), (m) => m.FreeRoomsPage) },
-            { path: 'change-log', element: lazyPage(() => import('../modules/change-log/pages/change-log.page'), (m) => m.ChangeLogPage) },
+            // Փոփոխությունների պատմությունը՝ միայն ամբողջ համալսարանը տեսնողներին
+            {
+              element: <RequireRoleGuard roles={FULL_SCOPE_ROLES} />,
+              children: [
+                { path: 'change-log', element: lazyPage(() => import('../modules/change-log/pages/change-log.page'), (m) => m.ChangeLogPage) },
+              ],
+            },
             { path: 'catalog', element: lazyPage(() => import('../modules/catalog/pages/catalog.page'), (m) => m.CatalogPage) },
             // «Համակարգ» բաժինը. գլխավոր ադմինը միշտ, ակադեմիական կազմի բաժինը՝
             // միայն այն էջերը, որոնք իր համար բացված են

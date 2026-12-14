@@ -502,10 +502,10 @@ describe('Հաշվետվություններ', () => {
     assert.ok(body.catalog.length >= 1)
   })
 
-  it('ադմինը տեսնում է միայն իր ֆակուլտետի փոփոխությունները', async () => {
-    const { body } = await api('GET', '/change-log', { token: financeToken })
-    assert.ok(body.length > 0)
-    assert.ok(body.every((entry: any) => entry.facultyId === 'finance'))
+  // 2026-12-14-ից փոփոխությունների պատմությունը ֆակուլտետի ադմինին փակ է
+  it('ֆակուլտետի ադմինը փոփոխությունների պատմությունը չի տեսնում', async () => {
+    const { status } = await api('GET', '/change-log', { token: financeToken })
+    assert.equal(status, 403)
   })
 })
 
