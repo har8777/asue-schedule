@@ -144,7 +144,8 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
               <h2 className="mb-2 text-xs font-bold tracking-wider text-slate-400 uppercase">
                 {group.division ? group.division.name : 'Հիմնական'}
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {/* Հեռախոսում էլ երկու սյունակ */}
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4">
                 {group.cohorts.map((cohort) => {
                   const count = counts.get(cohort.id) ?? 0
                   return (
@@ -152,14 +153,14 @@ export const ExamFacultyPage = ({ isAdmin = false }: ExamFacultyPageProps) => {
                       key={cohort.id}
                       to={buildLink(cohort.id)}
                       className={cn(
-                        'flex flex-col gap-1 rounded-2xl border p-4 transition-colors',
+                        'flex min-w-0 flex-col gap-1 rounded-2xl border p-4 transition-colors max-sm:p-3',
                         count > 0
                           ? 'border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50/60 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-800 dark:hover:bg-brand-950/30'
                           : 'border-dashed border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/50 dark:hover:bg-slate-800/60',
                       )}
                     >
                       <span className="flex items-center gap-2 font-bold">
-                        <span className="min-w-0 flex-1">{cohort.name}</span>
+                        <span className="min-w-0 flex-1 break-words">{cohort.name}</span>
                         {isAdmin && !cohort.isPublished && (
                           <EyeOff
                             className="size-4 shrink-0 text-amber-500"
