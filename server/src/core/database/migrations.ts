@@ -361,6 +361,20 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_exam_approval_events_faculty ON exam_approval_events (faculty_id, created_at);
     `,
   },
+  {
+    version: 27,
+    name: 'change-log-faculty-index',
+    // «Փոփոխությունների պատմությունը» ֆակուլտետի ադմինի համար ֆիլտրվում է
+    // faculty_id-ով. առանց ինդեքսի այդ դիտումը զննում էր ամբողջ աղյուսակը։
+    // «IF NOT EXISTS»-ը դիտմամբ չկա. եթե ինդեքսն արդեն կա, կրկնակի կիրառումը
+    // պետք է սխալ տա, ոչ թե լուռ անցնի (տե՛ս database-copy թեստը)։ Հին, թերի
+    // բազաներում change_log-ը կարող է բացակայել, ուստի այն ստուգվում է նախապես։
+    run: (db) => {
+      const exists = db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'change_log'")
+      if (!exists) return
+      db.exec('CREATE INDEX idx_change_log_faculty ON change_log (faculty_id, created_at DESC)')
+    },
+  },
 ]
 
 /** Կոդի իմացած վերջին միգրացիայի համարը (կառուցվածքի և տվյալների միգրացիաները մեկ շարքում են)։ */

@@ -58,7 +58,17 @@ const toExam = (row: ExamRow): Exam => ({
   updatedBy: row.updated_by,
 })
 
-const parseSettings = (raw: string): CohortSettings | null => {
+const parseSettings = (raw: string, cache?: Map<string, CohortSettings | null>): CohortSettings | null => {
+  if (cache) {
+    if (!cache.has(raw)) {
+      try {
+        cache.set(raw, JSON.parse(raw) as CohortSettings)
+      } catch {
+        cache.set(raw, null)
+      }
+    }
+    return cache.get(raw) ?? null
+  }
   try {
     return JSON.parse(raw) as CohortSettings
   } catch {
@@ -66,16 +76,16 @@ const parseSettings = (raw: string): CohortSettings | null => {
   }
 }
 
-const findStreamName = (rawSettings: string, streamId: string | null): string | null => {
+const findStreamName = (rawSettings: string, streamId: string | null, cache?: Map<string, CohortSettings | null>): string | null => {
   if (!streamId) return null
-  const settings = parseSettings(rawSettings)
+  const settings = parseSettings(rawSettings, cache)
   return settings?.streams?.find((stream) => stream.id === streamId)?.name ?? streamId
 }
 
 /** Խմբի անվանումը՝ հոսքի ներսից։ Չգտնվելու դեպքում վերադարձվում է id-ն։ */
-const findGroupName = (rawSettings: string, streamId: string | null, groupId: string | null): string | null => {
+const findGroupName = (rawSettings: string, streamId: string | null, groupId: string | null, cache?: Map<string, CohortSettings | null>): string | null => {
   if (!groupId) return null
-  const settings = parseSettings(rawSettings)
+  const settings = parseSettings(rawSettings, cache)
   const stream = settings?.streams?.find((item) => item.id === streamId)
   return stream?.groups?.find((group) => group.id === groupId)?.name ?? groupId
 }
@@ -157,14 +167,17 @@ export class ExamsRepository {
       params.push(filter.date)
     }
     const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : ''
+    // Նույն կուրսի settings JSON-ը կրկնվում է յուրաքանչյուր քննության տողում.
+    // Այն վերլուծվում է մեկ անգամ մեկ կուրսի համար, ոչ թե ամեն տողում (երեք տեղում)։
+    const settingsCache = new Map<string, CohortSettings | null>()
     return this.db.all<ExamContextRow>(`${CONTEXT_SELECT}${where}`, ...params).map((row) => ({
       ...toExam(row),
       facultyId: row.faculty_id,
       facultyName: row.faculty_name,
       cohortName: row.cohort_name,
-      streamName: findStreamName(row.cohort_settings, row.stream_id),
-      groupName: findGroupName(row.cohort_settings, row.stream_id, row.group_id),
-      programName: parseSettings(row.cohort_settings)?.programName ?? '',
+      streamName: findStreamName(row.cohort_settings, row.stream_id, settingsCache),
+      groupName: findGroupName(row.cohort_settings, row.stream_id, row.group_id, settingsCache),
+      programName: parseSettings(row.cohort_settings, settingsCache)?.programName ?? '',
     }))
   }
 
