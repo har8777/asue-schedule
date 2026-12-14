@@ -35,18 +35,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const sessionRef = useRef(session)
   sessionRef.current = session
 
-  const logout = useCallback(() => {
+  // Միայն տեղային մաքրում (օր.՝ սերվերը 401 է տվել. token-ն արդեն անվավեր է)
+  const clearSession = useCallback(() => {
     authStorage.clear()
     sessionRef.current = null
     setSession(null)
   }, [])
+
+  // «Ելք». սեսիան փակվում է անմիջապես, իսկ token-ը չեղարկվում է նաև սերվերում,
+  // որ պատճենված լինելու դեպքում այլևս չաշխատի։ Ցանցի սխալը ելքին չի խանգարում։
+  const logout = useCallback(() => {
+    const token = sessionRef.current?.token
+    clearSession()
+    if (token) void authRequests.logout(token).catch(() => undefined)
+  }, [clearSession])
 
   // http-client-ը token-ը ստանում է այստեղից, իսկ 401-ի դեպքում սեսիան փակվում է։
   // Կարգավորվում է համաժամ (render-ի ընթացքում մեկ անգամ), որպեսզի ներդրված
   // կոմպոնենտների առաջին հարցումներն էլ արդեն ունենան token։
   const isHttpConfigured = useRef(false)
   if (!isHttpConfigured.current) {
-    configureHttpAuth(() => sessionRef.current?.token ?? null, logout)
+    configureHttpAuth(() => sessionRef.current?.token ?? null, clearSession)
     isHttpConfigured.current = true
   }
 

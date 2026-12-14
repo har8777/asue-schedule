@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { badRequest, tooManyRequests, unauthorized } from '../../core/http/http-error.ts'
 import type { JwtService } from '../../core/security/jwt.ts'
 import { passwordHasher } from '../../core/security/password-hasher.ts'
@@ -9,6 +9,14 @@ import type { UsersService } from '../users/users.service.ts'
 import type { UserRecord } from '../users/users.types.ts'
 import { AUTH_CONSTANTS, PERMISSION_VALUES, USER_ROLES } from './auth.constants.ts'
 import type { AuthUser, LoginResult, TokenPayload, TokenResult } from './auth.types.ts'
+import type { RevokedTokensRepository } from './revoked-tokens.repository.ts'
+
+/**
+ * Պրոքսիի (nginx, Tailscale) հետևում առանց TRUST_PROXY-ի բոլոր այցելուները
+ * երևում են այս հասցեներով. IP-սահմանը նրանց վրա կիրառելը մեկ հարձակվողին
+ * թույլ կտար փակել մուտքը ամբողջ կայքի համար։
+ */
+const isLoopback = (ip: string): boolean => ip === '::1' || ip.startsWith('127.') || ip.startsWith('::ffff:127.')
 
 const toAuthUser = (user: UserRecord): AuthUser => ({
   id: user.id,
@@ -47,10 +55,18 @@ export class AuthService {
   /** Անհաջող մուտքերը ըստ IP-ի (հաշվվում են միայն սխալները)։ */
   private readonly ipFailures = new RateLimiter(AUTH_CONSTANTS.LOGIN_IP_FAILURES_LIMIT, AUTH_CONSTANTS.LOGIN_WINDOW_MS)
 
-  constructor(users: UsersRepository, usersService: UsersService, jwt: JwtService) {
+  private readonly revokedTokens: RevokedTokensRepository | null
+
+  constructor(
+    users: UsersRepository,
+    usersService: UsersService,
+    jwt: JwtService,
+    revokedTokens: RevokedTokensRepository | null = null,
+  ) {
     this.users = users
     this.usersService = usersService
     this.jwt = jwt
+    this.revokedTokens = revokedTokens
   }
 
   async login(username: string, password: string, ip: string): Promise<LoginResult> {
@@ -59,11 +75,13 @@ export class AuthService {
     // տալիս շրջանցել սահմանաչափը՝ փոխելով IP-ն (օր.՝ կեղծ X-Forwarded-For-ով)։
     const pairKey = `pair:${ip}:${normalized}`
     const usernameKey = `user:${normalized}`
-    const ipKey = `ip:${ip}`
-    if (this.ipFailures.isLimited(ipKey)) {
+    const ipKey = isLoopback(ip) ? null : `ip:${ip}`
+    if (ipKey && this.ipFailures.isLimited(ipKey)) {
+      console.warn(`[Auth] Մուտքը արգելափակված է IP-ի համար. ip=${ip} username=${normalized}`)
       throw tooManyRequests('Չափազանց շատ անհաջող փորձեր։ Փորձեք մի քանի րոպե անց։')
     }
     if (!this.limiter.consume(pairKey) || !this.limiter.consume(usernameKey)) {
+      console.warn(`[Auth] Մուտքը արգելափակված է շատ սխալ փորձերի պատճառով. ip=${ip} username=${normalized}`)
       throw tooManyRequests('Չափազանց շատ անհաջող փորձեր։ Փորձեք մի քանի րոպե անց։')
     }
 
@@ -72,7 +90,7 @@ export class AuthService {
     // ժամանակով հնարավոր չլինի պարզել գոյություն ունեցող մուտքանունները
     const isValid = await passwordHasher.verify(password, user?.passwordHash ?? DUMMY_HASH)
     if (!user || !isValid || !user.isActive) {
-      this.ipFailures.consume(ipKey)
+      if (ipKey) this.ipFailures.consume(ipKey)
       throw unauthorized('Սխալ մուտքանուն կամ գաղտնաբառ')
     }
 
@@ -82,18 +100,33 @@ export class AuthService {
   }
 
   private issueToken(user: UserRecord): TokenResult {
-    return this.jwt.sign<TokenPayload>({ sub: user.id, role: user.role, pwd: passwordStamp(user.passwordHash) })
+    // jti-ն տարբերում է նույն վայրկյանին տրված token-ները. առանց դրա երկու սարքի
+    // մուտքը կստանար նույն token-ը, և մեկի ելքը կփակեր մյուսին էլ
+    return this.jwt.sign<TokenPayload>({
+      sub: user.id,
+      role: user.role,
+      pwd: passwordStamp(user.passwordHash),
+      jti: randomBytes(9).toString('base64url'),
+    })
   }
 
   /** Token-ից վերականգնում է օգտատիրոջը՝ բազայից թարմ տվյալներով (դերի փոփոխությունը կիրառվում է անմիջապես)։ */
   resolveUser(token: string): AuthUser | null {
     const payload = this.jwt.verify<TokenPayload>(token)
     if (!payload) return null
+    if (this.revokedTokens?.isRevoked(token)) return null
     const user = this.users.findById(payload.sub)
     if (!user || !user.isActive) return null
     // Գաղտնաբառը փոխվել է token-ը տալուց հետո՝ սեսիան այլևս վավեր չէ
     if (payload.pwd !== undefined && payload.pwd !== passwordStamp(user.passwordHash)) return null
     return toAuthUser(user)
+  }
+
+  /** Ելք. token-ը չեղարկվում է մինչև իր ժամկետի ավարտը (մյուս սարքերի սեսիաները մնում են)։ */
+  logout(token: string): void {
+    const payload = this.jwt.verify<TokenPayload & { exp: number }>(token)
+    if (!payload) return
+    this.revokedTokens?.revoke(token, payload.exp)
   }
 
   /**

@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+        // manifest-ի պատկերակները ինքնաշխատ չեն ավելացվում offline քեշին (տե՛ս globIgnores)
+        includeManifestIcons: false,
         manifest: {
           id: './',
           name: 'Ակադեմիական դասացուցակ',

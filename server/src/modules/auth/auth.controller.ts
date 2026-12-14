@@ -12,6 +12,11 @@ export const createAuthController = (authService: AuthService, guards: AuthGuard
       return authService.login(username, password, ctx.ip)
     })
     .get('/me', guards.authenticate, (ctx) => requireUser(ctx))
+    // authenticate-ը արդեն ստուգել է token-ը. այստեղ այն միայն չեղարկվում է
+    .post('/logout', guards.authenticate, (ctx) => {
+      const header = ctx.req.headers.authorization ?? ''
+      authService.logout(header.slice(7).trim())
+    })
     .post('/change-password', guards.authenticate, async (ctx) => {
       const body = asRecord(ctx.body)
       // Պատասխանում՝ նոր token (մնացած սեսիաները փակվում են)
