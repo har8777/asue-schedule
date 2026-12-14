@@ -14,6 +14,17 @@ export interface AuthUser {
 export interface TokenPayload {
   sub: string
   role: UserRole
+  /**
+   * Գաղտնաբառի «կնիքը» (հեշի հեշի սկիզբը)։ Գաղտնաբառը փոխելիս այն փոխվում է,
+   * և նախկինում տրված բոլոր token-ները դադարում են աշխատել։ Հին token-ներում
+   * դաշտը չկա. դրանք ընդունվում են մինչև իրենց ժամկետի ավարտը։
+   */
+  pwd?: string
+}
+
+export interface TokenResult {
+  token: string
+  expiresAt: string
 }
 
 export interface LoginResult {

@@ -63,7 +63,12 @@ export class Router {
       const isMatch = route.segments.every((segment, index) => {
         const actual = pathSegments[index]
         if (segment.startsWith(':')) {
-          params[segment.slice(1)] = decodeURIComponent(actual)
+          // Անվավեր %-հաջորդականությունը (օր.՝ «%E0%A4%A») 500 չպետք է լինի. դա պարզապես չգտնված ճանապարհ է
+          try {
+            params[segment.slice(1)] = decodeURIComponent(actual)
+          } catch {
+            return false
+          }
           return true
         }
         return segment === actual

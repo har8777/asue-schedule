@@ -5,6 +5,7 @@ import { Modal } from '../../common/components/modal.component'
 import { useToast } from '../../common/components/toast.context'
 import { getErrorMessage } from '../../common/http/http-error'
 import { AUTH_CONSTANTS } from '../auth.constants'
+import { useAuth } from '../auth.context'
 import { authRequests } from '../auth.requests'
 
 interface ChangePasswordForm {
@@ -15,6 +16,7 @@ interface ChangePasswordForm {
 
 export const ChangePasswordModal = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => {
   const toast = useToast()
+  const { replaceToken } = useAuth()
   const {
     register,
     handleSubmit,
@@ -30,7 +32,9 @@ export const ChangePasswordModal = ({ isOpen, onClose }: { isOpen: boolean; onCl
 
   const onSubmit = async ({ currentPassword, newPassword }: ChangePasswordForm) => {
     try {
-      await authRequests.changePassword({ currentPassword, newPassword })
+      const result = await authRequests.changePassword({ currentPassword, newPassword })
+      // Հին token-ն այլևս չի գործում. պահում ենք նորը, որ մուտքը չփակվի
+      if (result?.token && result.expiresAt) replaceToken(result.token, result.expiresAt)
       toast.success('Գաղտնաբառը փոխվեց')
       close()
     } catch (error) {
