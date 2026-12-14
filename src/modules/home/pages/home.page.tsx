@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, FileCheck2, Lock, UserRound } from 'lucide-react'
+import { ArrowRight, CalendarDays, FileCheck2, Lock } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -154,29 +154,17 @@ const HomeHub = () => {
         />
       </div>
 
-      <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 sm:mt-6 dark:text-slate-400">
-        {isAuthenticated ? (
-          <>
-            Մուտք գործած եք։
-            <Link
-              to={APP_ROUTES.lecturers}
-              className="inline-flex items-center gap-1 font-semibold text-brand-600 hover:underline"
-            >
-              <UserRound className="size-4" />
-              Դասախոսների դասացուցակ
-            </Link>
-          </>
-        ) : (
-          <>
-            {examCount > 0
-              ? 'Քննագրաֆիկը հրապարակված է և բաց է բոլորին։ Դասացուցակը առանց մուտքի հասանելի է վերևի «Դասացուցակներ» հղումով։'
-              : 'Քննագրաֆիկը կբացվի հրապարակվելուց հետո։ Առանց մուտքի հասանելի է վերևի «Դասացուցակներ» հղումը։'}
-            <Link to={APP_ROUTES.login} className="font-semibold text-brand-600 hover:underline">
-              Մուտք գործել
-            </Link>
-          </>
-        )}
-      </p>
+      {/* Մուտք գործածին այստեղ ոչինչ չի ցուցադրվում (նախկինում՝ «Դասախոսների դասացուցակ» հղումը) */}
+      {!isAuthenticated && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 sm:mt-6 dark:text-slate-400">
+          {examCount > 0
+            ? 'Քննագրաֆիկը հրապարակված է և բաց է բոլորին։ Դասացուցակը առանց մուտքի հասանելի է վերևի «Դասացուցակներ» հղումով։'
+            : 'Քննագրաֆիկը կբացվի հրապարակվելուց հետո։ Առանց մուտքի հասանելի է վերևի «Դասացուցակներ» հղումը։'}
+          <Link to={APP_ROUTES.login} className="font-semibold text-brand-600 hover:underline">
+            Մուտք գործել
+          </Link>
+        </p>
+      )}
     </div>
   )
 }

@@ -99,12 +99,19 @@ describe('Տեղեկատուի խմբային ներմուծում', () => {
     assert.equal(status, 401)
   })
 
-  it('ֆակուլտետի ադմինը ներմուծում է իր ֆակուլտետը և տեսնում արդյունքը ցուցակում', async () => {
+  // 2026-12-14-ից ֆակուլտետի ադմինը տեղեկատուն միայն դիտում է
+  it('ֆակուլտետի ադմինը չի կարող ներմուծել նույնիսկ իր ֆակուլտետը', async () => {
+    const { status } = await importCatalog('finance', 'subject', [{ name: 'Ադմինի առարկա' }], financeToken)
+    assert.equal(status, 403)
+    const catalog = await getCatalog('finance', financeToken)
+    assert.ok(!names(catalog.subjects).includes('Ադմինի առարկա'))
+  })
+
+  it('գլխավոր ադմինը ներմուծում է ֆակուլտետը, և ֆակուլտետի ադմինը տեսնում է արդյունքը', async () => {
     const { status, body } = await importCatalog(
       'finance',
       'subject',
       [{ name: 'Թեստային առարկա' }, { name: '  Երկրորդ առարկա  ' }],
-      financeToken,
     )
     assert.equal(status, 200)
     assert.equal(body.added, 2)
@@ -136,7 +143,7 @@ describe('Տեղեկատուի խմբային ներմուծում', () => {
       { name: '901' },
       { name: '902', floor: '9-րդ հարկ' },
       { name: 'Նոր լաբորատորիա' },
-    ], financeToken)
+    ])
     assert.equal(status, 200)
     assert.equal(body.added, 3)
 
@@ -161,14 +168,13 @@ describe('Տեղեկատուի խմբային ներմուծում', () => {
         { name: 'կրկնվող դասախոս' },
         { name: '  ԿՐԿՆՎՈՂ ԴԱՍԱԽՈՍ  ' },
       ],
-      financeToken,
     )
     assert.equal(status, 200)
     assert.equal(body.added, 1, 'Միայն մեկ նոր անուն պետք է ավելանա')
     assert.equal(body.skipped, 3)
     assert.equal(names(body.catalog.lecturers).filter((name: string) => name === 'Կրկնվող Դասախոս').length, 1)
 
-    const again = await importCatalog('finance', 'lecturer', [{ name: 'կրկնվող դասախոս' }], financeToken)
+    const again = await importCatalog('finance', 'lecturer', [{ name: 'կրկնվող դասախոս' }])
     assert.equal(again.status, 200)
     assert.equal(again.body.added, 0)
     assert.equal(again.body.skipped, 1)
@@ -179,7 +185,6 @@ describe('Տեղեկատուի խմբային ներմուծում', () => {
       'finance',
       'subject',
       [{ name: '' }, { name: '   ', floor: '1-ին հարկ' }, {}, { name: 'Վերջին առարկա' }],
-      financeToken,
     )
     assert.equal(status, 200)
     assert.equal(body.added, 1)
@@ -310,6 +315,6 @@ describe('Ներմուծման ռեժիմները', () => {
       token: financeToken,
       body: { type: 'room', rows: [{ name: 'Գ-1' }], scope: 'all' },
     })
-    assert.equal(denied.status, 400)
+    assert.equal(denied.status, 403)
   })
 })

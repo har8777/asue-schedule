@@ -1,5 +1,6 @@
 import { CalendarPlus, ChevronDown, FileDown, FileSpreadsheet, Printer } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useDropdownAlign } from '../../common/hooks/use-dropdown-align'
 import { Button } from '../../common/components/button.component'
 import { useToast } from '../../common/components/toast.context'
 import { useSettings } from '../../settings/settings.context'
@@ -30,6 +31,8 @@ export const ScheduleExportMenu = ({ schedule, pdfDisabled = false }: ScheduleEx
   const [isOpen, setIsOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  // Հեռախոսում մենյուն չպետք է դուրս գա էկրանից
+  const menuSide = useDropdownAlign(menuRef, isOpen, 256)
   const { faculty, cohort, lessons } = schedule
   const title = `${faculty.name} — ${cohort.name}`
   const hasLessons = lessons.length > 0
@@ -124,7 +127,7 @@ export const ScheduleExportMenu = ({ schedule, pdfDisabled = false }: ScheduleEx
         <ChevronDown className="size-4" />
       </Button>
       {isOpen && hasLessons && (
-        <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div className={`absolute ${menuSide} z-20 mt-2 w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900`}>
           <button
             type="button"
             className={cn(menuItemClass, pdfDisabled && 'cursor-not-allowed opacity-50 hover:bg-transparent dark:hover:bg-transparent')}

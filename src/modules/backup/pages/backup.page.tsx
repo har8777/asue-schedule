@@ -131,7 +131,8 @@ export const BackupPage = () => {
   return (
     <>
       <PageHeader title="Պահուստավորում" description="Պարբերաբար ներբեռնեք պահուստային պատճենը" />
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* grid-cols-1՝ նեղ էկրանում քարտը չի լայնանում կոճակի երկար անվան չափով */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-3 p-5">
           <h2 className="font-bold">Ներբեռնել պատճենը</h2>
           <p className="text-sm text-slate-500">JSON ֆայլ՝ ֆակուլտետներ, բաժիններ, կուրսեր, ուսումնական պլաններ, քննագրաֆիկ, դասեր, տեղեկատու և կարգավորումներ (առանց օգտատերերի գաղտնաբառերի)։</p>
@@ -158,11 +159,13 @@ export const BackupPage = () => {
               համակարգչում վերականգնեք այստեղ, և կայքը կլինի նույնը։ Ֆայլը պահեք ապահով տեղում՝ այն պարունակում է օգտատերերի տվյալները։
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button icon={<Database className="size-4" />} isLoading={isDownloadingDatabase} onClick={downloadDatabase}>
+              {/* Երկար անունները հեռախոսում անցնում են երկրորդ տող՝ էկրանից դուրս չգալով */}
+              <Button className="max-w-full max-sm:h-auto max-sm:min-h-10 max-sm:py-2 max-sm:text-left max-sm:whitespace-normal" icon={<Database className="size-4" />} isLoading={isDownloadingDatabase} onClick={downloadDatabase}>
                 Ներբեռնել ամբողջական պատճենը
               </Button>
               <Button
                 variant="secondary"
+                className="max-w-full max-sm:h-auto max-sm:min-h-10 max-sm:py-2 max-sm:text-left max-sm:whitespace-normal"
                 icon={<Upload className="size-4" />}
                 isLoading={isRestoringDatabase}
                 onClick={() => databaseInputRef.current?.click()}

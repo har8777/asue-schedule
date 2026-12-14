@@ -1,5 +1,6 @@
 import { ChevronDown, FileDown, FileSpreadsheet } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useDropdownAlign } from '../../common/hooks/use-dropdown-align'
 import { Button } from '../../common/components/button.component'
 import { useToast } from '../../common/components/toast.context'
 import { exportElementToPdf } from '../../schedule/services/pdf-export.service'
@@ -15,6 +16,8 @@ export const PlanExportMenu = ({ options }: { options: PlanExportOptions }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  // Հեռախոսում մենյուն չպետք է դուրս գա էկրանից
+  const menuSide = useDropdownAlign(menuRef, isOpen, 240)
 
   useEffect(() => {
     if (!isOpen) return
@@ -50,7 +53,7 @@ export const PlanExportMenu = ({ options }: { options: PlanExportOptions }) => {
         <ChevronDown className="size-4" />
       </Button>
       {isOpen && (
-        <div className="absolute right-0 z-20 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div className={`absolute ${menuSide} z-20 mt-2 w-60 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900`}>
           <button
             type="button"
             className={menuItemClass}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useForm } from 'react-hook-form'
-import { PERMISSIONS } from '../../auth/auth.constants'
+import { PERMISSIONS, USER_ROLES } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { useConfirm } from '../../common/components/confirm.context'
@@ -216,12 +216,14 @@ export const CatalogPage = () => {
   }
 
   const facultyName = faculties.data?.find((item) => item.id === facultyId)?.name ?? ''
+  // Ֆակուլտետի ադմինը տեղեկատուն միայն դիտում է (սերվերն էլ է մերժում)
+  const canEditCatalog = canEditFaculty(facultyId) && user?.role !== USER_ROLES.ADMIN
   const planSubjectCount = planContent?.subjects.length ?? 0
   // Տրամադրված լսարանը ուրիշ ֆակուլտետինն է՝ խմբային ջնջումը չի վերաբերում
   const ownItems = useMemo(() => items.filter((item) => !item.grantedFrom), [items])
   const bulkCount = isPlanView ? planSubjectCount : ownItems.length
   const isFiltered = !isPlanView && filter.trim().length > 0
-  const canBulkDelete = (isPlanView ? can(PERMISSIONS.EDIT_PLAN) : canEditFaculty(facultyId)) && bulkCount > 0
+  const canBulkDelete = (isPlanView ? can(PERMISSIONS.EDIT_PLAN) : canEditCatalog) && bulkCount > 0
 
   const Icon = TYPE_ICONS[type]
 
@@ -237,7 +239,7 @@ export const CatalogPage = () => {
             {!isPlanView &&
           !isStatusView &&
           !staged &&
-          canEditFaculty(facultyId) && (
+          canEditCatalog && (
             <>
               <Button
                 variant="ghost"
@@ -313,7 +315,7 @@ export const CatalogPage = () => {
           </p>
         )}
 
-        {!isPlanView && !isStatusView && !staged && canEditFaculty(facultyId) && (
+        {!isPlanView && !isStatusView && !staged && canEditCatalog && (
           <form onSubmit={handleSubmit(onAdd)} className="flex flex-col gap-2 sm:flex-row" noValidate>
             <TextInput
               placeholder={`Նոր ${CATALOG_TYPE_SINGULAR[type].toLowerCase()}`}
@@ -445,7 +447,7 @@ export const CatalogPage = () => {
                 <Trash2 className="size-4" />
               </button>
             )}
-            {canEditFaculty(facultyId) && !item.grantedFrom && (
+            {canEditCatalog && !item.grantedFrom && (
               <button type="button" onClick={() => onRemove(item)} className="cursor-pointer rounded p-1 text-slate-300 hover:text-red-600" aria-label={`Հեռացնել ${item.name}`}>
                 <Trash2 className="size-4" />
               </button>
