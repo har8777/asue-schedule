@@ -1,4 +1,4 @@
-import { CalendarDays, GraduationCap, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
+import { CalendarDays, GraduationCap, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
@@ -222,17 +222,11 @@ export const AdminLayout = () => {
             {isSidebarHidden ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
             <span className="hidden xl:inline">{isSidebarHidden ? 'Ցույց տալ մենյուն' : 'Թաքցնել մենյուն'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setIsSearchOpen(true)}
-            className="flex h-10 w-full max-w-md cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-400 hover:border-brand-300 dark:border-slate-700 dark:bg-slate-900"
-          >
-            <Search className="size-4" />
-            <span className="flex-1 text-left">Որոնել դաս, դասախոս, լսարան...</span>
-            <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 font-mono text-[10px] font-bold sm:inline dark:border-slate-700 dark:bg-slate-800">
-              Ctrl K
-            </kbd>
-          </button>
+          {/* Որոնման դաշտի փոխարեն՝ համալսարանի լոգոն (որոնումը մնում է Ctrl+K-ով) */}
+          <Link to={APP_ROUTES.admin.dashboard} className="flex min-w-0 items-center" aria-label="Գլխավոր էջ">
+            <img src={`${import.meta.env.BASE_URL}asue-logo.png`} alt="ՀՊՏՀ" className="h-9 w-auto max-w-full object-contain object-left sm:h-10 dark:hidden" />
+            <img src={`${import.meta.env.BASE_URL}asue-logo-dark.png`} alt="ՀՊՏՀ" className="hidden h-9 w-auto max-w-full object-contain object-left sm:h-10 dark:block" />
+          </Link>
         </header>
 
         <main className="flex w-full flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6">

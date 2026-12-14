@@ -3,14 +3,14 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
-import { PERMISSIONS, ROLE_LABELS } from '../../auth/auth.constants'
+import { PERMISSIONS } from '../../auth/auth.constants'
 import { useAuth } from '../../auth/auth.context'
 import { Button } from '../../common/components/button.component'
 import { ErrorState, PageLoader } from '../../common/components/feedback.component'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
 import { FormField, SelectInput } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
-import { Badge, Card, PageHeader } from '../../common/components/page-header.component'
+import { Card, PageHeader } from '../../common/components/page-header.component'
 import { useToast } from '../../common/components/toast.context'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
 import { getErrorMessage } from '../../common/http/http-error'
@@ -194,7 +194,6 @@ export const DashboardPage = () => {
     <>
       <PageHeader
         title={`Բարի գալուստ, ${user?.displayName ?? ''}`}
-        description={user ? <Badge className="mt-1">{ROLE_LABELS[user.role]}</Badge> : null}
       />
 
       {can(PERMISSIONS.PUBLISH) && <PublishBanner faculties={draftFaculties} cohorts={draftCohorts} />}
