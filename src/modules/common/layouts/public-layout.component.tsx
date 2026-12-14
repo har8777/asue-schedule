@@ -1,9 +1,10 @@
 import { CalendarDays, GraduationCap, LayoutDashboard, LogIn } from 'lucide-react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
 import { useSettings } from '../../settings/settings.context'
 import { cn } from '../utils/classnames'
+import { MobileTabBar } from './mobile-tab-bar.component'
 import { ThemeToggle } from './theme-toggle.component'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -18,6 +19,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export const PublicLayout = () => {
   const { isAuthenticated } = useAuth()
   const { settings } = useSettings()
+  const navigate = useNavigate()
 
   return (
     <>
@@ -65,6 +67,12 @@ export const PublicLayout = () => {
       <footer className="print-hidden border-t border-slate-200 py-4 text-center text-xs text-slate-400 dark:border-slate-800">
         {settings.universityName}
       </footer>
+
+      {/* Մուտք գործածի համար ներքևի տողը այստեղ էլ է, որ էջից էջ անցնելիս չկորչի.
+          «Ավելին»-ը տանում է կառավարման մաս՝ մենյուն բաց։ */}
+      {isAuthenticated && (
+        <MobileTabBar onMore={() => navigate(APP_ROUTES.admin.dashboard, { state: { openMenu: true } })} />
+      )}
     </>
   )
 }

@@ -10,6 +10,7 @@ import { localStore, STORAGE_KEYS } from '../storage/local-storage'
 import { useHotkeys } from '../hooks/use-hotkeys'
 import { cn } from '../utils/classnames'
 import { ADMIN_NAVIGATION } from './admin-navigation'
+import { MobileTabBar } from './mobile-tab-bar.component'
 import { ThemeToggle } from './theme-toggle.component'
 
 /**
@@ -164,6 +165,15 @@ export const AdminLayout = () => {
 
   useHotkeys({ 'mod+k': () => setIsSearchOpen((open) => !open) })
   useEffect(() => setIsMenuOpen(false), [location.pathname])
+  // Հանրային էջի ներքևի տողի «Ավելին»-ը բերում է այստեղ՝ մենյուն բաց։ Նշանը
+  // անմիջապես հանվում է, որ էջը թարմացնելիս մենյուն նորից չբացվի։
+  const navigate = useNavigate()
+  useEffect(() => {
+    if ((location.state as { openMenu?: boolean } | null)?.openMenu) {
+      setIsMenuOpen(true)
+      navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [location.state, location.pathname, navigate])
 
   return (
     <AdminHeaderContext.Provider value={headerValue}>
@@ -228,6 +238,7 @@ export const AdminLayout = () => {
         <main className="flex w-full flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6">
           <Outlet />
         </main>
+        <MobileTabBar onMore={() => setIsMenuOpen(true)} />
       </div>
 
         <SearchPalette isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />

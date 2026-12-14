@@ -113,7 +113,7 @@ export const FreeRoomsPage = () => {
       </div>
 
       {selectedRoom && (
-        <Card className="fixed inset-x-3 bottom-3 z-30 p-4 shadow-2xl sm:right-6 sm:left-auto sm:w-96">
+        <Card className="above-tabbar fixed inset-x-3 bottom-3 z-30 p-4 shadow-2xl sm:right-6 sm:left-auto sm:w-96">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="font-bold">Լսարան {selectedRoom.name}</h3>
             <button type="button" onClick={() => setSelectedRoom(null)} className="cursor-pointer text-sm text-slate-400 hover:text-slate-700">
