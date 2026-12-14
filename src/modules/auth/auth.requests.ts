@@ -7,7 +7,7 @@ export const authRequests = {
 
   me: async (): Promise<AuthUser> => (await httpClient.get<AuthUser>('/auth/me')).data,
 
-  changePassword: async (payload: ChangePasswordPayload): Promise<void> => {
-    await httpClient.post('/auth/change-password', payload)
-  },
+  /** Գաղտնաբառը փոխելուց հետո հին token-ները չեն գործում. սերվերը տալիս է նորը։ */
+  changePassword: async (payload: ChangePasswordPayload): Promise<{ token?: string; expiresAt?: string } | undefined> =>
+    (await httpClient.post<{ token?: string; expiresAt?: string } | undefined>('/auth/change-password', payload)).data,
 }

@@ -223,6 +223,8 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     .use(createBackupController(backupService, databaseCopyService, guards))
 
   const staticFiles = new StaticFiles(config.clientDistDir)
+  // Կառուցված կայքի ֆայլերը սեղմվում են ֆոնում, որ առաջին այցելուն էլ սպասի քիչ
+  staticFiles.warmUp()
   const server = createHttpServer({
     router,
     apiPrefix: config.apiPrefix,
@@ -232,6 +234,12 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     isProduction: config.isProduction,
     isDevelopment: config.isDevelopment,
     trustProxy: config.trustProxy,
+    canSendLargeBody: (req) => {
+      const header = req.headers.authorization
+      if (!header?.startsWith('Bearer ')) return false
+      const token = header.slice(7).trim()
+      return token !== '' && authService.resolveUser(token) !== null
+    },
   })
 
   return { server, db, staticFiles }

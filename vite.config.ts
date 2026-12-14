@@ -3,7 +3,11 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-/** Հանրային API հարցումներ, որոնք պահվում են քեշում՝ offline դիտման համար։ */
+/**
+ * Հանրային API հարցումներ, որոնք պահվում են քեշում՝ offline դիտման համար։
+ * Քեշվում են միայն առանց մուտքի (Authorization չունեցող) հարցումները, որ
+ * ադմինի տեսած սևագրերն ու ներքին տվյալները չմնան ընդհանուր համակարգչի քեշում։
+ */
 const PUBLIC_API_PATTERN = /\/api\/v1\/(faculties|cohorts\/[^/]+\/schedule|settings|catalog\/lecturers|reports\/lecturer-schedule)/
 
 export default defineConfig(({ mode }) => {
@@ -40,14 +44,20 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          // 512px պատկերակները պետք են միայն տեղադրման պահին. offline քեշում ավելորդ ~400 ԿԲ են
+          globIgnores: ['**/pwa-512x512.png', '**/maskable-512x512.png'],
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              urlPattern: ({ url, request }) => request.method === 'GET' && PUBLIC_API_PATTERN.test(url.pathname),
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                !request.headers.has('Authorization') &&
+                PUBLIC_API_PATTERN.test(url.pathname),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'public-api',
+                // Նոր անուն. հին «public-api» քեշը (կարող էր պարունակել մուտքով տվյալներ) ջնջվում է main.tsx-ում
+                cacheName: 'public-api-v2',
                 networkTimeoutSeconds: 5,
                 expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 14 },
                 cacheableResponse: { statuses: [0, 200] },

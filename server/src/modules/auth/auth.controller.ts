@@ -14,7 +14,8 @@ export const createAuthController = (authService: AuthService, guards: AuthGuard
     .get('/me', guards.authenticate, (ctx) => requireUser(ctx))
     .post('/change-password', guards.authenticate, async (ctx) => {
       const body = asRecord(ctx.body)
-      await authService.changePassword(
+      // Պատասխանում՝ նոր token (մնացած սեսիաները փակվում են)
+      return authService.changePassword(
         requireUser(ctx).id,
         requireString(body.currentPassword, 'Ընթացիկ գաղտնաբառ', { max: 200 }),
         requireString(body.newPassword, 'Նոր գաղտնաբառ', { max: 200 }),

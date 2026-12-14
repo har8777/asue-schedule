@@ -10,6 +10,7 @@ import { localStore, STORAGE_KEYS } from '../storage/local-storage'
 import { useHotkeys } from '../hooks/use-hotkeys'
 import { cn } from '../utils/classnames'
 import { ADMIN_NAVIGATION } from './admin-navigation'
+import { MobileTabBar } from './mobile-tab-bar.component'
 import { ThemeToggle } from './theme-toggle.component'
 
 /**
@@ -164,6 +165,15 @@ export const AdminLayout = () => {
 
   useHotkeys({ 'mod+k': () => setIsSearchOpen((open) => !open) })
   useEffect(() => setIsMenuOpen(false), [location.pathname])
+  // Հանրային էջի ներքևի տողի «Ավելին»-ը բերում է այստեղ՝ մենյուն բաց։ Նշանը
+  // անմիջապես հանվում է, որ էջը թարմացնելիս մենյուն նորից չբացվի։
+  const navigate = useNavigate()
+  useEffect(() => {
+    if ((location.state as { openMenu?: boolean } | null)?.openMenu) {
+      setIsMenuOpen(true)
+      navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [location.state, location.pathname, navigate])
 
   return (
     <AdminHeaderContext.Provider value={headerValue}>
@@ -177,11 +187,11 @@ export const AdminLayout = () => {
         {isMenuOpen && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-slate-900/60" onClick={() => setIsMenuOpen(false)} aria-hidden />
-            <aside className="animate-sheet-in absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl dark:bg-slate-900">
+            <aside className="animate-sheet-in safe-top absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl dark:bg-slate-900">
               <button
                 type="button"
                 onClick={() => setIsMenuOpen(false)}
-                className="absolute top-4 right-3 cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-3 cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 aria-label="Փակել մենյուն"
               >
                 <X className="size-5" />
@@ -192,7 +202,7 @@ export const AdminLayout = () => {
         )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="print-hidden sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/90">
+        <header className="print-hidden h-header safe-top sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:px-6 dark:border-slate-800 dark:bg-slate-950/90">
           <button
             type="button"
             onClick={() => setIsMenuOpen(true)}
@@ -228,6 +238,7 @@ export const AdminLayout = () => {
         <main className="flex w-full flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6">
           <Outlet />
         </main>
+        <MobileTabBar onMore={() => setIsMenuOpen(true)} />
       </div>
 
         <SearchPalette isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />

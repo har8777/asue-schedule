@@ -1,9 +1,10 @@
 import { CalendarDays, GraduationCap, LayoutDashboard, LogIn } from 'lucide-react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
 import { useAuth } from '../../auth/auth.context'
 import { useSettings } from '../../settings/settings.context'
 import { cn } from '../utils/classnames'
+import { MobileTabBar } from './mobile-tab-bar.component'
 import { ThemeToggle } from './theme-toggle.component'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -18,10 +19,11 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export const PublicLayout = () => {
   const { isAuthenticated } = useAuth()
   const { settings } = useSettings()
+  const navigate = useNavigate()
 
   return (
     <>
-      <header className="print-hidden sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
+      <header className="print-hidden safe-top sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-6">
           {/* Մուտք գործածին լոգոն տանում է իր վահանակ, հյուրին՝ գլխավոր էջ։ */}
           <Link
@@ -63,8 +65,14 @@ export const PublicLayout = () => {
       </main>
 
       <footer className="print-hidden border-t border-slate-200 py-4 text-center text-xs text-slate-400 dark:border-slate-800">
-        {settings.universityName} • {settings.semesterLabel || 'Ակադեմիական դասացուցակ'}
+        {settings.universityName}
       </footer>
+
+      {/* Մուտք գործածի համար ներքևի տողը այստեղ էլ է, որ էջից էջ անցնելիս չկորչի.
+          «Ավելին»-ը տանում է կառավարման մաս՝ մենյուն բաց։ */}
+      {isAuthenticated && (
+        <MobileTabBar onMore={() => navigate(APP_ROUTES.admin.dashboard, { state: { openMenu: true } })} />
+      )}
     </>
   )
 }

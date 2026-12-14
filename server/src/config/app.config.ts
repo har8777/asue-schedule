@@ -11,10 +11,26 @@ const readList = (value: string | undefined): string[] =>
     .map((item) => item.trim())
     .filter(Boolean)
 
+const isProduction = process.env.NODE_ENV === 'production'
+
+/**
+ * Թույլատրելի CORS հասցեները։ Production-ում «*»-ը թույլ է տալիս **ցանկացած**
+ * կայքից API հարցումներ կատարել, ուստի այն անտեսվում է և մատյանում նախազգուշացում
+ * է տպվում։ Առանձին frontend-ի դեպքում նշեք կոնկրետ հասցեներ CORS_ORIGINS-ով։
+ */
+const corsOrigins = (() => {
+  const origins = readList(process.env.CORS_ORIGINS)
+  if (isProduction && origins.includes('*')) {
+    console.warn('[Config] CORS_ORIGINS-ում «*»-ը production-ում անթույլատրելի է և անտեսվում է։ Նշեք կոնկրետ հասցեներ։')
+    return origins.filter((origin) => origin !== '*')
+  }
+  return origins
+})()
+
 export const APP_CONFIG = {
   port: readNumber(process.env.PORT, 4000),
   host: process.env.HOST ?? '0.0.0.0',
-  isProduction: process.env.NODE_ENV === 'production',
+  isProduction,
   /** Սխալի մանրամասները հաճախորդին ուղարկվում են միայն այս ռեժիմում։ */
   isDevelopment: process.env.NODE_ENV === 'development',
   /** true, եթե սերվերը աշխատում է reverse proxy-ի (nginx) հետևում և պետք է վստահել X-Forwarded-For-ին։ */
@@ -22,7 +38,7 @@ export const APP_CONFIG = {
   databaseFile: resolve(process.env.DATABASE_FILE ?? './data/schedule.db'),
   jwtSecret: process.env.JWT_SECRET ?? '',
   jwtTtlSeconds: readNumber(process.env.JWT_TTL_SECONDS, 60 * 60 * 12),
-  corsOrigins: readList(process.env.CORS_ORIGINS),
+  corsOrigins,
   clientDistDir: resolve(process.env.CLIENT_DIST_DIR ?? '../dist'),
   apiPrefix: '/api/v1',
   maxBodyBytes: 20 * 1024 * 1024,

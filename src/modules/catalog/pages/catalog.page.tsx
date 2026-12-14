@@ -23,6 +23,7 @@ import { curriculumRequests } from '../../curriculum/curriculum.requests'
 import { semesterName, type PlanSemester } from '../../curriculum/curriculum.constants'
 import { useSettings } from '../../settings/settings.context'
 import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
+import { DownloadAllSchedulesButton } from '../../schedule/components/download-all-schedules-button.component'
 import { sortCohorts } from '../../schedule/schedule.utils'
 import { catalogRequests } from '../catalog.requests'
 import { CATALOG_TYPE_LABELS, CATALOG_TYPE_SINGULAR, EMPTY_CATALOG, type CatalogItem, type CatalogType } from '../catalog.types'
@@ -230,7 +231,10 @@ export const CatalogPage = () => {
         title="Տեղեկատու"
         description="Առարկաներ, դասախոսներ և լսարաններ, որոնք առաջարկվում են դաս լրացնելիս"
         actions={
-          !isPlanView &&
+          <>
+            {/* «Դասացուցակ» էջից տեղափոխված. բոլոր խմբագրելի ֆակուլտետները՝ մեկ ֆայլով */}
+            <DownloadAllSchedulesButton faculties={faculties.data?.filter((faculty) => canEditFaculty(faculty.id)) ?? []} />
+            {!isPlanView &&
           !isStatusView &&
           !staged &&
           canEditFaculty(facultyId) && (
@@ -260,7 +264,8 @@ export const CatalogPage = () => {
                 onChange={(event) => event.target.files?.[0] && void onPickImportFile(event.target.files[0])}
               />
             </>
-          )
+          )}
+          </>
         }
       />
 

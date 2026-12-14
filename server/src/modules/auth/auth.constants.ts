@@ -68,6 +68,12 @@ export const PERMISSION_VALUES: Permission[] = Object.values(PERMISSIONS)
 export const AUTH_CONSTANTS = {
   LOGIN_ATTEMPTS_LIMIT: 10,
   LOGIN_WINDOW_MS: 15 * 60 * 1000,
+  /**
+   * Մեկ IP-ից անհաջող մուտքերի սահմանը՝ անկախ մուտքանունից։ Առանց դրա մեկ
+   * հասցեից կարելի էր փորձել անվերջ տարբեր մուտքանուններ (և ծանրաբեռնել
+   * սերվերը գաղտնաբառի հեշավորմամբ)։
+   */
+  LOGIN_IP_FAILURES_LIMIT: 50,
   MIN_PASSWORD_LENGTH: 8,
   SETTINGS_SECRET_KEY: 'jwt_secret',
 } as const

@@ -42,13 +42,25 @@ const toLesson = (row: LessonRow): Lesson => ({
   updatedBy: row.updated_by,
 })
 
-const findStreamName = (rawSettings: string, streamId: string): string => {
-  try {
-    const settings = JSON.parse(rawSettings) as CohortSettings
-    return settings.streams?.find((stream) => stream.id === streamId)?.name ?? streamId
-  } catch {
-    return streamId
+const findStreamName = (rawSettings: string, streamId: string, cache?: Map<string, CohortSettings | null>): string => {
+  let settings: CohortSettings | null | undefined
+  if (cache) {
+    if (!cache.has(rawSettings)) {
+      try {
+        cache.set(rawSettings, JSON.parse(rawSettings) as CohortSettings)
+      } catch {
+        cache.set(rawSettings, null)
+      }
+    }
+    settings = cache.get(rawSettings)
+  } else {
+    try {
+      settings = JSON.parse(rawSettings) as CohortSettings
+    } catch {
+      settings = null
+    }
   }
+  return settings?.streams?.find((stream) => stream.id === streamId)?.name ?? streamId
 }
 
 const CONTEXT_SELECT = `
@@ -100,6 +112,9 @@ export class LessonsRepository {
       params.push(filter.slot)
     }
     const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : ''
+    // Նույն կուրսի settings JSON-ը կրկնվում է յուրաքանչյուր դասի տողում. այն
+    // վերլուծվում է մեկ անգամ մեկ կուրսի համար, ոչ թե ամեն տողում։
+    const settingsCache = new Map<string, CohortSettings | null>()
     return this.db.all<LessonContextRow>(`${CONTEXT_SELECT}${where}`, ...params).map((row) => ({
       ...toLesson(row),
       facultyId: row.faculty_id,
@@ -107,7 +122,7 @@ export class LessonsRepository {
       facultyShortName: row.faculty_short_name,
       building: row.building,
       cohortName: row.cohort_name,
-      streamName: findStreamName(row.cohort_settings, row.stream_id),
+      streamName: findStreamName(row.cohort_settings, row.stream_id, settingsCache),
     }))
   }
 

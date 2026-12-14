@@ -22,6 +22,8 @@ interface AuthContextValue {
   /** Արդյոք օգտատերը կարող է խմբագրել տվյալ ֆակուլտետի դասացուցակը։ */
   canEditFaculty: (facultyId: string | null | undefined) => boolean
   login: (payload: LoginPayload) => Promise<AuthUser>
+  /** Փոխում է միայն token-ը (օր.՝ գաղտնաբառը փոխելուց հետո), օգտատերը մնում է մուտք գործած։ */
+  replaceToken: (token: string, expiresAt: string) => void
   logout: () => void
 }
 
@@ -73,6 +75,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return nextSession.user
   }, [])
 
+  const replaceToken = useCallback((token: string, expiresAt: string) => {
+    const current = sessionRef.current
+    if (!current) return
+    const next = { ...current, token, expiresAt }
+    authStorage.write(next)
+    sessionRef.current = next
+    setSession(next)
+  }, [])
+
   const value = useMemo<AuthContextValue>(() => {
     const user = session?.user ?? null
     const hasRole = (...roles: UserRole[]) => Boolean(user && roles.includes(user.role))
@@ -94,9 +105,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               user.facultyId === facultyId),
         ),
       login,
+      replaceToken,
       logout,
     }
-  }, [session, isInitializing, login, logout])
+  }, [session, isInitializing, login, replaceToken, logout])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

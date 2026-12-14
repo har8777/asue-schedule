@@ -47,6 +47,27 @@
   min-height: 100dvh;
 }
 
+/*
+ * iPhone-ի Գլխավոր էկրանի հավելվածում էջը զբաղեցնում է ամբողջ էկրանը, նաև ժամի և
+ * մարտկոցի տողի հետևի մասը (viewport-fit=cover), իսկ iOS-ը այդ տողը նկարում է
+ * վրայից։ Առանց այս լցոնման կայքի վերևի տողը (լոգո, մենյու, որոնում) մնում էր
+ * դրա տակ և չէր երևում։ env(safe-area-inset-top)-ը հենց այդ տողի բարձրությունն է.
+ * համակարգչում, Android-ում և սովորական Safari-ում այն 0 է, և ոչինչ չի փոխվում։
+ */
+@utility safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Հեռախոսի ներքևի տողի (MobileTabBar) բարձրությունը՝ գումարած iPhone-ի ներքևի գծի մասը։ */
+@utility h-tabbar {
+  height: calc(4rem + env(safe-area-inset-bottom));
+}
+
+/* Ադմինի վերևի տողի բարձրությունը (h-14)՝ գումարած ժամի տողի տակի մասը։ */
+@utility h-header {
+  height: calc(3.5rem + env(safe-area-inset-top));
+}
+
 @layer utilities {
   .scrollbar-thin {
     scrollbar-width: thin;
@@ -117,5 +138,16 @@
   .print-table-wrapper * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+}
+
+/*
+ * Ներքևում ամրացված պատուհանները (ծանուցումներ, «Ազատ լսարաններ»-ի լսարանի
+ * քարտը) բարձրանում են հեռախոսի ներքևի տողից վեր, երբ այդ տողը կա էջում։
+ * Կանոնը շերտից դուրս է, որ հաղթի bottom-3/bottom-4 դասերին։
+ */
+@media (width < 64rem) {
+  body:has(.mobile-tabbar) .above-tabbar {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
   }
 }
