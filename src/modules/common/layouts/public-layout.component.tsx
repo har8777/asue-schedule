@@ -63,7 +63,7 @@ export const PublicLayout = () => {
       </main>
 
       <footer className="print-hidden border-t border-slate-200 py-4 text-center text-xs text-slate-400 dark:border-slate-800">
-        {settings.universityName} • {settings.semesterLabel || 'Ակադեմիական դասացուցակ'}
+        {settings.universityName}
       </footer>
     </>
   )
