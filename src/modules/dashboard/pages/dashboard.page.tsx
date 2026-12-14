@@ -21,16 +21,14 @@ import { useFaculties } from '../../faculties/hooks/use-faculties'
 import { PublishBanner } from '../../faculties/components/publish-banner.component'
 import { CohortOrderModal } from '../../schedule/components/cohort-order-modal.component'
 import { scheduleRequests } from '../../schedule/schedule.requests'
-import {
-  downloadAllFacultiesExcel,
-  downloadFacultyExcel,
-  type BulkExcelResult,
-} from '../../schedule/services/bulk-excel.service'
+import { downloadFacultyExcel } from '../../schedule/services/bulk-excel.service'
+import { notifyBulkExcelResult } from '../../schedule/components/download-all-schedules-button.component'
 import { useSettings } from '../../settings/settings.context'
 import { groupCohorts } from '../../faculties/faculties.utils'
 
+// Հեռախոսում երկու քարտը կողք կողքի են, ուստի պատկերակը տեքստի վերևում է
 const quickLinkClass =
-  'flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-semibold shadow-sm transition-colors hover:border-brand-300 dark:border-slate-800 dark:bg-slate-900'
+  'flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-semibold shadow-sm transition-colors hover:border-brand-300 max-sm:flex-col max-sm:items-start max-sm:gap-2 max-sm:p-3 dark:border-slate-800 dark:bg-slate-900'
 
 const NewCohortModal = ({
   faculty,
@@ -130,8 +128,6 @@ export const DashboardPage = () => {
   const [orderFaculty, setOrderFaculty] = useState<FacultyWithCohorts | null>(null)
   const [publishingId, setPublishingId] = useState('')
   const [exportingFacultyId, setExportingFacultyId] = useState('')
-  const [isExportingAll, setIsExportingAll] = useState(false)
-  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
   const editable = data?.filter((faculty) => canEditFaculty(faculty.id)) ?? []
   // Անունները պետք են՝ ազդանշանի մեջ հստակ երևա, թե ո՞ր կուրսն է չհրապարակված
   const draftCohorts = editable.flatMap((faculty) =>
@@ -185,47 +181,16 @@ export const DashboardPage = () => {
     }
   }
 
-  /** Ընդհանուր հաղորդագրություններ զանգվածային Excel արտահանման արդյունքի համար։ */
-  const notifyBulkExcelResult = (result: BulkExcelResult, successPrefix: string) => {
-    if (result.failed > 0) {
-      const reason = result.firstError ? ` (${result.firstError})` : ''
-      toast.error(`${result.failed} կուրսի դասացուցակը չհաջողվեց ներբեռնել${reason}։`)
-    }
-    if (result.sheets > 0) {
-      toast.success(`${successPrefix} ${result.sheets} թերթ։`)
-    } else if (result.failed === 0) {
-      toast.info('Դասեր դեռ չկան՝ արտահանելու համար։')
-    }
-  }
-
   /** Մեկ ֆակուլտետի բոլոր կուրսերի դասացուցակները՝ մեկ Excel ֆայլով։ */
   const exportFacultyExcel = async (faculty: FacultyWithCohorts) => {
     setExportingFacultyId(faculty.id)
     try {
       const result = await downloadFacultyExcel(faculty.id, { settings })
-      notifyBulkExcelResult(result, `«${faculty.name}» ֆակուլտետի դասացուցակները ներբեռնվեցին՝`)
+      notifyBulkExcelResult(toast, result, `«${faculty.name}» ֆակուլտետի դասացուցակները ներբեռնվեցին՝`)
     } catch (exportError) {
       toast.error(getErrorMessage(exportError, 'Excel ֆայլը ստեղծել չհաջողվեց։'))
     } finally {
       setExportingFacultyId('')
-    }
-  }
-
-  /** Վահանակում երևացող բոլոր ֆակուլտետների դասացուցակները՝ մեկ Excel ֆայլով։ */
-  const exportAllFacultiesExcel = async () => {
-    setIsExportingAll(true)
-    setExportProgress(null)
-    try {
-      const result = await downloadAllFacultiesExcel(editable, {
-        settings,
-        onProgress: (done, total) => setExportProgress({ done, total }),
-      })
-      notifyBulkExcelResult(result, 'Ամբողջ դասացուցակը ներբեռնվեց՝')
-    } catch (exportError) {
-      toast.error(getErrorMessage(exportError, 'Excel ֆայլը ստեղծել չհաջողվեց։'))
-    } finally {
-      setIsExportingAll(false)
-      setExportProgress(null)
     }
   }
 
@@ -234,27 +199,10 @@ export const DashboardPage = () => {
       <PageHeader
         title={`Բարի գալուստ, ${user?.displayName ?? ''}`}
         description={user ? <Badge className="mt-1">{ROLE_LABELS[user.role]}</Badge> : null}
-        actions={
-          <Button
-            variant="secondary"
-            // Նեղ հեռախոսում երկար անվանումը տեղափոխվում է հաջորդ տող
-            className="max-sm:h-auto max-sm:min-h-10 max-sm:shrink max-sm:py-2 max-sm:text-left max-sm:whitespace-normal"
-            icon={<FileSpreadsheet className="size-4 shrink-0" />}
-            isLoading={isExportingAll}
-            disabled={editable.length === 0 || exportingFacultyId !== ''}
-            onClick={exportAllFacultiesExcel}
-            title={editable.length === 0 ? 'Արտահանելու ֆակուլտետներ չկան' : undefined}
-          >
-            {isExportingAll
-              ? exportProgress && exportProgress.total > 0
-                ? `Ներբեռնվում է… (${exportProgress.done}/${exportProgress.total})`
-                : 'Ներբեռնվում է…'
-              : 'Ներբեռնել ամբողջ դասացուցակը (Excel)'}
-          </Button>
-        }
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+      {/* Հեռախոսում էլ երկուսը կողք կողքի են */}
+      <div className="mb-6 grid grid-cols-2 gap-3">
         <Link to={APP_ROUTES.admin.conflicts} className={quickLinkClass}>
           <span className="flex size-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
             <TriangleAlert className="size-5" />
@@ -308,7 +256,7 @@ export const DashboardPage = () => {
                 size="sm"
                 icon={<FileSpreadsheet className="size-4" />}
                 isLoading={exportingFacultyId === faculty.id}
-                disabled={isExportingAll || (exportingFacultyId !== '' && exportingFacultyId !== faculty.id)}
+                disabled={exportingFacultyId !== '' && exportingFacultyId !== faculty.id}
                 onClick={() => exportFacultyExcel(faculty)}
                 title="Ներբեռնել ֆակուլտետի դասացուցակները"
               >
@@ -352,7 +300,8 @@ export const DashboardPage = () => {
                   )}
                 </div>
               )}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {/* Կուրսերը երկու սյունակով՝ հեռախոսում էլ */}
+            <div className="grid grid-cols-2 gap-2">
               {group.cohorts.map((cohort) => (
                 <div key={cohort.id} className="flex flex-col gap-1">
                   <Link
@@ -366,7 +315,8 @@ export const DashboardPage = () => {
                           : 'border-slate-200 dark:border-slate-700',
                     )}
                   >
-                    <span className="truncate">{cohort.name}</span>
+                    {/* Նեղ սյունակում երկար անունը տեղափոխվում է հաջորդ տող՝ չկտրվելով */}
+                    <span className="min-w-0 max-sm:break-words sm:truncate">{cohort.name}</span>
                     {!cohort.isPublished && <EyeOff className="size-4 shrink-0 text-amber-600" />}
                     <Pencil className="size-4 shrink-0 text-slate-400" />
                   </Link>
