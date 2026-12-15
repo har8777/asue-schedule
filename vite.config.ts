@@ -71,7 +71,11 @@ export default defineConfig(({ mode }) => {
     ],
 
     server: {
-      host: true,
+      // Մշակման սերվերը (npm run dev) բացվում է միայն այս համակարգչում. ցանցին բաց
+      // Vite dev սերվերը հարձակման թիրախ է (CVE-2026-140097)։ Հեռախոսից փորձարկելու
+      // համար ժամանակավոր դրեք VITE_DEV_HOST=true (.env.local), հետո հանեք։
+      // Աշխատող կայքը (npm start) Vite-ով չի մատուցվում, սա նրա վրա չի ազդում։
+      host: env.VITE_DEV_HOST === 'true' ? true : 'localhost',
       port: 5173,
       // Մշակման ժամանակ API հարցումները ուղարկվում են տեղային սերվերին (server/ թղթապանակ)
       proxy: {
