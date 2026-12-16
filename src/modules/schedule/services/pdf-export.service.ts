@@ -23,11 +23,15 @@ export const exportElementToPdf = async (elementId: string, fileName: string): P
    */
   const printHidden = Array.from(element.querySelectorAll<HTMLElement>('.print-hidden'))
   const table = element.querySelector('table')
+  // Հեռախոսում աղյուսակն ունի նվազագույն լայնություն (կողք սահելու համար). PDF-ը
+  // պետք է նույնը լինի ցանկացած սարքից, ուստի նկարելիս այն անջատվում է
+  const originalTableMinWidth = table?.style.minWidth ?? ''
   const originalStyle = element.getAttribute('style') ?? ''
   const isDark = document.documentElement.classList.contains('dark')
 
   try {
     if (isDark) document.documentElement.classList.remove('dark')
+    if (table) table.style.minWidth = '0px'
     const width = Math.max(table?.scrollWidth ?? 0, MIN_CAPTURE_WIDTH)
     element.style.display = 'block'
     element.style.width = `${width + 32}px`
@@ -53,6 +57,7 @@ export const exportElementToPdf = async (elementId: string, fileName: string): P
     pdf.save(`${toFileName(fileName)}.pdf`)
   } finally {
     element.setAttribute('style', originalStyle)
+    if (table) table.style.minWidth = originalTableMinWidth
     scrollContainers.forEach((container) => (container.style.overflow = ''))
     printOnly.forEach((node) => (node.style.display = ''))
     printHidden.forEach((node) => (node.style.display = ''))

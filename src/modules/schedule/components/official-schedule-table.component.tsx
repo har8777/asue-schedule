@@ -1,4 +1,5 @@
-import { Fragment, useMemo } from 'react'
+import { MoveHorizontal } from 'lucide-react'
+import { Fragment, useMemo, type CSSProperties } from 'react'
 import { useSettings } from '../../settings/settings.context'
 import { AsueLetterhead } from './asue-letterhead.component'
 import { ScheduleSignatures } from './schedule-signatures.component'
@@ -28,7 +29,8 @@ interface OfficialScheduleTableProps {
   onCellClick?: (key: LessonKey, lesson: Lesson | undefined) => void
 }
 
-const cell = 'border border-slate-400 px-1 py-0.5 align-middle dark:border-slate-500'
+// break-words. երկար բառը (օր.՝ ազգանուն) չի դուրս գալիս հարևան վանդակ
+const cell = 'border border-slate-400 px-1 py-0.5 align-middle break-words dark:border-slate-500'
 const head =
   'overflow-hidden border border-slate-400 px-0.5 py-1 text-center align-middle text-[9px] leading-tight font-bold break-words dark:border-slate-500'
 /** Դատարկ վանդակի ֆոնը (նշանակված դասը՝ սպիտակ)։ */
@@ -50,6 +52,14 @@ const SLOT_SHARE = 0.12
 const SUBJECT_SHARE = 0.42
 const LECTURER_SHARE = 0.3
 const ROOM_SHARE = 0.16
+
+/**
+ * Նեղ էկրանին (հեռախոս, պլանշետ) աղյուսակը չի սեղմվում էկրանի լայնությամբ.
+ * ամեն հոսք ստանում է առնվազն այսքան պիքսել, իսկ մնացածը նայվում է կողք
+ * սահեցնելով։ Համակարգչում, տպելիս և PDF-ում ձևը նույնն է (տե՛ս index.css)։
+ */
+const MIN_STREAM_WIDTH_PX = 300
+const MIN_DAY_COLUMN_PX = 28
 
 /**
  * Պաշտոնական դասացուցակ՝ թղթային ձևաչափով. վերնագիր, հաստատման դաշտ, օրերը
@@ -85,7 +95,16 @@ export const OfficialScheduleTable = ({
     <div className="flex flex-col gap-3 overflow-x-auto text-slate-900 dark:text-slate-100">
       <AsueLetterhead subtitle={subtitle} />
 
-      <div className="print-table-wrapper overflow-x-auto">
+      {streams.length > 1 && (
+        <p className="print-hidden mb-1 flex items-center gap-1 text-[11px] text-slate-500 lg:hidden">
+          <MoveHorizontal className="size-3.5" aria-hidden="true" />
+          Մյուս հոսքերը տեսնելու համար աղյուսակը սահեցրեք կողք
+        </p>
+      )}
+      <div
+        className="print-table-wrapper official-table-scroll overflow-x-auto overscroll-x-contain"
+        style={{ '--official-table-min': `${MIN_DAY_COLUMN_PX + streams.length * MIN_STREAM_WIDTH_PX}px` } as CSSProperties}
+      >
         <table className="w-full table-fixed border-collapse text-[10px]">
           <colgroup>
             <col style={{ width: `${DAY_COLUMN_WIDTH}%` }} />
