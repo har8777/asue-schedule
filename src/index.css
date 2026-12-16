@@ -5,17 +5,43 @@
 
 @theme {
   --font-sans: 'Noto Sans Armenian', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  /* ՀՊՏՀ-ի լոգոյի գույնը՝ #82181A (նախկին #7b3e31) */
-  --color-brand-50: #fbf0f0;
-  --color-brand-100: #f6dcdc;
-  --color-brand-200: #ecb9ba;
-  --color-brand-300: #dd8b8d;
-  --color-brand-400: #c85a5d;
-  --color-brand-500: #a83235;
-  --color-brand-600: #82181a;
-  --color-brand-700: #6b1315;
-  --color-brand-800: #571012;
-  --color-brand-900: #430c0e;
+  /*
+   * Կայքի հիմնական գույնը՝ մուգ կապույտ #1E3A5F (brand-600)։ Կարմիրը մնում է
+   * լոգոյում և «վտանգի» իմաստով (սխալ, բախում, ջնջել՝ Tailwind-ի red-*)։
+   * Նախկինում՝ ՀՊՏՀ-ի բորդո #82181A։ Պաշտոնական փաստաթղթերի վերնագրերը
+   * (#800000) թղթային ձևի մաս են և այս գունապնակից կախված չեն։
+   */
+  /* Բաց երանգները մի փոքր ավելի «կապույտ» են, քան slate-ի մոխրագույնը, որ ընտրվածը տարբերվի */
+  --color-brand-50: #eaf1fb;
+  --color-brand-100: #d5e3f6;
+  --color-brand-200: #adc8ec;
+  --color-brand-300: #7ea6dc;
+  --color-brand-400: #5283c3;
+  --color-brand-500: #31619d;
+  --color-brand-600: #1e3a5f;
+  --color-brand-700: #182f4e;
+  --color-brand-800: #13253e;
+  --color-brand-900: #0e1b2e;
+  --color-brand-950: #08111e;
+}
+
+/*
+ * Մութ թեմայում մուգ կապույտը (#1E3A5F) մուգ ֆոնի վրա գրեթե չի երևում.
+ * կոճակների, ընտրված մենյուի և հղումների երանգները այստեղ ավելի բաց են։
+ * Թույլ ֆոներն էլ (800…950) մի փոքր բաց են, որ ընտրվածը երևա։
+ */
+@layer base {
+  .dark {
+    --color-brand-300: #8db4e6;
+    --color-brand-400: #6b9be0;
+    --color-brand-500: #4f86cf;
+    --color-brand-600: #3a70b3;
+    --color-brand-700: #2f5f99;
+    /* Մուգ ֆոնի վրայի թույլ ընդգծումները (bg-brand-900/40 և այլն) */
+    --color-brand-800: #1d3f6e;
+    --color-brand-900: #1a3a66;
+    --color-brand-950: #132c50;
+  }
 }
 
 @layer base {

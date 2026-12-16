@@ -8,6 +8,12 @@ import { buildDocumentSubtitle, buildOfficialSheet, formatSheetDay } from '../sc
 import { lessonKeyId } from '../schedule.utils'
 import type { Cohort, Lesson, LessonKey } from '../schedule.types'
 
+/**
+ * Պաշտոնական դասացուցակի վերնագրերի գույնը՝ թղթային ձևի բորդոն։ Ֆիքսված է,
+ * որ կայքի հիմնական գույնը (brand) փոխելիս փաստաթուղթը (էկրան, PDF, տպում) չփոխվի։
+ */
+const OFFICIAL_HEAD = 'bg-[#82181a] text-white'
+
 interface OfficialScheduleTableProps {
   cohort: Cohort
   lessons: Map<string, Lesson>
@@ -94,11 +100,11 @@ export const OfficialScheduleTable = ({
           </colgroup>
           <thead>
             <tr>
-              <th rowSpan={2} className={cn(head, 'bg-brand-600 text-white')}>
+              <th rowSpan={2} className={cn(head, OFFICIAL_HEAD)}>
                 Օր
               </th>
               {streams.map((stream) => (
-                <th key={stream.id} colSpan={4} className={cn(head, 'bg-brand-600 text-white')}>
+                <th key={stream.id} colSpan={4} className={cn(head, OFFICIAL_HEAD)}>
                   {[facultyShortName, cohort.name, stream.name].filter(Boolean).join(' ')}
                 </th>
               ))}
@@ -106,10 +112,10 @@ export const OfficialScheduleTable = ({
             <tr>
               {streams.map((stream) => (
                 <Fragment key={stream.id}>
-                  <th className={cn(head, 'bg-brand-600 text-white')}>Ժամ</th>
-                  <th className={cn(head, 'bg-brand-600 text-white')}>Առարկա</th>
-                  <th className={cn(head, 'bg-brand-600 text-white')}>Դասախոսներ</th>
-                  <th className={cn(head, 'bg-brand-600 text-white')}>Լսարան</th>
+                  <th className={cn(head, OFFICIAL_HEAD)}>Ժամ</th>
+                  <th className={cn(head, OFFICIAL_HEAD)}>Առարկա</th>
+                  <th className={cn(head, OFFICIAL_HEAD)}>Դասախոսներ</th>
+                  <th className={cn(head, OFFICIAL_HEAD)}>Լսարան</th>
                 </Fragment>
               ))}
             </tr>
