@@ -18,6 +18,13 @@ export const createCurriculumController = (curriculum: CurriculumService, guards
       .post('/plan/subjects', ...canEditPlan, (ctx) =>
         curriculum.setSubject(requireUser(ctx), ctx.params.cohortId, ctx.body),
       )
+      // Ավելացման ձևից. ընտրովի խմբում կրկնվող անունը ստանում է «(N-րդ հոսք)» համար
+      .post('/plan/subjects/add', ...canEditPlan, (ctx) =>
+        curriculum.addSubject(requireUser(ctx), ctx.params.cohortId, ctx.body),
+      )
+      .post('/plan/subjects/rename', ...canEditPlan, (ctx) =>
+        curriculum.renameSubject(requireUser(ctx), ctx.params.cohortId, ctx.body),
+      )
       .post('/plan/subjects/delete', ...canEditPlan, (ctx) =>
         curriculum.removeSubject(
           requireUser(ctx),

@@ -37,10 +37,64 @@ interface PlanSubjectsEditorProps {
   /** Ընթացիկ կիսամյակը կարգավորումներից՝ ցուցակում նշելու համար։ */
   activeSemester: PlanSemester
   onAdd: (subject: string, hours: number, semester: PlanSemester) => Promise<void>
+  /** Ավելացման ձևից՝ նոր առարկա (ընտրովի խմբում կրկնվողը ստանում է «(N-րդ հոսք)»)։ */
+  onCreate: (subject: string, hours: number, semester: PlanSemester) => Promise<void>
+  /** Ընտրովի առարկայի անվան փոփոխություն։ */
+  onRename: (subject: string, semester: PlanSemester, name: string) => Promise<void>
   onRemove: (subject: string, semester: PlanSemester) => void
 }
 
 const subjectKey = (semester: PlanSemester, subject: string): string => `${semester}::${subject}`
+
+/**
+ * Ընտրովի առարկայի **խմբագրելի** անունը։ Սեղմելիս դառնում է դաշտ, Enter-ով կամ
+ * դուրս գալիս պահպանվում է, Escape-ով՝ չեղարկվում։ «/կN» կոդը չի երևում և
+ * պահպանվում է ինքնաշխատ։
+ */
+const EditableName = ({ name, onSave }: { name: string; onSave: (name: string) => Promise<void> }) => {
+  const [draft, setDraft] = useState<string | null>(null)
+
+  const commit = async (): Promise<void> => {
+    if (draft === null) return
+    const next = draft.replace(/\s+/g, ' ').trim()
+    setDraft(null)
+    if (next && next !== name) await onSave(next)
+  }
+
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        onClick={() => setDraft(name)}
+        title="Սեղմեք՝ անունը փոխելու համար"
+        className="min-w-0 flex-1 cursor-text truncate rounded px-1 py-0.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        {name}
+      </button>
+    )
+  }
+  return (
+    <TextInput
+      autoFocus
+      value={draft}
+      maxLength={190}
+      aria-label="Առարկայի անունը"
+      className="min-w-0 flex-1 py-1 text-sm"
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => void commit()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          setDraft(null)
+        }
+      }}
+    />
+  )
+}
 
 /**
  * Ժամաքանակի **խմբագրելի** դաշտը ցուցակում։ Պլանը հաստատելուց հետո թիվը փոխելու
@@ -120,6 +174,8 @@ export const PlanSubjectsEditor = ({
   suggestions,
   activeSemester,
   onAdd,
+  onCreate,
+  onRename,
   onRemove,
 }: PlanSubjectsEditorProps) => {
   const [semester, setSemester] = useState<PlanSemester>(activeSemester)
@@ -142,7 +198,7 @@ export const PlanSubjectsEditor = ({
   const previewEntries = Number(hoursValue) > 0 ? entriesForHours(Number(hoursValue)) : 0
 
   const submit = handleSubmit(async ({ subject, hours }) => {
-    await onAdd(subject.trim(), Number(hours), semester)
+    await onCreate(subject.trim(), Number(hours), semester)
     reset({ subject: '', hours })
   })
 
@@ -351,7 +407,14 @@ export const PlanSubjectsEditor = ({
                 <ul className="min-w-0 flex-1 space-y-1">
                   {group.members.map((member) => (
                     <li key={member.subject} className="flex items-center gap-2 text-sm">
-                      <span className="min-w-0 flex-1 truncate">{subjectWithoutGroup(member.subject)}</span>
+                      {canEdit && group.isElective ? (
+                        <EditableName
+                          name={subjectWithoutGroup(member.subject)}
+                          onSave={(name) => onRename(member.subject, member.semester, name)}
+                        />
+                      ) : (
+                        <span className="min-w-0 flex-1 truncate">{subjectWithoutGroup(member.subject)}</span>
+                      )}
                       {canEdit && (
                         <button
                           type="button"

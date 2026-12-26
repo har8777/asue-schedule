@@ -22,6 +22,9 @@ import {
 } from '../schedule-config/schedule-config.constants.ts'
 import {
   DEFAULT_SEMESTER,
+  electiveBaseName,
+  electiveSectionName,
+  electiveSectionNumber,
   entriesForHours,
   isLanguageSubject,
   MAX_IMPORT_ROWS,
@@ -390,6 +393,126 @@ export class CurriculumService {
     ])
     this.plans.save({ ...plan, draft: { ...plan.draft, subjects }, updatedAt: nowIso() })
     return this.getView(cohortId, user)
+  }
+
+  /**
+   * Նոր առարկա՝ ավելացման ձևից։ Եթե նույն անունն արդեն կա ընտրովի խմբում (կամ
+   * գրված է առանց կոդի, բայց խմբում այդպիսին կա), դա նույն առարկայի ևս մեկ
+   * տարբերակ է. եղածը դառնում է «… (1-ին հոսք)», նորը՝ «… (2-րդ հոսք)» (հաջորդը՝
+   * 3-րդ …)։ Մնացած դեպքերում նույնն է, ինչ `setSubject`-ը։
+   */
+  addSubject(user: AuthUser, cohortId: string, input: unknown): CohortPlanView {
+    assertCanEditPlan(user)
+    const cohort = this.getCohort(cohortId)
+    const plan = this.getOrCreatePlan(cohort)
+    const body = asRecord(input)
+    const subject = requireString(body.subject, 'Առարկա', { max: 200 })
+    const semester = this.parseSemester(body.semester)
+    const base = normalizeName(electiveBaseName(subject))
+    const typedGroup = planGroupCode(subject)
+
+    // Նույն առարկայի եղած տարբերակները ընտրովի խմբում
+    const sameSemester = plan.draft.subjects.filter((item) => item.semester === semester)
+    const siblings = sameSemester.filter(
+      (item) =>
+        item.isElective &&
+        item.group &&
+        (typedGroup === null || item.group === typedGroup) &&
+        normalizeName(electiveBaseName(item.subject)) === base,
+    )
+    const group = siblings[0]?.group
+    if (!group || siblings.some((item) => item.group !== group)) return this.setSubject(user, cohortId, input)
+
+    this.parseHours(body.hours)
+    // Խմբի ժամաքանակը ընդհանուր է. նոր տարբերակը ստանում է խմբինը
+    const hours = siblings[0]?.hours ?? this.parseHours(body.hours)
+    const baseName = electiveBaseName(siblings[0]?.subject ?? subject)
+    const renames: { from: string; to: string }[] = []
+    let highest = 0
+    for (const item of siblings) {
+      const number = electiveSectionNumber(item.subject)
+      if (number === null) {
+        // Առաջին (համար չունեցող) տարբերակը դառնում է «1-ին հոսք»
+        renames.push({ from: item.subject, to: electiveSectionName(baseName, 1, group) })
+        highest = Math.max(highest, 1)
+      } else {
+        highest = Math.max(highest, number)
+      }
+    }
+    const newName = electiveSectionName(baseName, highest + 1, group)
+
+    return this.db.transaction(() => {
+      for (const rename of renames) this.renameEverywhere(user, cohort, semester, rename.from, rename.to)
+      const current = this.getOrCreatePlan(cohort)
+      const subjects = dedupeSubjects([...current.draft.subjects, { subject: newName, hours, semester }])
+      this.plans.save({ ...current, draft: { ...current.draft, subjects }, updatedAt: nowIso() })
+      return this.getView(cohortId, user)
+    })
+  }
+
+  /**
+   * Ընտրովի առարկայի անվան փոփոխություն (կոդը՝ «/կ4», պահպանվում է)։ Նոր անունը
+   * գրվում է սևագրում, հաստատված պլանում և արդեն դրված դասերում, որ ժամաքանակի
+   * հաշվարկն ու դասացուցակը չկորցնեն կապը։
+   */
+  renameSubject(user: AuthUser, cohortId: string, input: unknown): CohortPlanView {
+    assertCanEditPlan(user)
+    const cohort = this.getCohort(cohortId)
+    const plan = this.getOrCreatePlan(cohort)
+    const body = asRecord(input)
+    const from = requireString(body.subject, 'Առարկա', { max: 200 })
+    const semester = this.parseSemester(body.semester)
+    const typed = requireString(body.name, 'Նոր անուն', { max: 190 })
+    const current = plan.draft.subjects.find((item) => subjectKey(item.semester, item.subject) === subjectKey(semester, from))
+    if (!current) throw notFound('Առարկան պլանում չի գտնվել')
+    const group = planGroupCode(current.subject)
+    const cleanName = group ? typed.replace(/\s*\/\s*կ\s*\d+\s*$/i, '').trim() : typed.trim()
+    if (!cleanName) throw badRequest('Լրացրեք անունը')
+    const to = group ? `${cleanName} /${group}` : cleanName
+    if (subjectKey(semester, to) === subjectKey(semester, from)) return this.getView(cohortId, user)
+    if (plan.draft.subjects.some((item) => subjectKey(item.semester, item.subject) === subjectKey(semester, to))) {
+      throw conflict(`«${cleanName}» անունով առարկա այս կիսամյակում արդեն կա`)
+    }
+    return this.db.transaction(() => {
+      this.renameEverywhere(user, cohort, semester, current.subject, to)
+      return this.getView(cohortId, user)
+    })
+  }
+
+  /** Անվան փոփոխությունը սևագրում, հաստատված պլանում և կուրսի դասերում։ */
+  private renameEverywhere(user: AuthUser, cohort: Cohort, semester: PlanSemester, from: string, to: string): void {
+    const plan = this.getOrCreatePlan(cohort)
+    const fromKey = subjectKey(semester, from)
+    const renameIn = (subjects: PlanSubject[]): PlanSubject[] =>
+      dedupeSubjects(
+        subjects.map((item) => (subjectKey(item.semester, item.subject) === fromKey ? { ...item, subject: to } : item)),
+      )
+    this.plans.save({
+      ...plan,
+      draft: { ...plan.draft, subjects: renameIn(plan.draft.subjects) },
+      published: plan.published ? { ...plan.published, subjects: renameIn(plan.published.subjects) } : null,
+      updatedAt: nowIso(),
+    })
+
+    const fromName = normalizeName(from)
+    for (const lesson of this.lessons.findByCohort(cohort.id)) {
+      if (!lesson.parts.some((part) => normalizeName(part.subject) === fromName)) continue
+      const parts = lesson.parts.map((part) => (normalizeName(part.subject) === fromName ? { ...part, subject: to } : part))
+      this.lessons.upsert({ ...lesson, parts, updatedAt: nowIso(), updatedBy: user.id })
+      this.changeLog.insert({
+        userId: user.id,
+        userName: user.displayName,
+        facultyId: cohort.facultyId,
+        cohortId: cohort.id,
+        cohortName: cohort.name,
+        action: 'lesson.save',
+        day: lesson.day,
+        slot: lesson.slot,
+        streamId: lesson.streamId,
+        before: lesson.parts,
+        after: parts,
+      })
+    }
   }
 
   removeSubject(user: AuthUser, cohortId: string, subject: string, semester?: unknown): CohortPlanView {

@@ -24,6 +24,20 @@ export const curriculumRequests = {
   ): Promise<CohortPlanView> =>
     (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects`, payload)).data,
 
+  /**
+   * Նոր առարկա՝ ավելացման ձևից։ Ընտրովի խմբում արդեն եղած անունը ստանում է
+   * համար՝ «… (1-ին հոսք)», «… (2-րդ հոսք)»։
+   */
+  addSubject: async (
+    cohortId: string,
+    payload: { subject: string; hours: number; semester: PlanSemester },
+  ): Promise<CohortPlanView> =>
+    (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects/add`, payload)).data,
+
+  /** Ընտրովի առարկայի անվան փոփոխություն. փոխվում է նաև դրված դասերում։ */
+  renameSubject: async (cohortId: string, subject: string, semester: PlanSemester, name: string): Promise<CohortPlanView> =>
+    (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects/rename`, { subject, semester, name })).data,
+
   removeSubject: async (cohortId: string, subject: string, semester: PlanSemester): Promise<CohortPlanView> =>
     (await httpClient.post<CohortPlanView>(`/cohorts/${cohortId}/plan/subjects/delete`, { subject, semester })).data,
 

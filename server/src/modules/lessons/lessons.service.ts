@@ -24,6 +24,7 @@ import type {
   SlotOccupancy,
 } from './lessons.types.ts'
 import { isEmptyLesson } from './lessons.validation.ts'
+import { sharedElectiveCode } from './shared-elective.ts'
 
 export interface CohortSchedule {
   faculty: Faculty
@@ -114,6 +115,8 @@ export class LessonsService {
     const others = this.lessons
       .findWithContext({ day: key.day, slot: key.slot })
       .filter((lesson) => !(lesson.cohortId === key.cohortId && lesson.streamId === key.streamId))
+      // Նույն կուրսի ընդհանուր ընտրովին մյուս հոսքերում նույն դասն է՝ զբաղվածություն չէ
+      .filter((lesson) => !(lesson.cohortId === key.cohortId && sharedElectiveCode(lesson.parts)))
 
     const occupancy: SlotOccupancy = { lecturers: [], rooms: [] }
     for (const lesson of others) {
@@ -153,12 +156,14 @@ export class LessonsService {
       cohortName: cohort.name,
       streamName: cohort.settings.streams.find((stream) => stream.id === input.streamId)?.name ?? input.streamId,
     }
+    // Ընդհանուր ընտրովին փոխարինում է կուրսի մյուս հոսքերի դասերը նույն ժամին,
+    // ուստի դրանց հետ չի համեմատվում
+    const isShared = sharedElectiveCode(input.parts) !== null
+    const sameTime = this.lessons
+      .findWithContext({ day: input.day, slot: input.slot })
+      .filter((lesson) => !(isShared && lesson.cohortId === input.cohortId))
     // Տրամադրված լսարանը ստուգվում է իր ֆիզիկական հասցեով (Կ205 = Կառավարման 205)
-    return detectConflictsFor(
-      target,
-      this.lessons.findWithContext({ day: input.day, slot: input.slot }),
-      this.catalog.roomResolver(),
-    )
+    return detectConflictsFor(target, sameTime, this.catalog.roomResolver())
   }
 
   /**
@@ -179,11 +184,17 @@ export class LessonsService {
     if (conflicts.length > 0) {
       throw conflict('Դասախոսը կամ լսարանը այդ ժամին արդեն զբաղված է։ Ընտրեք այլ տարբերակ։', { conflicts })
     }
+    const electiveCode = sharedElectiveCode(input.parts)
+    if (electiveCode) return this.saveSharedElective(user, cohort, faculty, input, conflicts)
+
     // Հաստատված ուսումնական պլանի ժամաքանակից ավել նշել հնարավոր չէ
     this.curriculum.assertWithinHours(cohort, input)
 
     return this.db.transaction(() => {
       const existing = this.lessons.findOne(input)
+      // Ընդհանուր ընտրովին այլ դասով փոխարինելիս այն հանվում է բոլոր հոսքերից
+      const previousCode = existing ? sharedElectiveCode(existing.parts) : null
+      if (previousCode) this.removeSharedCopies(user, cohort, faculty, input, previousCode)
       const lesson: Lesson = {
         id: existing?.id ?? createId(),
         cohortId: input.cohortId,
@@ -214,6 +225,79 @@ export class LessonsService {
     })
   }
 
+  /**
+   * Ընդհանուր ընտրովին գրվում է կուրսի **բոլոր հոսքերում** նույն օրը, նույն
+   * ժամին՝ փոխարինելով այնտեղ եղած դասը։ Ժամաքանակը ստուգվում է ամեն հոսքի համար։
+   */
+  private saveSharedElective(
+    user: AuthUser,
+    cohort: Cohort,
+    faculty: Faculty,
+    input: SaveLessonInput,
+    conflicts: ScheduleConflict[],
+  ): SaveLessonResult {
+    const streamIds = cohort.settings.streams.map((stream) => stream.id)
+    if (!streamIds.includes(input.streamId)) streamIds.push(input.streamId)
+    for (const streamId of streamIds) this.curriculum.assertWithinHours(cohort, { ...input, streamId })
+
+    return this.db.transaction(() => {
+      let saved: Lesson | null = null
+      for (const streamId of streamIds) {
+        const key: LessonKey = { cohortId: input.cohortId, day: input.day, slot: input.slot, streamId }
+        const existing = this.lessons.findOne(key)
+        const lesson: Lesson = {
+          id: existing?.id ?? createId(),
+          ...key,
+          parts: input.parts,
+          updatedAt: nowIso(),
+          updatedBy: user.id,
+        }
+        this.lessons.upsert(lesson)
+        if (streamId === input.streamId) saved = lesson
+        this.changeLog.insert({
+          userId: user.id,
+          userName: user.displayName,
+          facultyId: faculty.id,
+          cohortId: cohort.id,
+          cohortName: cohort.name,
+          action: 'lesson.save',
+          day: input.day,
+          slot: input.slot,
+          streamId,
+          before: existing?.parts ?? null,
+          after: input.parts,
+        })
+      }
+      this.catalog.learnFromParts(faculty.id, input.parts)
+      this.hooks.onLessonSaved?.(cohort.id)
+      return { lesson: saved, conflicts }
+    })
+  }
+
+  /** Ջնջում է ընդհանուր ընտրովու օրինակները կուրսի մյուս հոսքերից (նույն օր, նույն ժամ)։ */
+  private removeSharedCopies(user: AuthUser, cohort: Cohort, faculty: Faculty, key: LessonKey, code: string): void {
+    for (const stream of cohort.settings.streams) {
+      if (stream.id === key.streamId) continue
+      const copyKey: LessonKey = { cohortId: key.cohortId, day: key.day, slot: key.slot, streamId: stream.id }
+      const copy = this.lessons.findOne(copyKey)
+      if (!copy || sharedElectiveCode(copy.parts) !== code) continue
+      this.lessons.delete(copyKey)
+      this.changeLog.insert({
+        userId: user.id,
+        userName: user.displayName,
+        facultyId: faculty.id,
+        cohortId: cohort.id,
+        cohortName: cohort.name,
+        action: 'lesson.delete',
+        day: key.day,
+        slot: key.slot,
+        streamId: stream.id,
+        before: copy.parts,
+        after: null,
+      })
+    }
+  }
+
   remove(user: AuthUser, key: LessonKey): void {
     const { cohort, faculty } = this.getCohortContext(key.cohortId)
     assertFacultyAccess(user, faculty.id)
@@ -221,6 +305,9 @@ export class LessonsService {
     if (!existing) return
 
     this.db.transaction(() => {
+      // Ընդհանուր ընտրովին ջնջվում է բոլոր հոսքերից միասին
+      const code = sharedElectiveCode(existing.parts)
+      if (code) this.removeSharedCopies(user, cohort, faculty, key, code)
       this.lessons.delete(key)
       this.changeLog.insert({
         userId: user.id,

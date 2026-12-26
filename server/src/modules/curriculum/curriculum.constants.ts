@@ -96,3 +96,26 @@ export const electiveGroupName = (group: string): string => `${ELECTIVE_PREFIX} 
 /** Առարկայի անունը՝ առանց խմբի կոդի («Արժեթղթավորում /կ5» → «Արժեթղթավորում»)։ */
 export const subjectWithoutGroup = (subject: string): string =>
   subject.replace(/\s*\/\s*կ\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim()
+
+/**
+ * Ընտրովի խմբում նույն առարկան կարող է լինել մի քանի անգամ (օր.՝ երկու հոսքի
+ * համար)։ Այդ դեպքում անվանը ավելանում է համարը՝ «… (1-ին հոսք)», «… (2-րդ հոսք)»։
+ */
+const SECTION_SUFFIX = /\s*\((\d+)\s*-\s*(?:ին|րդ)\s+հոսք\)\s*$/
+
+/** Հայերեն դասական թիվը՝ 1-ին, 2-րդ, 3-րդ … ։ */
+export const armenianOrdinal = (value: number): string => (value === 1 ? '1-ին' : `${value}-րդ`)
+
+/** Ընտրովի առարկայի հիմնական անունը՝ առանց կոդի և «(N հոսք)» համարի։ */
+export const electiveBaseName = (subject: string): string =>
+  subjectWithoutGroup(subject).replace(SECTION_SUFFIX, '').trim()
+
+/** «(N հոսք)» համարը անունից, կամ `null`։ */
+export const electiveSectionNumber = (subject: string): number | null => {
+  const match = SECTION_SUFFIX.exec(subjectWithoutGroup(subject))
+  return match ? Number(match[1]) : null
+}
+
+/** Ամբողջական անունը՝ համարով և կոդով. «Ֆինանսական … (2-րդ հոսք) /կ4»։ */
+export const electiveSectionName = (base: string, section: number, group: string): string =>
+  `${base} (${armenianOrdinal(section)} հոսք) /${group}`

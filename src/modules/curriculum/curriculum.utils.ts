@@ -167,6 +167,21 @@ export const subjectGroupLabel = (subject: string): string | null => {
   return LANGUAGE_WORDS.some((word) => text.includes(word)) ? null : 'Ընտրովի'
 }
 
+/**
+ * Ընդհանուր ընտրովի դաս. վանդակի բոլոր առարկաները նույն ընտրովի խմբից են
+ * (նույն «/կN» կոդով, ոչ օտար լեզու)։ Սերվերը այդպիսի դասը գրում, փոխում և
+ * ջնջում է կուրսի բոլոր հոսքերում միասին (տե՛ս server/…/shared-elective.ts)։
+ */
+export const sharedElectiveCode = (parts: { subject: string }[] | null | undefined): string | null => {
+  const subjects = (parts ?? []).map((part) => part.subject).filter(Boolean)
+  if (subjects.length === 0) return null
+  const first = subjectGroupCode(subjects[0] ?? '')
+  if (!first) return null
+  return subjects.every((subject) => subjectGroupCode(subject) === first && subjectGroupLabel(subject) !== null)
+    ? first
+    : null
+}
+
 /** Առարկայի անունը՝ առանց «/կ5» կոդի։ */
 export const subjectWithoutGroup = (subject: string): string =>
   subject.replace(/\s*\/\s*կ\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim()

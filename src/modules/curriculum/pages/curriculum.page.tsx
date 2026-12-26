@@ -138,6 +138,17 @@ export const CurriculumPage = () => {
     await run(() => curriculumRequests.setSubject(cohort.id, { subject, hours, semester }))
   }
 
+  /** Ավելացման ձևից. ընտրովի խմբում կրկնվող անունը համարակալվում է «(N-րդ հոսք)»-ով։ */
+  const onCreateSubject = async (subject: string, hours: number, semester: PlanSemester) => {
+    if (!cohort) return
+    await run(() => curriculumRequests.addSubject(cohort.id, { subject, hours, semester }))
+  }
+
+  const onRenameSubject = async (subject: string, semester: PlanSemester, name: string) => {
+    if (!cohort) return
+    await run(() => curriculumRequests.renameSubject(cohort.id, subject, semester, name), 'Անունը փոխվեց')
+  }
+
   const onRemoveSubject = async (subject: string, semester: PlanSemester) => {
     if (!cohort) return
     const isConfirmed = await confirm({
@@ -324,6 +335,8 @@ export const CurriculumPage = () => {
               suggestions={catalog.data?.subjects.map((item) => item.name) ?? []}
               activeSemester={settings.activeSemester}
               onAdd={onAddSubject}
+              onCreate={onCreateSubject}
+              onRename={onRenameSubject}
               onRemove={onRemoveSubject}
             />
           ) : (

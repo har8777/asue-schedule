@@ -1,5 +1,6 @@
 import { normalizeName } from '../../core/utils/id.ts'
 import type { ConflictKind, LessonLocation, LessonWithContext, ScheduleConflict } from './lessons.types.ts'
+import { sharedElectiveCode } from './shared-elective.ts'
 
 interface Usage {
   kind: ConflictKind
@@ -60,6 +61,17 @@ const collectUsages = (lessons: LessonWithContext[], resolveRoom?: RoomResolver)
 const detectInGroup = (lessons: LessonWithContext[], resolveRoom?: RoomResolver): ScheduleConflict[] => {
   if (lessons.length === 0) return []
   const { day, slot } = lessons[0]
+  // Նույն կուրսի ընդհանուր ընտրովին բոլոր հոսքերում նույն դասն է. հոսքերի միջև
+  // նույն դասախոսը կամ լսարանը բախում չէ (տե՛ս shared-elective.ts)
+  const shareKeyOf = new Map<string, string>()
+  for (const lesson of lessons) {
+    const code = sharedElectiveCode(lesson.parts)
+    if (code) shareKeyOf.set(lesson.id, `${lesson.cohortId}|${code}`)
+  }
+  const isSameShared = (a: Usage, b: Usage): boolean => {
+    const key = shareKeyOf.get(a.lessonId)
+    return key !== undefined && key === shareKeyOf.get(b.lessonId)
+  }
   const byKey = new Map<string, Usage[]>()
   for (const usage of collectUsages(lessons, resolveRoom)) {
     const groupKey = `${usage.kind}:${usage.key}`
@@ -75,6 +87,7 @@ const detectInGroup = (lessons: LessonWithContext[], resolveRoom?: RoomResolver)
     usages.forEach((a, i) => {
       usages.slice(i + 1).forEach((b) => {
         if (a.lessonId !== b.lessonId) {
+          if (isSameShared(a, b)) return
           if (partsOverlap(a, b)) {
             external.add(a)
             external.add(b)

@@ -12,7 +12,7 @@ import { useToast } from '../../common/components/toast.context'
 import { useAsyncData } from '../../common/hooks/use-async-data'
 import { formatEntries } from '../../curriculum/curriculum.constants'
 import type { PlanSubject } from '../../curriculum/curriculum.types'
-import { buildSubjectQuotas, findQuota, subjectGroupCode, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
+import { buildSubjectQuotas, findQuota, sharedElectiveCode, subjectGroupCode, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import { useConflictCheck } from '../hooks/use-conflict-check'
@@ -205,13 +205,40 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       setError('parts.0.subject', { message: 'Լրացրեք առնվազն մեկ առարկա կամ ջնջեք դասը' })
       return
     }
+    // Ընդհանուր ընտրովին գրվում է բոլոր հոսքերում և փոխարինում այնտեղ եղած այլ դասը
+    const code = sharedElectiveCode(parts)
+    if (code) {
+      const replaced = lessons.filter(
+        (item) =>
+          item.day === key.day &&
+          item.slot === key.slot &&
+          item.streamId !== key.streamId &&
+          sharedElectiveCode(item.parts) !== code &&
+          item.parts.some((part) => part.subject),
+      )
+      if (replaced.length > 0) {
+        const names = replaced
+          .map((item) => cohort.settings.streams.find((stream) => stream.id === item.streamId)?.name ?? item.streamId)
+          .join(', ')
+        const isConfirmed = await confirm({
+          title: 'Փոխարինե՞լ մյուս հոսքերի դասը',
+          message: `Ընտրովին դրվում է բոլոր հոսքերում նույն ժամին։ Այս վանդակում արդեն դաս կա՝ ${names}։ Այն կփոխարինվի ընտրովիով։`,
+          confirmText: 'Փոխարինել',
+          isDanger: true,
+        })
+        if (!isConfirmed) return
+      }
+    }
     await save(parts)
   }
 
   const deleteLesson = async () => {
+    const isShared = sharedElectiveCode(lesson?.parts) !== null
     const isConfirmed = await confirm({
       title: 'Ջնջե՞լ դասը',
-      message: `${DAY_LABELS[key.day]}, ${key.slot}, ${stream?.name ?? ''}։ Այս գործողությունը կարող եք հետարկել «Հետարկել» կոճակով։`,
+      message: isShared
+        ? `${DAY_LABELS[key.day]}, ${key.slot}։ Ընտրովին կջնջվի բոլոր հոսքերից։ Այս գործողությունը կարող եք հետարկել «Հետարկել» կոճակով։`
+        : `${DAY_LABELS[key.day]}, ${key.slot}, ${stream?.name ?? ''}։ Այս գործողությունը կարող եք հետարկել «Հետարկել» կոճակով։`,
       confirmText: 'Ջնջել',
       isDanger: true,
     })
