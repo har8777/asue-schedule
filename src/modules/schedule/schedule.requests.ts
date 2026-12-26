@@ -1,4 +1,5 @@
 import { httpClient } from '../common/http/http-client'
+import type { SlotKey } from './schedule.constants'
 import type {
   StudyForm,
   Cohort,
@@ -58,6 +59,13 @@ export const scheduleRequests = {
   },
 
   /** Հրապարակում է կուրսը (կամ հետ բերում սևագրի)։ */
+  /**
+   * «Ժամ» վանդակի գրվածքը մեկ օրվա համար. `null`-ը կամ դատարկը վերադարձնում է
+   * դասաժամի համարը։
+   */
+  setSlotLabels: async (cohortId: string, day: string, labels: Partial<Record<SlotKey, string | null>>): Promise<Cohort> =>
+    (await httpClient.put<Cohort>(`/cohorts/${cohortId}/slot-labels`, { day, labels })).data,
+
   setCohortPublished: async (cohortId: string, isPublished: boolean): Promise<Cohort> =>
     (await httpClient.post<Cohort>(`/cohorts/${cohortId}/${isPublished ? 'publish' : 'unpublish'}`)).data,
 }

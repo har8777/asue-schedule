@@ -28,6 +28,11 @@ export const createCohortsController = (cohortsService: CohortsService, guards: 
       guards.requirePermission(PERMISSIONS.MANAGE_FACULTIES),
       (ctx) => cohortsService.reorder(requireUser(ctx), ctx.params.facultyId, ctx.body),
     )
+    // «Ժամ» վանդակի գրվածքը. իրավունքը ստուգվում է ծառայության մեջ (առանձին
+    // թույլտվություն, ֆակուլտետի ադմինի համար՝ միայն իր ֆակուլտետում)
+    .put('/cohorts/:id/slot-labels', guards.authenticate, (ctx) =>
+      cohortsService.setSlotLabels(requireUser(ctx), ctx.params.id, ctx.body),
+    )
     .patch('/cohorts/:id', guards.authenticate, guards.requirePermission(PERMISSIONS.MANAGE_FACULTIES), (ctx) =>
       cohortsService.update(requireUser(ctx), ctx.params.id, ctx.body),
     )

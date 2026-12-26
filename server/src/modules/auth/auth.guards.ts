@@ -58,11 +58,16 @@ export const isSuperAdmin = (user: AuthUser | null): boolean => user?.role === U
 
 /**
  * Ունի՞ տվյալ թույլտվությունը։ Գլխավոր ադմինը միշտ ունի, ֆակուլտետի ադմինը՝
- * երբեք (նա աշխատում է միայն իր ֆակուլտետի սահմաններում)։
+ * միայն «Ժամ» վանդակինը, եթե գլխավոր ադմինը բացել է (նա աշխատում է միայն իր
+ * ֆակուլտետի սահմաններում)։
  */
 export const hasPermission = (user: AuthUser | null, permission: Permission): boolean => {
   if (!user) return false
   if (user.role === USER_ROLES.SUPER_ADMIN) return true
+  // Ֆակուլտետի ադմինին կարող է տրվել միայն «Ժամ» վանդակի թույլտվությունը
+  if (user.role === USER_ROLES.ADMIN) {
+    return permission === PERMISSIONS.EDIT_SLOT_LABELS && user.permissions.includes(permission)
+  }
   if (user.role !== USER_ROLES.ACADEMIC_STAFF) return false
   return user.permissions.includes(permission)
 }

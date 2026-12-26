@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { SegmentedControl } from '../../common/components/form-controls.component'
 import { useIsDesktop } from '../../common/hooks/use-media-query'
 import { cn } from '../../common/utils/classnames'
+import type { SlotKey } from '../schedule.constants'
 import type { Cohort, Lesson, LessonKey } from '../schedule.types'
 import { OfficialScheduleTable } from './official-schedule-table.component'
 import { ScheduleDayView } from './schedule-day-view.component'
@@ -33,6 +34,8 @@ interface ScheduleBoardProps {
   /** Տեղեկացնում է էջին ընթացիկ տեսքի մասին (օր.՝ PDF-ը «Օրերով» տեսքում անջատելու համար)։ */
   onViewChange?: (view: ScheduleView) => void
   onCellClick?: (key: LessonKey, lesson: Lesson | undefined) => void
+  /** Պաշտոնական տեսքի «Ժամ» վանդակի սեղմում (միայն թույլտվությամբ)։ */
+  onSlotClick?: (day: string, slot: SlotKey, daySlots: SlotKey[]) => void
 }
 
 /**
@@ -53,6 +56,7 @@ export const ScheduleBoard = ({
   mobileDefaultView,
   onViewChange,
   onCellClick,
+  onSlotClick,
 }: ScheduleBoardProps) => {
   const isDesktop = useIsDesktop()
   // null՝ օգտատերը դեռ չի ընտրել, ուստի տեսքը հետևում է էկրանի չափին
@@ -111,6 +115,7 @@ export const ScheduleBoard = ({
             deanSignature={deanSignature}
             isEditable={isEditable}
             onCellClick={onCellClick}
+            onSlotClick={onSlotClick}
           />
         ) : (
           <ScheduleTable cohort={cohort} lessons={lessons} isEditable={isEditable} onCellClick={onCellClick} />

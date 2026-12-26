@@ -4,7 +4,7 @@ import { localStore, STORAGE_KEYS } from '../../common/storage/local-storage'
 import { cn } from '../../common/utils/classnames'
 import { DAY_LABELS, DAY_SHORT_LABELS, type DayKey } from '../schedule.constants'
 import type { Cohort, Lesson, LessonKey } from '../schedule.types'
-import { getDaySlots, lessonKeyId, pickInitialDay } from '../schedule.utils'
+import { getDaySlots, lessonKeyId, pickInitialDay, resolveSlotLabel } from '../schedule.utils'
 import { LessonContent } from './lesson-content.component'
 
 interface ScheduleDayViewProps {
@@ -91,7 +91,7 @@ export const ScheduleDayView = ({ cohort, lessons, isEditable = false, onCellCli
           const body = (
             <>
               <div className="flex w-16 shrink-0 flex-col items-center justify-center border-r border-slate-100 py-2 dark:border-slate-800">
-                <span className="font-mono text-sm font-bold">{slot}</span>
+                <span className="text-center font-mono text-sm font-bold">{resolveSlotLabel(cohort.settings, day, slot)}</span>
               </div>
               <div className="min-w-0 flex-1 px-3 py-2.5">
                 {lesson ? (

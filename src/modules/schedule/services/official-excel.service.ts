@@ -3,7 +3,8 @@ import type { PublicSettings } from '../../settings/settings.types'
 import { toFileName } from '../../common/utils/download'
 import { buildOfficialRows, collectSlots, formatDate } from '../schedule.calendar'
 import { subjectWithoutGroup } from '../../curriculum/curriculum.utils'
-import { DAY_LABELS, type DayKey } from '../schedule.constants'
+import { DAY_KEYS, DAY_LABELS, type DayKey, type SlotKey } from '../schedule.constants'
+import { getDaySlots, resolveSlotLabel } from '../schedule.utils'
 import { buildDocumentSubtitle } from '../schedule.official'
 import type { Cohort, CohortStream, Lesson } from '../schedule.types'
 
@@ -65,6 +66,21 @@ const uniqueSheetName = (base: string, used: Set<string>): string => {
 }
 
 /**
+ * «Ժամ»-ի գրվածքը Excel-ի սյունակի վերնագրում։ Այստեղ վերնագիրը մեկն է բոլոր
+ * օրերի համար, ուստի ձեռքով փոխված ժամը (օր.՝ «16:00–17:20») դրվում է միայն
+ * այն դեպքում, երբ այդ դասաժամն ունեցող բոլոր օրերում այն նույնն է. այլապես՝
+ * դասաժամի համարը։
+ */
+const excelSlotLabel = (cohort: Cohort, rowDays: string[], slot: SlotKey): string => {
+  const days = [...new Set(rowDays)].filter((day) =>
+    (DAY_KEYS as readonly string[]).includes(day) ? getDaySlots(cohort.settings, day as DayKey).includes(slot) : true,
+  )
+  const labels = new Set(days.map((day) => resolveSlotLabel(cohort.settings, day, slot)))
+  const [only] = labels
+  return labels.size === 1 && only ? only : slot
+}
+
+/**
  * Կառուցում է պաշտոնական ձևաչափի մեկ թերթ՝ տրված կուրսի մեկ հոսքի համար։
  * Կառուցվածքը կրկնում է ՀՊՏՀ-ի դասացուցակը՝ շաբաթներ, ամսաթվեր և դասաժամեր՝
  * Առարկա / Դասախոս / Լսարան ենթասյունակներով։
@@ -88,7 +104,7 @@ export const buildOfficialSheet = (
   const slotHeader: string[] = ['Շաբաթներ', 'Օրեր']
   const fieldHeader: string[] = ['', '']
   slots.forEach((slot) => {
-    slotHeader.push(slot, '', '')
+    slotHeader.push(excelSlotLabel(cohort, rows.map((row) => row.day), slot), '', '')
     fieldHeader.push('Առարկա', 'Դասախոս', 'Լսարան')
   })
   const headerRowIndex = data.length

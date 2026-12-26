@@ -3,7 +3,7 @@ import { Fragment } from 'react'
 import { cn } from '../../common/utils/classnames'
 import { DAY_LABELS } from '../schedule.constants'
 import type { Cohort, Lesson, LessonKey } from '../schedule.types'
-import { getDaySlots, lessonKeyId } from '../schedule.utils'
+import { getDaySlots, lessonKeyId, resolveSlotLabel } from '../schedule.utils'
 import { LessonContent } from './lesson-content.component'
 
 interface ScheduleTableProps {
@@ -64,7 +64,7 @@ export const ScheduleTable = ({ cohort, lessons, isEditable = false, onCellClick
                         </th>
                       )}
                       <td className="border-r border-slate-200 bg-slate-50/60 px-1 py-2 text-center align-middle dark:border-slate-700 dark:bg-slate-800/30">
-                        <div className="font-mono text-xs font-bold">{slot}</div>
+                        <div className="font-mono text-xs font-bold">{resolveSlotLabel(cohort.settings, day, slot)}</div>
                       </td>
                       {streams.map((stream) => {
                         const key: LessonKey = { day, slot, streamId: stream.id }

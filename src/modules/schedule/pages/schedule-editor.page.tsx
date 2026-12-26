@@ -25,6 +25,7 @@ import { LessonEditorModal, type LessonEditTarget } from '../components/lesson-e
 import { ScheduleBoard, type ScheduleView } from '../components/schedule-board.component'
 import { ScheduleExportMenu } from '../components/schedule-export-menu.component'
 import { ScheduleHeader } from '../components/schedule-header.component'
+import { SlotLabelModal, type SlotLabelTarget } from '../components/slot-label-modal.component'
 import { useCohortSchedule } from '../hooks/use-cohort-schedule'
 import { useScheduleHistory } from '../hooks/use-schedule-history'
 import { scheduleRequests } from '../schedule.requests'
@@ -49,6 +50,9 @@ export const ScheduleEditorPage = () => {
   )
   const plan = useCohortPlan(cohortId ?? '')
   const [editTarget, setEditTarget] = useState<LessonEditTarget | null>(null)
+  // «Ժամ» վանդակի խմբագրում՝ միայն «Դասաժամերի ժամերի փոփոխում» թույլտվությամբ
+  const [slotLabelTarget, setSlotLabelTarget] = useState<SlotLabelTarget | null>(null)
+  const canEditSlotLabels = can(PERMISSIONS.EDIT_SLOT_LABELS)
   const [isPublishing, setIsPublishing] = useState(false)
   // Ընթացիկ տեսքը. «Օրերով»-ում PDF-ը չի համապատասխանի էկրանին
   const [activeView, setActiveView] = useState<ScheduleView | null>(null)
@@ -135,7 +139,7 @@ export const ScheduleEditorPage = () => {
   const history = useScheduleHistory(applyChange)
   const runUndo = () => void history.undo().catch(() => undefined)
   const runRedo = () => void history.redo().catch(() => undefined)
-  useHotkeys({ 'mod+z': runUndo, 'mod+shift+z': runRedo, 'mod+y': runRedo }, !editTarget && !isSettingsOpen)
+  useHotkeys({ 'mod+z': runUndo, 'mod+shift+z': runRedo, 'mod+y': runRedo }, !editTarget && !isSettingsOpen && !slotLabelTarget)
 
   const handleLessonChanged = (key: LessonKey, before: LessonPart[] | null, after: Lesson | null) => {
     applyLesson(key, after)
@@ -232,6 +236,14 @@ export const ScheduleEditorPage = () => {
         isEditable
         onViewChange={setActiveView}
         onCellClick={(key, lesson) => setEditTarget({ key, lesson })}
+        onSlotClick={canEditSlotLabels ? (day, slot, daySlots) => setSlotLabelTarget({ day, slot, daySlots }) : undefined}
+      />
+
+      <SlotLabelModal
+        cohort={schedule.cohort}
+        target={slotLabelTarget}
+        onClose={() => setSlotLabelTarget(null)}
+        onSaved={applyCohort}
       />
 
       <LessonEditorModal

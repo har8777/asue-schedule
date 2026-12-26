@@ -157,6 +157,13 @@ export const buildResourceOptions = (
   })
 }
 
+/**
+ * «Ժամ» վանդակի գրվածքը. ձեռքով փոխվածը (օր.՝ «16:00–17:20»), իսկ եթե չկա՝
+ * դասաժամի համարը (օր.՝ «1-2»)։
+ */
+export const resolveSlotLabel = (settings: CohortSettings, day: string, slot: SlotKey): string =>
+  settings.slotLabels?.[day]?.[slot] ?? slot
+
 /** Դասաժամի ժամերը. կուրսի ուսումնական պլանով հաստատվածը գերակայում է ընդհանուրին։ */
 export const resolveSlotTime = (
   settings: CohortSettings,

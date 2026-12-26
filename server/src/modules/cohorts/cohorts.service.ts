@@ -1,8 +1,9 @@
 import type { Database } from '../../core/database/database.ts'
-import { badRequest, conflict, notFound } from '../../core/http/http-error.ts'
+import { badRequest, conflict, forbidden, notFound } from '../../core/http/http-error.ts'
 import { createId } from '../../core/utils/id.ts'
 import { asRecord, requireArray, requireOneOf, requireString, optionalString } from '../../core/validation/validators.ts'
-import { assertFacultyAccess, hasFullScope } from '../auth/auth.guards.ts'
+import { PERMISSIONS, USER_ROLES } from '../auth/auth.constants.ts'
+import { assertFacultyAccess, assertPermission, hasFullScope } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { ChangeLogRepository } from '../change-log/change-log.repository.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
@@ -30,6 +31,10 @@ export const ALLOWED_DAY_STARTS: SlotKey[] = SLOT_KEYS.slice(0, 7)
 const STREAM_ID_PATTERN = /^stream-\d{1,2}$/
 /** Խմբի id-ն՝ `group-1`, `group-2`… ։ */
 const GROUP_ID_PATTERN = /^group-\d{1,2}$/
+/** Նստաշրջանային (հեռակա) օրը՝ ամսաթիվ, օր.՝ 2026-11-09։ */
+const SESSION_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+/** «Ժամ» վանդակի գրվածքի առավելագույն երկարությունը (օր.՝ «16:00–17:20»)։ */
+export const MAX_SLOT_LABEL_LENGTH = 30
 
 export interface UpdateCohortResult {
   cohort: Cohort
@@ -183,6 +188,64 @@ export class CohortsService {
         })
       }
       return { cohort: updated, removedLessons, keptUnknownLessons: keptUnknown }
+    })
+  }
+
+  /**
+   * «Ժամ» վանդակի գրվածքը մեկ օրվա համար։ `labels`-ում ամեն դասաժամի դիմաց
+   * գրվում է նոր տեքստը, իսկ `null`-ը, դատարկը կամ դասաժամի համարը վերադարձնում
+   * են նախնական տեսքը (օր.՝ «1-2»)։ Փոխվում է միայն գրվածքը. դասերը, դասաժամերը
+   * և աղյուսակի կառուցվածքը չեն փոխվում։
+   */
+  setSlotLabels(user: AuthUser, id: string, input: unknown): Cohort {
+    const cohort = this.getById(id)
+    assertPermission(user, PERMISSIONS.EDIT_SLOT_LABELS)
+    // Ֆակուլտետի ադմինը՝ միայն իր ֆակուլտետի կուրսերում
+    if (user.role === USER_ROLES.ADMIN && user.facultyId !== cohort.facultyId) {
+      throw forbidden('Կարող եք փոխել միայն Ձեր ֆակուլտետի կուրսերի ժամերը')
+    }
+    const body = asRecord(input)
+    const day = requireString(body.day, 'Օր', { max: 10 })
+    if (!(DAY_KEYS as readonly string[]).includes(day) && !SESSION_DAY_PATTERN.test(day)) {
+      throw badRequest('Օրը անվավեր է')
+    }
+    const rawLabels = asRecord(body.labels, 'Ժամերը')
+
+    const dayLabels: Partial<Record<SlotKey, string>> = { ...(cohort.settings.slotLabels?.[day] ?? {}) }
+    for (const [rawSlot, value] of Object.entries(rawLabels)) {
+      const slot = requireOneOf(rawSlot, SLOT_KEYS, 'Դասաժամ')
+      if (value !== null && typeof value !== 'string') throw badRequest('Ժամը պետք է լինի տեքստ')
+      const label = (value ?? '').replace(/\s+/g, ' ').trim()
+      if (label.length > MAX_SLOT_LABEL_LENGTH) {
+        throw badRequest(`Ժամը կարող է լինել առավելագույնը ${MAX_SLOT_LABEL_LENGTH} նիշ`)
+      }
+      if (!label || label === slot) delete dayLabels[slot]
+      else dayLabels[slot] = label
+    }
+
+    const slotLabels = { ...(cohort.settings.slotLabels ?? {}) }
+    if (Object.keys(dayLabels).length > 0) slotLabels[day] = dayLabels
+    else delete slotLabels[day]
+    const { slotLabels: _previous, ...rest } = cohort.settings
+    const settings: CohortSettings = Object.keys(slotLabels).length > 0 ? { ...rest, slotLabels } : rest
+    const updated: Cohort = { ...cohort, settings }
+
+    return this.db.transaction(() => {
+      this.cohorts.update(updated)
+      this.changeLog.insert({
+        userId: user.id,
+        userName: user.displayName,
+        facultyId: cohort.facultyId,
+        cohortId: cohort.id,
+        cohortName: cohort.name,
+        action: 'cohort.settings',
+        day,
+        slot: '',
+        streamId: '',
+        before: null,
+        after: null,
+      })
+      return updated
     })
   }
 

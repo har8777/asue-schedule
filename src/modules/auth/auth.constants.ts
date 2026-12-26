@@ -47,6 +47,7 @@ export const PERMISSIONS = {
   MANAGE_SETTINGS: 'MANAGE_SETTINGS',
   MANAGE_BACKUP: 'MANAGE_BACKUP',
   CLEAR_LESSONS: 'CLEAR_LESSONS',
+  EDIT_SLOT_LABELS: 'EDIT_SLOT_LABELS',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
@@ -67,6 +68,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   MANAGE_SETTINGS: 'Կարգավորումներ',
   MANAGE_BACKUP: 'Պահուստավորում',
   CLEAR_LESSONS: 'Դասերի զանգվածային ջնջում',
+  EDIT_SLOT_LABELS: 'Դասաժամերի ժամերի փոփոխում',
 }
 
 /** Կարճ բացատրություն՝ ի՞նչ է բացում այդ նշատուփը։ */
@@ -83,6 +85,7 @@ export const PERMISSION_HINTS: Record<Permission, string> = {
   MANAGE_SETTINGS: 'Համալսարանի ընդհանուր կարգավորումները',
   MANAGE_BACKUP: 'Պահուստ ներբեռնել և վերականգնել',
   CLEAR_LESSONS: 'Ֆակուլտետի կամ ամբողջ համալսարանի դասերը ջնջել',
+  EDIT_SLOT_LABELS: 'Դասացուցակի «Ժամ» վանդակը փոխել, օր.՝ «1-2»-ի տեղը «16:00–17:20»',
 }
 
 export const AUTH_CONSTANTS = {

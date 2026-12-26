@@ -6,7 +6,8 @@ import { ScheduleSignatures } from './schedule-signatures.component'
 import { subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
 import { buildDocumentSubtitle, buildOfficialSheet, formatSheetDay } from '../schedule.official'
-import { lessonKeyId } from '../schedule.utils'
+import { lessonKeyId, resolveSlotLabel } from '../schedule.utils'
+import type { SlotKey } from '../schedule.constants'
 import type { Cohort, Lesson, LessonKey } from '../schedule.types'
 
 /**
@@ -27,6 +28,11 @@ interface OfficialScheduleTableProps {
   deanSignature?: string
   isEditable?: boolean
   onCellClick?: (key: LessonKey, lesson: Lesson | undefined) => void
+  /**
+   * «Ժամ» վանդակի սեղմում (միայն «Դասաժամերի ժամերի փոփոխում» թույլտվությամբ)։
+   * `daySlots`՝ այդ օրվա բոլոր դասաժամերը՝ աղյուսակի հերթականությամբ։
+   */
+  onSlotClick?: (day: string, slot: SlotKey, daySlots: SlotKey[]) => void
 }
 
 // break-words. երկար բառը (օր.՝ ազգանուն) չի դուրս գալիս հարևան վանդակ
@@ -79,6 +85,7 @@ export const OfficialScheduleTable = ({
   deanSignature,
   isEditable,
   onCellClick,
+  onSlotClick,
 }: OfficialScheduleTableProps) => {
   const { settings } = useSettings()
   // Աղյուսակի կառուցվածքը կախված է միայն կուրսից և դասերից. ամեն render-ի
@@ -175,8 +182,24 @@ export const OfficialScheduleTable = ({
                     return (
                       <Fragment key={stream.id}>
                         {row.partIndex === 0 && (
-                          <td rowSpan={row.partCount} className={cn(cell, 'text-center font-semibold')}>
-                            <div className={CELL_BOX}>{row.slot}</div>
+                          <td
+                            rowSpan={row.partCount}
+                            className={cn(
+                              cell,
+                              'text-center font-semibold',
+                              onSlotClick && 'cursor-pointer hover:bg-brand-50 dark:hover:bg-slate-800',
+                            )}
+                            onClick={
+                              onSlotClick
+                                ? () => onSlotClick(block.day, row.slot, [...new Set(block.rows.map((item) => item.slot))])
+                                : undefined
+                            }
+                            title={onSlotClick ? 'Փոխել ժամը' : undefined}
+                          >
+                            {/* Ժամը (օր.՝ «16:00–17:20») տողադարձվում է միայն գծիկից, ոչ թե թվերի մեջտեղից */}
+                            <div className={cn(CELL_BOX, '[overflow-wrap:normal]')}>
+                              {resolveSlotLabel(cohort.settings, block.day, row.slot)}
+                            </div>
                           </td>
                         )}
                         {slotCell && (

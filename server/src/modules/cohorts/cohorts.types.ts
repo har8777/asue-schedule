@@ -27,6 +27,12 @@ export interface CohortSettings {
   daySlotStart: Partial<Record<DayKey, SlotKey>>
   /** Ուսումնական պլանով հաստատված ժամերը՝ ընդհանուր կարգավորումները փոխարինող։ */
   slotTimes?: Partial<Record<SlotKey, SlotTime>>
+  /**
+   * «Ժամ» վանդակի ձեռքով փոխված գրվածքը՝ ըստ օրվա (շաբաթվա օր կամ նստաշրջանի
+   * ամսաթիվ) և դասաժամի, օր.՝ `{ monday: { '1-2': '16:00–17:20' } }`։
+   * Չնշված դասաժամը ցուցադրվում է իր համարով (օր.՝ «1-2»)։
+   */
+  slotLabels?: Record<string, Partial<Record<SlotKey, string>>>
 }
 
 /** Կուրս (օր.՝ «1-ին կուրս») կամ առանձին կրթական ծրագիր (օր.՝ «Սերվիս»)։ */

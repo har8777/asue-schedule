@@ -59,6 +59,12 @@ export const PERMISSIONS = {
   MANAGE_BACKUP: 'MANAGE_BACKUP',
   /** Դասերի զանգվածային ջնջում։ */
   CLEAR_LESSONS: 'CLEAR_LESSONS',
+  /**
+   * Դասացուցակի «Ժամ» վանդակի գրվածքը փոխել (օր.՝ «1-2»-ի տեղը «16:00–17:20»)։
+   * Միակ թույլտվությունն է, որ կարող է տրվել նաև ֆակուլտետի ադմինին՝ միայն իր
+   * ֆակուլտետի կուրսերի համար (օր.՝ երեկոյան մագիստրատուրայի ադմինին)։
+   */
+  EDIT_SLOT_LABELS: 'EDIT_SLOT_LABELS',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
