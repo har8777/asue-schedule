@@ -43,6 +43,34 @@ export const buildThirdShiftLabels = (slots: SlotKey[]): Partial<Record<SlotKey,
   return labels
 }
 
+/** 2-րդ հերթի դասաժամերը սկսվում են 5-6-ից. 5-6, 7-8, 9-10, 11-12։ */
+const SECOND_SHIFT_START = 5
+
+/** Դասաժամի համար՝ «5-6» ձևով (երկրորդ թիվը առաջինից մեկով մեծ է)։ */
+const SLOT_NUMBER_PATTERN = /^(\d{1,2})\s*-\s*(\d{1,2})$/
+
+const slotNumberLabel = (first: number): string => `${first}-${first + 1}`
+
+/**
+ * Եթե դաշտում գրված է դասաժամի համար (օր.՝ «5-6»), հաջորդ դաշտերը լրացվում են
+ * հերթականությամբ՝ 7-8, 9-10, 11-12։ Ժամով (օր.՝ «16:00») գրվածին չի դիպչում։
+ */
+export const continueSlotNumbers = (
+  slots: SlotKey[],
+  fromIndex: number,
+  value: string,
+): Partial<Record<SlotKey, string>> => {
+  const match = SLOT_NUMBER_PATTERN.exec(value.trim())
+  if (!match) return {}
+  const first = Number(match[1])
+  if (Number(match[2]) !== first + 1) return {}
+  const labels: Partial<Record<SlotKey, string>> = {}
+  slots.slice(fromIndex + 1).forEach((slot, offset) => {
+    labels[slot] = slotNumberLabel(first + 2 * (offset + 1))
+  })
+  return labels
+}
+
 interface SlotLabelModalProps {
   cohort: Cohort
   target: SlotLabelTarget | null
@@ -65,6 +93,14 @@ export const SlotLabelModal = ({ cohort, target, onClose, onSaved }: SlotLabelMo
       Object.fromEntries(target.daySlots.map((slot) => [slot, resolveSlotLabel(cohort.settings, target.day, slot)])),
     )
   }, [target, cohort.settings])
+
+  const fillSecondShift = () => {
+    if (!target) return
+    setDrafts((current) => ({
+      ...current,
+      ...Object.fromEntries(target.daySlots.map((slot, index) => [slot, slotNumberLabel(SECOND_SHIFT_START + 2 * index)])),
+    }))
+  }
 
   const fillThirdShift = () => {
     if (!target) return
@@ -124,18 +160,28 @@ export const SlotLabelModal = ({ cohort, target, onClose, onSaved }: SlotLabelMo
         }}
         noValidate
       >
-        {target?.daySlots.map((slot) => (
+        {target?.daySlots.map((slot, index) => (
           <FormField key={slot} label={`${slot} դասաժամ`}>
             <TextInput
               value={drafts[slot] ?? ''}
               maxLength={MAX_LABEL_LENGTH}
               placeholder={slot}
               autoFocus={slot === target.slot}
-              onChange={(event) => setDrafts((current) => ({ ...current, [slot]: event.target.value }))}
+              onChange={(event) => {
+                const value = event.target.value
+                setDrafts((current) => ({
+                  ...current,
+                  [slot]: value,
+                  ...continueSlotNumbers(target.daySlots, index, value),
+                }))
+              }}
             />
           </FormField>
         ))}
         <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={fillSecondShift}>
+            2-րդ հերթ (5-6-ից)
+          </Button>
           <Button variant="secondary" size="sm" onClick={fillThirdShift}>
             3-րդ հերթ (16:00–22:00)
           </Button>
