@@ -139,6 +139,8 @@ export const SlotLabelModal = ({ cohort, target, onClose, onSaved }: SlotLabelMo
       onClose={onClose}
       size="sm"
       align="center"
+      // Ինչպես դասի պատուհանը. կողքին սեղմելը չի փակում (գրածը չի կորչում)
+      closeOnBackdrop={false}
       title={target ? `Ժամեր՝ ${formatSheetDay(target.day)}` : 'Ժամեր'}
       description="Փոփոխությունը վերաբերում է միայն այս օրվան՝ կուրսի բոլոր հոսքերում։ Դատարկ թողնված դաշտում կերևա դասաժամի համարը։"
       footer={
