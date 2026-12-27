@@ -18,6 +18,50 @@ import type { Cohort, Lesson, LessonKey } from '../schedule.types'
  */
 const OFFICIAL_HEAD = 'bg-[#82181a] text-white'
 
+/** Վանդակի ներսի տեղը (առանց px-1 լուսանցքների և եզրագծի), որի մեջ տողադարձվում է դասախոսի անունը։ */
+const LECTURER_TEXT_WIDTH = 'calc(var(--official-lecturer-col) - 9px)'
+
+/** Դասախոսի անունը. «Ազգանուն Անուն»-ը չի բաժանվում, հայրանունը կարող է իջնել հաջորդ տող։ */
+const LecturerName = ({ name, isMeasured }: { name: string; isMeasured?: boolean }) =>
+  splitLecturerName(name).map((chunk, index) => (
+    <Fragment key={index}>
+      {index > 0 && ' '}
+      <span data-lecturer-name={isMeasured || undefined} className="whitespace-nowrap">
+        {chunk}
+      </span>
+    </Fragment>
+  ))
+
+/**
+ * Լսարանները՝ դասախոսի անվան ճիշտ դիմաց, տողի մեջտեղում։ Ամեն լսարան ստանում է իր
+ * դասախոսի անվան բարձրությունը (նույն լայնությամբ, անտեսանելի անունով), ուստի
+ * համընկնում է նաև տպելիս և PDF-ում։ Եթե լսարանը մեկն է կամ լսարանները դասախոսներից
+ * շատ են, կանգնում են բոլոր անունների ընդհանուր մեջտեղում։
+ */
+const RoomList = ({ rooms, lecturers }: { rooms: string[]; lecturers: string[] }) => {
+  if (rooms.length === 0) return null
+  const isPaired = rooms.length > 1 && rooms.length <= lecturers.length
+  const groups = isPaired
+    ? lecturers.map((lecturer, index) => ({ names: [lecturer], rooms: rooms.slice(index, index + 1) }))
+    : [{ names: lecturers, rooms }]
+  return groups.map((group, index) => (
+    <div key={index} className="grid grid-cols-[minmax(0,1fr)] items-center overflow-hidden">
+      <div aria-hidden="true" className="invisible text-left [grid-area:1/1]" style={{ width: LECTURER_TEXT_WIDTH }}>
+        {group.names.map((name) => (
+          <div key={name}>
+            <LecturerName name={name} />
+          </div>
+        ))}
+      </div>
+      <div className="[grid-area:1/1]">
+        {group.rooms.map((name) => (
+          <div key={name}>{name}</div>
+        ))}
+      </div>
+    </div>
+  ))
+}
+
 interface OfficialScheduleTableProps {
   cohort: Cohort
   lessons: Map<string, Lesson>
@@ -133,6 +177,7 @@ export const OfficialScheduleTable = ({
           {
             '--official-table-fit': `${fitWidth}px`,
             '--official-print-zoom': Math.min(1, PRINT_WIDTH_PX / fitWidth).toFixed(4),
+            '--official-lecturer-col': `max(${lecturerWidth}px, ${streamWidth * LECTURER_SHARE}cqw)`,
             '--official-table-min': `${Math.max(fitWidth, mobileWidth)}px`,
           } as CSSProperties
         }
@@ -144,7 +189,7 @@ export const OfficialScheduleTable = ({
               <Fragment key={stream.id}>
                 <col style={{ width: `${streamWidth * SLOT_SHARE}%` }} />
                 <col />
-                <col style={{ width: `max(${lecturerWidth}px, ${streamWidth * LECTURER_SHARE}cqw)` }} />
+                <col style={{ width: 'var(--official-lecturer-col)' }} />
                 <col style={{ width: `${streamWidth * ROOM_SHARE}%` }} />
               </Fragment>
             ))}
@@ -241,23 +286,16 @@ export const OfficialScheduleTable = ({
                               <div className={CELL_BOX}>
                                 {slotCell.part?.lecturers.map((name) => (
                                   <div key={name}>
-                                    {splitLecturerName(name).map((chunk, index) => (
-                                      <Fragment key={index}>
-                                        {index > 0 && ' '}
-                                        <span data-lecturer-name className="whitespace-nowrap">
-                                          {chunk}
-                                        </span>
-                                      </Fragment>
-                                    ))}
+                                    <LecturerName name={name} isMeasured />
                                   </div>
                                 ))}
                               </div>
                             </td>
                             <td rowSpan={slotCell.rowSpan} {...cellProps} className={cn(cellProps.className, 'text-center')}>
                               <div className={CELL_BOX}>
-                                {slotCell.part?.rooms.map((name) => (
-                                  <div key={name}>{name}</div>
-                                ))}
+                                {slotCell.part && (
+                                  <RoomList rooms={slotCell.part.rooms} lecturers={slotCell.part.lecturers} />
+                                )}
                               </div>
                             </td>
                           </>
