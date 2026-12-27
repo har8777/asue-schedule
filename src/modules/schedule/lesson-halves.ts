@@ -1,4 +1,5 @@
 import { sharedElectiveCode, subjectWithoutGroup } from '../curriculum/curriculum.utils'
+import { alignedRows, compactPart } from './lesson-rows'
 import type { LessonPart } from './schedule.types'
 
 /**
@@ -11,7 +12,7 @@ export const HALVES: readonly Half[] = [1, 2]
 
 const EMPTY: LessonPart = { subject: '', lecturers: [], rooms: [] }
 
-const withoutHalf = ({ subject, lecturers, rooms }: LessonPart): LessonPart => ({ subject, lecturers, rooms })
+const withoutHalf = ({ half: _half, ...part }: LessonPart): LessonPart => part
 
 export const isHalved = (parts: LessonPart[] | null | undefined): boolean => (parts ?? []).some((part) => part.half)
 
@@ -64,9 +65,10 @@ export const contentInHalf = (parts: LessonPart[] | null | undefined, half: Half
 export const mergedHalf = (parts: LessonPart[], half: Half): LessonPart | null => {
   const filled = partsOfHalf(parts, half).filter((part) => part.subject)
   if (filled.length === 0) return null
-  return {
+  const rows = filled.flatMap(alignedRows)
+  return compactPart({
     subject: filled.map((part) => subjectWithoutGroup(part.subject)).join(' / '),
-    lecturers: filled.flatMap((part) => part.lecturers),
-    rooms: filled.flatMap((part) => part.rooms),
-  }
+    lecturers: rows.map((row) => row.lecturer),
+    rooms: rows.map((row) => row.room),
+  })
 }

@@ -62,6 +62,9 @@ export interface LessonPart {
   rooms: string[]
   /** Միայն երբ ընտրովի խումբը դասաժամի կեսում է. 1՝ համարիչ, 2՝ հայտարար (տե՛ս lesson-halves.ts)։ */
   half?: 1 | 2
+  /** Պատուհանի տողերի համարները, երբ մեջտեղում դատարկ դաշտ կա (տե՛ս lesson-rows.ts)։ */
+  lecturerRows?: number[]
+  roomRows?: number[]
 }
 
 export interface LessonKey {

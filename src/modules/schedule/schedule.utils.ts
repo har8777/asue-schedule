@@ -1,5 +1,6 @@
 import { DAY_KEYS, partLabel, SLOT_KEYS, SLOTS_PER_DAY, type DayKey, type SlotKey } from './schedule.constants'
 import { partPosition } from './lesson-halves'
+import { expandPart } from './lesson-rows'
 import type { SlotTime } from '../settings/settings.types'
 import type { Cohort, CohortSettings, Lesson, LessonKey, LessonLocation, LessonPart, Occupant } from './schedule.types'
 
@@ -88,7 +89,9 @@ export const siblingStreamPart = (
     for (const part of lesson.parts) {
       if (normalizeName(part.subject) !== wanted) continue
       if (part.rooms.length > 0 || part.lecturers.length > 0) {
-        return { lecturers: part.lecturers, rooms: part.rooms }
+        // Դաշտերի տեղերով՝ պատուհանում նույն տողերում լրացնելու համար
+        const { lecturers, rooms } = expandPart(part)
+        return { lecturers, rooms }
       }
     }
   }

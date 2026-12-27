@@ -20,7 +20,7 @@ const emptyPart = (): LessonPart => ({ subject: '', lecturers: [], rooms: [] })
 export const isHalved = (parts: LessonPart[] | null | undefined): boolean =>
   (parts ?? []).some((part) => part.half !== undefined)
 
-const withoutHalf = ({ subject, lecturers, rooms }: LessonPart): LessonPart => ({ subject, lecturers, rooms })
+const withoutHalf = ({ half: _half, ...part }: LessonPart): LessonPart => part
 
 const isWholeElective = (parts: LessonPart[]): boolean =>
   parts.every((part) => part.subject) && sharedElectiveCode(parts) !== null

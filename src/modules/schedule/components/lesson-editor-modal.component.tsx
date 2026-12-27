@@ -18,6 +18,7 @@ import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import { useConflictCheck } from '../hooks/use-conflict-check'
 import { canonicalParts, contentInHalf, HALVES, hasSharedElective, isHalved, isWholeElective, partsOfHalf, type Half } from '../lesson-halves'
+import { compactPart, expandPart } from '../lesson-rows'
 import { DAY_LABELS, partLabel } from '../schedule.constants'
 import { scheduleRequests } from '../schedule.requests'
 import type { Cohort, Lesson, LessonKey, LessonPart, SlotOccupancy } from '../schedule.types'
@@ -57,7 +58,8 @@ const EMPTY_PART: LessonPart = { subject: '', lecturers: [], rooms: [] }
 const EMPTY_OCCUPANCY: SlotOccupancy = { lecturers: [], rooms: [] }
 
 const toFormValues = (lesson: Lesson | undefined): LessonFormValues => {
-  const parts = lesson?.parts.length ? lesson.parts : [EMPTY_PART]
+  // Պատուհանում դատարկ դաշտերը իրենց տեղում են (`''`), պահվում են տողերի համարները
+  const parts = (lesson?.parts.length ? lesson.parts : [EMPTY_PART]).map(expandPart)
   if (isHalved(parts)) return { mode: 'split', parts: parts.map((part) => ({ ...part })) }
   // Սովորական համարիչ/հայտարարը. խմբագրիչում ամեն մասը գիտի իր կեսը
   if (parts.length === 2 && !isWholeElective(parts)) {
@@ -75,6 +77,9 @@ const cleanParts = (parts: (LessonPart | undefined)[] | undefined): LessonPart[]
       ? { subject, lecturers: part?.lecturers ?? [], rooms: part?.rooms ?? [], ...half }
       : { ...EMPTY_PART, ...half }
   })
+
+/** Պատուհանի արժեքները → այն ձևը, որը պահվում և ստուգվում է։ */
+const toPayload = (parts: LessonPart[]): LessonPart[] => canonicalParts(parts.map(compactPart))
 
 export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, target, onClose, onChanged, onAddRoom }: LessonEditorModalProps) => {
   const toast = useToast()
@@ -153,7 +158,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectsKey, groupMembers, replace])
 
-  const { conflicts, isChecking } = useConflictCheck(cohort.id, target?.key ?? null, canonicalParts(cleanParts(watchedParts)))
+  const { conflicts, isChecking } = useConflictCheck(cohort.id, target?.key ?? null, toPayload(cleanParts(watchedParts)))
   // Նույն ժամին զբաղված դասախոսներ/լսարաններ. ցուցակում դրանք ոչ ակտիվ են
   const { data: occupancy } = useAsyncData(
     () => (target ? scheduleRequests.getOccupancy(cohort.id, target.key) : Promise.resolve(EMPTY_OCCUPANCY)),
@@ -281,11 +286,11 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
 
   const onSubmit = async (values: LessonFormValues) => {
     // Նույն լսարանը երկու դաշտում գրված լինելու դեպքում պահվում է մեկ անգամ
-    const parts = canonicalParts(
-      cleanParts(values.parts).map((part) => ({
-        ...part,
-        rooms: [...new Map(part.rooms.map((room) => [normalizeOptionText(room), room.trim()])).values()],
-      })),
+    const parts = toPayload(
+      cleanParts(values.parts).map((part) => {
+        const keys = part.rooms.map(normalizeOptionText)
+        return { ...part, rooms: part.rooms.map((room, index) => (keys.indexOf(keys[index] ?? '') === index ? room : '')) }
+      }),
     )
     const unknownRoom = parts.flatMap((part) => part.rooms).map(roomError).find(Boolean)
     if (unknownRoom) {

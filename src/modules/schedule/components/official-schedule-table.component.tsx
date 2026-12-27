@@ -10,7 +10,8 @@ import { useLecturerNameWidth } from '../hooks/use-lecturer-name-width'
 import { buildDocumentSubtitle, buildOfficialSheet, formatSheetDay } from '../schedule.official'
 import { lessonKeyId, resolveSlotLabel } from '../schedule.utils'
 import type { SlotKey } from '../schedule.constants'
-import type { Cohort, Lesson, LessonKey } from '../schedule.types'
+import { alignedRows } from '../lesson-rows'
+import type { Cohort, Lesson, LessonKey, LessonPart } from '../schedule.types'
 
 /**
  * Պաշտոնական դասացուցակի վերնագրերի գույնը՝ թղթային ձևի բորդոն։ Ֆիքսված է,
@@ -33,34 +34,26 @@ const LecturerName = ({ name, isMeasured }: { name: string; isMeasured?: boolean
   ))
 
 /**
- * Լսարանները՝ դասախոսի անվան ճիշտ դիմաց, տողի մեջտեղում։ Ամեն լսարան ստանում է իր
+ * Դասախոսների կամ լսարանների սյունակը՝ տող առ տող, ինչպես լրացված է դասի
+ * պատուհանում. նույն տողի լսարանը կանգնում է իր դասախոսի անվան ճիշտ դիմաց,
+ * մեջտեղում, իսկ դատարկ դաշտի տեղը մնում է դատարկ։ Լսարանի տողը ստանում է
  * դասախոսի անվան բարձրությունը (նույն լայնությամբ, անտեսանելի անունով), ուստի
- * համընկնում է նաև տպելիս և PDF-ում։ Եթե լսարանը մեկն է կամ լսարանները դասախոսներից
- * շատ են, կանգնում են բոլոր անունների ընդհանուր մեջտեղում։
+ * համընկնում է նաև տպելիս և PDF-ում։
  */
-const RoomList = ({ rooms, lecturers }: { rooms: string[]; lecturers: string[] }) => {
-  if (rooms.length === 0) return null
-  const isPaired = rooms.length > 1 && rooms.length <= lecturers.length
-  const groups = isPaired
-    ? lecturers.map((lecturer, index) => ({ names: [lecturer], rooms: rooms.slice(index, index + 1) }))
-    : [{ names: lecturers, rooms }]
-  return groups.map((group, index) => (
-    <div key={index} className="grid grid-cols-[minmax(0,1fr)] items-center overflow-hidden">
-      <div aria-hidden="true" className="invisible text-left [grid-area:1/1]" style={{ width: LECTURER_TEXT_WIDTH }}>
-        {group.names.map((name) => (
-          <div key={name}>
-            <LecturerName name={name} />
-          </div>
-        ))}
+const AlignedColumn = ({ part, column }: { part: LessonPart; column: 'lecturer' | 'room' }) =>
+  alignedRows(part).map((row, index) => {
+    // Դատարկ տողը պահում է մեկ տողի բարձրություն
+    const name = row.lecturer ? <LecturerName name={row.lecturer} isMeasured={column === 'lecturer'} /> : '\u00a0'
+    if (column === 'lecturer') return <div key={index}>{name}</div>
+    return (
+      <div key={index} className="grid grid-cols-[minmax(0,1fr)] items-center overflow-hidden">
+        <div aria-hidden="true" className="invisible text-left [grid-area:1/1]" style={{ width: LECTURER_TEXT_WIDTH }}>
+          {name}
+        </div>
+        <div className="[grid-area:1/1]">{row.room}</div>
       </div>
-      <div className="[grid-area:1/1]">
-        {group.rooms.map((name) => (
-          <div key={name}>{name}</div>
-        ))}
-      </div>
-    </div>
-  ))
-}
+    )
+  })
 
 interface OfficialScheduleTableProps {
   cohort: Cohort
@@ -284,18 +277,12 @@ export const OfficialScheduleTable = ({
                             </td>
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>
                               <div className={CELL_BOX}>
-                                {slotCell.part?.lecturers.map((name) => (
-                                  <div key={name}>
-                                    <LecturerName name={name} isMeasured />
-                                  </div>
-                                ))}
+                                {slotCell.part && <AlignedColumn part={slotCell.part} column="lecturer" />}
                               </div>
                             </td>
                             <td rowSpan={slotCell.rowSpan} {...cellProps} className={cn(cellProps.className, 'text-center')}>
                               <div className={CELL_BOX}>
-                                {slotCell.part && (
-                                  <RoomList rooms={slotCell.part.rooms} lecturers={slotCell.part.lecturers} />
-                                )}
+                                {slotCell.part && <AlignedColumn part={slotCell.part} column="room" />}
                               </div>
                             </td>
                           </>

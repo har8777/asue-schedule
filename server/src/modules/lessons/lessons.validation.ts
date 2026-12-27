@@ -15,6 +15,9 @@ import {
 import { canonicalParts, isHalved } from './lesson-halves.ts'
 import type { Lesson, LessonKey, LessonPart, SaveLessonInput } from './lessons.types.ts'
 
+/** Պատուհանում մեկ սյունակի դաշտերի առավելագույն քանակը։ */
+const MAX_PART_FIELDS = 10
+
 const uniqueNames = (names: string[]): string[] => {
   const seen = new Set<string>()
   return names.filter((name) => {
@@ -23,6 +26,35 @@ const uniqueNames = (names: string[]): string[] => {
     seen.add(key)
     return true
   })
+}
+
+/**
+ * Դասախոսների կամ լսարանների սյունակը։ Տողերի համարները պահվում են միայն այն
+ * դեպքում, երբ մեջտեղում դատարկ դաշտ կա (տե՛ս LessonPart.roomRows)։
+ */
+const parseColumn = (
+  names: unknown,
+  rows: unknown,
+  label: string,
+  namesKey: 'lecturers' | 'rooms',
+  rowsKey: 'lecturerRows' | 'roomRows',
+): Partial<LessonPart> => {
+  if (rows === undefined || rows === null) return { [namesKey]: uniqueNames(stringList(names, label)) }
+  const list = stringList(names, label)
+  const numbers = requireArray(rows, `${label}՝ տողերի համարները`, { max: MAX_PART_FIELDS })
+  const isValid =
+    numbers.length === list.length &&
+    numbers.every(
+      (row, index) =>
+        Number.isInteger(row) &&
+        Number(row) >= 0 &&
+        Number(row) < MAX_PART_FIELDS &&
+        (index === 0 || Number(row) > Number(numbers[index - 1])),
+    )
+  if (!isValid) throw badRequest(`${label}՝ տողերի համարները սխալ են`)
+  const unique = uniqueNames(list)
+  const kept = unique.map((name) => Number(numbers[list.indexOf(name)]))
+  return { [namesKey]: unique, ...(kept.some((row, index) => row !== index) ? { [rowsKey]: kept } : {}) }
 }
 
 export const getCohortDaySlots = (cohort: Cohort, day: DayKey): SlotKey[] =>
@@ -54,10 +86,10 @@ export const parseLessonParts = (value: unknown): LessonPart[] => {
     if (!subject) return { subject: '', lecturers: [], rooms: [], ...half }
     return {
       subject,
-      lecturers: uniqueNames(stringList(part.lecturers, 'Դասախոսներ')),
-      rooms: uniqueNames(stringList(part.rooms, 'Լսարաններ')),
+      ...parseColumn(part.lecturers, part.lecturerRows, 'Դասախոսներ', 'lecturers', 'lecturerRows'),
+      ...parseColumn(part.rooms, part.roomRows, 'Լսարաններ', 'rooms', 'roomRows'),
       ...half,
-    }
+    } as LessonPart
   })
 }
 

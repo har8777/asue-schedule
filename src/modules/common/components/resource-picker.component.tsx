@@ -11,6 +11,13 @@ const padRows = (items: string[], minFields: number): string[] => {
   return rows
 }
 
+/** Դաշտերի արժեքները՝ դատարկները իրենց տեղում. հանվում են միայն վերջի դատարկները։ */
+const toValue = (rows: string[]): string[] => {
+  const next = rows.map((item) => (item.trim() === '' ? '' : item))
+  while (next.length > 0 && next[next.length - 1] === '') next.pop()
+  return next
+}
+
 interface ResourcePickerProps {
   value: string[]
   onChange: (value: string[]) => void
@@ -32,7 +39,8 @@ interface ResourcePickerProps {
 
 /**
  * Մի քանի արժեք՝ **առանձին դաշտերով**, ոչ թե մեկ վանդակում։ Նախնականում երևում է
- * երկու դաշտ, մնացածը ավելանում են «+»-ով։ Դատարկ դաշտերը պահպանելիս անտեսվում են։
+ * երկու դաշտ, մնացածը ավելանում են «+»-ով։ Մեջտեղի դատարկ դաշտը դուրս է տրվում
+ * որպես `''`, որ մյուսները պահեն իրենց տողը։
  */
 export const ResourcePicker = ({
   value,
@@ -48,11 +56,11 @@ export const ResourcePicker = ({
 }: ResourcePickerProps) => {
   // Այն դաշտը, որտեղ հիմա գրում են. սխալը ցույց է տրվում դաշտից դուրս գալուց հետո
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
-  // Դաշտերը պահվում են ներսում՝ դատարկներով հանդերձ, իսկ դուրս տրվում են միայն լրացվածները
+  // Ներսում պահվում են բոլոր դաշտերը, դուրս տրվում են առանց վերջի դատարկների
   const [rows, setRows] = useState<string[]>(() => padRows(value ?? [], minFields))
 
   useEffect(() => {
-    const filled = rows.filter((item) => item.trim() !== '')
+    const filled = toValue(rows)
     const next = value ?? []
     if (filled.length !== next.length || filled.some((item, index) => item !== next[index])) {
       setRows(padRows(next, minFields))
@@ -69,7 +77,7 @@ export const ResourcePicker = ({
    */
   const apply = (next: string[]) => {
     setRows(next)
-    onChange(next.filter((item) => item.trim() !== ''))
+    onChange(toValue(next))
   }
 
   /** Դաշտից դուրս գալիս մաքրվում են միայն սկզբի/վերջի բացատները։ */

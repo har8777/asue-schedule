@@ -5,6 +5,7 @@ import { buildOfficialRows, collectSlots, formatDate } from '../schedule.calenda
 import { subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { DAY_KEYS, DAY_LABELS, type DayKey, type SlotKey } from '../schedule.constants'
 import { getDaySlots, resolveSlotLabel } from '../schedule.utils'
+import { alignedRows } from '../lesson-rows'
 import { buildDocumentSubtitle } from '../schedule.official'
 import type { Cohort, CohortStream, Lesson } from '../schedule.types'
 
@@ -120,10 +121,12 @@ export const buildOfficialSheet = (
     ]
     row.cells.forEach((cell) => {
       // «/կN» կոդը ցուցակի համար է, ձևաթղթում երևում է մաքուր անունը
+      // Լսարանը՝ իր դասախոսի տողում, ինչպես պատուհանում
+      const rows = cell.part ? alignedRows(cell.part) : []
       line.push(
         cell.part?.subject ? subjectWithoutGroup(cell.part.subject) : '',
-        cell.part?.lecturers.join('\n') ?? '',
-        cell.part?.rooms.join('\n') ?? '',
+        rows.map((row) => row.lecturer).join('\n').trimEnd(),
+        rows.map((row) => row.room).join('\n').trimEnd(),
       )
     })
     data.push(line)
