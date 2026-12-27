@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ComboboxInput } from './combobox-input.component'
-import type { DropdownOption } from './dropdown-list.component'
+import { normalizeOptionText, type DropdownOption } from './dropdown-list.component'
 import { Button } from './button.component'
 
 /** Լրացնում է ցուցակը դատարկ տողերով մինչև նվազագույն քանակը։ */
@@ -21,8 +21,11 @@ interface ResourcePickerProps {
   minFields?: number
   maxFields?: number
   addLabel?: string
-  /** Ազատ տեքստ չթույլատրել (օր.՝ լսարանները միայն ցուցակից են)։ */
-  strict?: boolean
+  /**
+   * Դաշտի սխալի տեքստը (օր.՝ լսարանը ցուցակում չկա)։ Գրվածը **չի ջնջվում**.
+   * դաշտը կարմրում է, և տակը երևում է պատճառը։ Մինչ գրելն ավարտվի՝ չի երևում։
+   */
+  getError?: (value: string) => string | undefined
 }
 
 /**
@@ -38,8 +41,10 @@ export const ResourcePicker = ({
   minFields = 2,
   maxFields = 10,
   addLabel = 'Ավելացնել',
-  strict,
+  getError,
 }: ResourcePickerProps) => {
+  // Այն դաշտը, որտեղ հիմա գրում են. սխալը ցույց է տրվում դաշտից դուրս գալուց հետո
+  const [editingIndex, setEditingIndex] = useState<number | null>(null)
   // Դաշտերը պահվում են ներսում՝ դատարկներով հանդերձ, իսկ դուրս տրվում են միայն լրացվածները
   const [rows, setRows] = useState<string[]>(() => padRows(value ?? [], minFields))
 
@@ -74,6 +79,7 @@ export const ResourcePicker = ({
   }
 
   const setAt = (index: number, next: string) => {
+    setEditingIndex(index)
     const copy = [...rows]
     copy[index] = next
     apply(copy)
@@ -85,6 +91,13 @@ export const ResourcePicker = ({
     apply(padRows(copy, minFields))
   }
 
+  const errorAt = (index: number): string | undefined => {
+    const current = (rows[index] ?? '').trim()
+    if (!getError || !current || index === editingIndex) return undefined
+    const isRepeated = rows.slice(0, index).some((item) => normalizeOptionText(item) === normalizeOptionText(current))
+    return isRepeated ? `«${current}»-ն արդեն ընտրված է` : getError(current)
+  }
+
   // Արդեն ընտրվածը մյուս դաշտերի ցուցակում չի կրկնվում
   const takenAt = (index: number): DropdownOption[] => {
     const others = new Set(rows.filter((_, position) => position !== index).map((item) => item.trim()).filter(Boolean))
@@ -94,26 +107,36 @@ export const ResourcePicker = ({
   return (
     <div className="flex flex-col gap-2">
       {rows.map((row, index) => (
-        <div key={index} className="flex items-center gap-1.5">
-          <ComboboxInput
-            value={row}
-            onChange={(next) => setAt(index, next)}
-            onBlur={() => trimAt(index)}
-            options={takenAt(index)}
-            placeholder={placeholder}
-            disabled={disabled}
-            strict={strict}
-          />
-          {rows.length > minFields && (
-            <button
-              type="button"
-              onClick={() => removeAt(index)}
+        <div key={index} className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <ComboboxInput
+              value={row}
+              onChange={(next) => setAt(index, next)}
+              onBlur={() => {
+                setEditingIndex(null)
+                trimAt(index)
+              }}
+              options={takenAt(index)}
+              placeholder={placeholder}
               disabled={disabled}
-              className="shrink-0 cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed dark:hover:bg-rose-900/30"
-              aria-label="Հեռացնել դաշտը"
-            >
-              <X className="size-4" />
-            </button>
+              hasError={Boolean(errorAt(index))}
+            />
+            {rows.length > minFields && (
+              <button
+                type="button"
+                onClick={() => removeAt(index)}
+                disabled={disabled}
+                className="shrink-0 cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed dark:hover:bg-rose-900/30"
+                aria-label="Հեռացնել դաշտը"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+          {errorAt(index) && (
+            <p className="text-xs font-medium text-red-600" role="alert">
+              {errorAt(index)}
+            </p>
           )}
         </div>
       ))}

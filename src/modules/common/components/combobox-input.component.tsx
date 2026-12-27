@@ -22,11 +22,6 @@ interface ComboboxInputProps {
   hasError?: boolean
   className?: string
   disabled?: boolean
-  /**
-   * Խիստ ռեժիմ. ազատ տեքստ գրել չի թույլատրվում — դաշտից դուրս գալիս ցուցակում
-   * չեղած արժեքը մաքրվում է։ Գրելը մնում է որպես որոնում։
-   */
-  strict?: boolean
 }
 
 /**
@@ -34,7 +29,7 @@ interface ComboboxInputProps {
  */
 export const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
   (
-    { value: rawValue, onChange, onBlur, options: rawOptions, placeholder, id, hasError, className, disabled, strict },
+    { value: rawValue, onChange, onBlur, options: rawOptions, placeholder, id, hasError, className, disabled },
     ref,
   ) => {
     // Դաշտը կարող է դեռ չլրացված լինել (react-hook-form-ի նոր տող)
@@ -104,10 +99,6 @@ export const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
           onKeyDown={handleKeyDown}
           onBlur={() => {
             setIsOpen(false)
-            // Խիստ ռեժիմում ցուցակից դուրս գրվածը չի պահվում
-            if (strict && value && !allOptions.some((option) => normalizeOptionText(option.value) === normalizeOptionText(value))) {
-              onChange('')
-            }
             onBlur?.()
           }}
           className={cn(inputClassName, hasError && 'border-red-400', className)}

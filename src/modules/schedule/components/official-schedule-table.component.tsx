@@ -63,7 +63,7 @@ const CELL_BOX = 'min-h-10 leading-[1.3]'
 const DAY_COLUMN_WIDTH = 3.5
 const SLOT_SHARE = 0.12
 const LECTURER_SHARE = 0.3
-const ROOM_SHARE = 0.14
+const ROOM_SHARE = 0.16
 /** Վանդակի ներքին լուսանցքները (px-1 × 2) և եզրագիծը՝ անվան լայնությանը գումարվող։ */
 const LECTURER_CELL_EXTRA_PX = 10
 /** «Առարկա» սյունակի նվազագույնը. սրանից նեղ էջում աղյուսակը սահում է կողք։ */

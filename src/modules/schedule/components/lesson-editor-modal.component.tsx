@@ -5,6 +5,7 @@ import type { FacultyCatalog } from '../../catalog/catalog.types'
 import { Button } from '../../common/components/button.component'
 import { useConfirm } from '../../common/components/confirm.context'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
+import { normalizeOptionText } from '../../common/components/dropdown-list.component'
 import { FormField, SegmentedControl } from '../../common/components/form-controls.component'
 import { Modal } from '../../common/components/modal.component'
 import { ResourcePicker } from '../../common/components/resource-picker.component'
@@ -164,6 +165,19 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
     [catalog, planSubjects],
   )
 
+  // Ցուցակի լսարանները և այս կուրսի դասերում արդեն եղածները (օր.՝ ներմուծված դասից)
+  const knownRooms = useMemo(
+    () =>
+      new Set(
+        [...catalogNames.rooms, ...lessons.flatMap((item) => item.parts.flatMap((part) => part.rooms))].map(normalizeOptionText),
+      ),
+    [catalogNames.rooms, lessons],
+  )
+  const roomError = (room: string): string | undefined =>
+    knownRooms.has(normalizeOptionText(room))
+      ? undefined
+      : `«${room}» լսարանը ֆակուլտետի ցուցակում չկա։ Ավելացրեք այն Տեղեկատուում կամ ընտրեք ցուցակից`
+
   if (!target) return null
   const { key, lesson } = target
   const stream = cohort.settings.streams.find((item) => item.id === key.streamId)
@@ -200,7 +214,16 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   }
 
   const onSubmit = async (values: LessonFormValues) => {
-    const parts = cleanParts(values.parts)
+    // Նույն լսարանը երկու դաշտում գրված լինելու դեպքում պահվում է մեկ անգամ
+    const parts = cleanParts(values.parts).map((part) => ({
+      ...part,
+      rooms: [...new Map(part.rooms.map((room) => [normalizeOptionText(room), room.trim()])).values()],
+    }))
+    const unknownRoom = parts.flatMap((part) => part.rooms).map(roomError).find(Boolean)
+    if (unknownRoom) {
+      toast.error(unknownRoom)
+      return
+    }
     if (parts.every((part) => !part.subject)) {
       setError('parts.0.subject', { message: 'Լրացրեք առնվազն մեկ առարկա կամ ջնջեք դասը' })
       return
@@ -404,7 +427,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
                         placeholder="Լսարան"
                         disabled={!hasSubject}
                         addLabel="Ավելացնել լսարան"
-                        strict
+                        getError={roomError}
                       />
                     )}
                   />
