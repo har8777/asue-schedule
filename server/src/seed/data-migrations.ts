@@ -6,8 +6,56 @@ import type { CohortStream } from '../modules/cohorts/cohorts.types.ts'
 import { withGroups } from '../modules/curriculum/curriculum.service.ts'
 import { MAX_EXAMS_PER_COHORT } from '../modules/exams/exams.constants.ts'
 import { examSubjectKey, examSubjectName, looseSubjectKey } from '../modules/exams/exams.plan.ts'
+import { planGroupCode, type PlanSemester } from '../modules/curriculum/curriculum.constants.ts'
 import type { PlanSubject } from '../modules/curriculum/curriculum.types.ts'
 import { syncOfficialCatalog } from './catalog-sync.ts'
+
+/**
+ * Ֆինանսների պլանների «Քննություն/Ստուգարք» նշումները՝ օգտատիրոջ ֆայլերից
+ * («Fin arka 2», «Fin arka 3», «Fin arka 4»)։ «/կN»՝ ամբողջ խմբի նշումը։
+ */
+const FINANCE_PLAN_MARKS: Record<string, Record<PlanSemester, { exam: string; credit: string }>> = {
+  '2-րդ կուրս': {
+    1: {
+      exam: 'Մաթեմատիկական վիճակագրություն|Բանկային գործ (անհ․աշխ․)|Հավանականությունների տեսություն|Հանրային ֆինանսներ (անհ․աշխ․)|Արժեթղթերի շուկայի մասնակիցներ և ներդրումային ծառայություններ|Միկրոտնտեսագիտություն-1',
+      credit: 'Ֆինանսական հաշվառում|/կ10',
+    },
+    2: {
+      exam: 'Կորպորատիվ ֆինանսներ (անհ․աշխ․)|Փիլիսոփայություն|Մակրոտնտեսագիտություն-1|Մաքսային գործ|Կառավարչական հաշվառում|/կ11',
+      credit: 'Ապահովագրական գործ|Էկոնոմետրիկայի ներածություն|Ֆիզիկական դաստիարակություն -4',
+    },
+  },
+  '3-րդ կուրս': {
+    1: {
+      exam: 'Շրջակա միջավայրի տնտեսագիտություն|Մենեջմենթ|Ֆինանսական մաթեմատիկա|Հարկեր (անհ․աշխ․)|Կազմակերպության ֆինանսների կառավարում',
+      credit: 'Միջազգային ֆինանսներ|/կ7|/կ1',
+    },
+    2: {
+      exam: 'Ռիսկերի կառավարում|Կայուն և ոչ կայուն եկամտաբերության գործիքներ (անհ․աշխ․)|Ֆինանսական ածանցյալներ|Բանկային մենեջմենթ (անհ․աշխ․)|Ֆինանսական գործառնությունների մոդելավորում-1',
+      credit: 'Ֆինանսական վիճակագրություն|/կ2|/կ3',
+    },
+  },
+  '4-րդ կուրս': {
+    1: {
+      exam: 'Վարքագծային ֆինանսներ|Ներդրումների կառավարում (անհ․աշխ․)|Ֆինանսական գործառնությունների վերլուծություն (անհ․աշխ․)|Տնտեսագիտությունը ֆինանսական շուկաների համար',
+      credit: '/կ4|/կ5|/կ6',
+    },
+    2: {
+      exam: 'Ուսումնաարտադրական փորձառություն|Ավարտական աշխատանք',
+      credit: '',
+    },
+  },
+}
+
+/** Պլանի առարկայի նշումը ֆայլից. «(1-ին հոսք)» համարակալումը կայքինն է, ֆայլում չկա։ */
+const financePlanMark = (cohortName: string, item: PlanSubject): 'exam' | 'credit' | null => {
+  const marks = FINANCE_PLAN_MARKS[cohortName]?.[item.semester]
+  if (!marks) return null
+  const code = planGroupCode(item.subject)
+  const key = code ? `/${code}` : looseSubjectKey(item.subject.replace(/\s*\(\d+-(?:ին|րդ) հոսք\)/g, ''))
+  const has = (list: string): boolean => list.split('|').some((name) => (code ? name : looseSubjectKey(name)) === key)
+  return has(marks.exam) ? 'exam' : has(marks.credit) ? 'credit' : null
+}
 
 /**
  * Առկա կուրսերին բաշխում է կառուցվածքով նախատեսված խմբերը (`cohort-groups.ts`)։
@@ -400,6 +448,47 @@ export const DATA_MIGRATIONS: Migration[] = [
         }
       }
       if (added > 0) console.log(`[DB] Լսարանների ցանկը լրացվեց՝ ավելացավ ${added} լսարան`)
+    },
+  },
+  {
+    // 30 համարը սխեմայի միգրացիա է (core/database/migrations.ts)
+    version: 31,
+    name: 'finance-plan-assessments-2026-12-27',
+    run: (db) => {
+      // Այս պլանները ներմուծվել էին, քանի դեռ կայքը «Քննություն/Ստուգարք» սյունակները
+      // չէր կարդում, ուստի քննագրաֆիկը դրանցից չէր կազմվում։ Լրացվում են միայն
+      // դատարկ նշումները, առարկաներին և ժամերին ձեռք չի տրվում։
+      const plans = db.all<{ cohort_id: string; name: string; draft: string; published: string | null }>(
+        `SELECT p.cohort_id, c.name, p.draft, p.published FROM cohort_plans p JOIN cohorts c ON c.id = p.cohort_id
+         WHERE c.faculty_id = 'finance' AND c.study_form = 'full_time'`,
+      )
+      let filled = 0
+      const fill = (cohortName: string, raw: string | null): string | null => {
+        if (!raw) return raw
+        try {
+          const content = JSON.parse(raw) as { subjects?: PlanSubject[] }
+          if (!Array.isArray(content.subjects)) return raw
+          const subjects = content.subjects.map((item) => {
+            const mark = item.assessment ? null : financePlanMark(cohortName, item)
+            if (!mark) return item
+            filled += 1
+            return { ...item, assessment: mark }
+          })
+          return JSON.stringify({ ...content, subjects })
+        } catch {
+          return raw
+        }
+      }
+      for (const plan of plans) {
+        if (!FINANCE_PLAN_MARKS[plan.name]) continue
+        db.run(
+          'UPDATE cohort_plans SET draft = ?, published = ? WHERE cohort_id = ?',
+          fill(plan.name, plan.draft),
+          fill(plan.name, plan.published),
+          plan.cohort_id,
+        )
+      }
+      if (filled > 0) console.log(`[DB] Ֆինանսների պլաններում լրացվեց ${filled} «Քննություն/Ստուգարք» նշում`)
     },
   },
 ]

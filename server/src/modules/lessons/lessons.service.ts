@@ -52,7 +52,7 @@ interface StreamChange {
  * չգիտի՝ ստանում է միայն այս կանչը։
  */
 export interface LessonHooks {
-  onLessonSaved?: (cohortId: string) => void
+  onLessonSaved?: (user: AuthUser, cohortId: string) => void
 }
 
 export class LessonsService {
@@ -243,7 +243,7 @@ export class LessonsService {
         before: existing?.parts ?? null,
         after: input.parts,
       })
-      this.hooks.onLessonSaved?.(cohort.id)
+      this.hooks.onLessonSaved?.(user, cohort.id)
       return { lesson, conflicts }
     })
   }
@@ -292,7 +292,7 @@ export class LessonsService {
         })
       }
       this.catalog.learnFromParts(faculty.id, input.parts)
-      this.hooks.onLessonSaved?.(cohort.id)
+      this.hooks.onLessonSaved?.(user, cohort.id)
       return { lesson: saved, conflicts }
     })
   }

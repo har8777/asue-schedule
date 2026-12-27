@@ -18,6 +18,14 @@ export const examsRequests = {
     await httpClient.delete(`/cohorts/${cohortId}/exams/${examId}`)
   },
 
+  /** Դատարկում է պարունակությունը. տողերը մնում են հոսքով և խմբով։ */
+  clearContent: async (cohortId: string): Promise<{ cleared: number }> =>
+    (await httpClient.post<{ cleared: number }>(`/cohorts/${cohortId}/exams/clear-content`)).data,
+
+  /** Կազմում է տողերը հաստատված պլանից և դասացուցակից. լրացված տողերը չեն փոխվում։ */
+  importFromSchedule: async (cohortId: string): Promise<{ created: number; unmarked: string[] }> =>
+    (await httpClient.post<{ created: number; unmarked: string[] }>(`/cohorts/${cohortId}/exams/from-schedule`)).data,
+
   /** Մաքրում է մեկ կուրսի քննագրաֆիկը. ջնջվում են տողերը, էջը մնում է։ */
   clearCohort: async (cohortId: string): Promise<{ removed: number }> =>
     (await httpClient.delete<{ removed: number }>(`/cohorts/${cohortId}/exams`)).data,

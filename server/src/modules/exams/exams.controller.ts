@@ -16,6 +16,14 @@ export const createExamsController = (examsService: ExamsService, guards: AuthGu
     .patch('/exams/:examId', guards.authenticate, (ctx) =>
       examsService.update(requireUser(ctx), ctx.params.cohortId, ctx.params.examId, ctx.body),
     )
+    // Ներմուծում դասացուցակից. առարկաները և տեսակը՝ պլանից, դասախոսները՝ դասացուցակից
+    .post('/exams/from-schedule', guards.authenticate, (ctx) =>
+      examsService.importFromSchedule(requireUser(ctx), ctx.params.cohortId),
+    )
+    // Միայն պարունակության դատարկում. տողերը մնում են հոսքով և խմբով
+    .post('/exams/clear-content', guards.authenticate, (ctx) =>
+      examsService.clearContent(requireUser(ctx), ctx.params.cohortId),
+    )
     // Ամբողջ կուրսի քննագրաֆիկի մաքրում. ջնջվում են տողերը, էջը մնում է
     .delete('/exams', guards.authenticate, (ctx) => examsService.clearCohort(requireUser(ctx), ctx.params.cohortId))
     .delete('/exams/:examId', guards.authenticate, (ctx) => {

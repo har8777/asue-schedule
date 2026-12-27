@@ -1,4 +1,4 @@
-import { Eye, EyeOff, FileCheck2, Pencil, Plus, Settings2, Trash2, Upload } from 'lucide-react'
+import { CalendarDays, Eraser, Eye, EyeOff, FileCheck2, Pencil, Plus, Settings2, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTES } from '../../../app/app.routes'
@@ -63,6 +63,8 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isCohortManagerOpen, setIsCohortManagerOpen] = useState(false)
   const [isClearOpen, setIsClearOpen] = useState(false)
+  const [isContentClearOpen, setIsContentClearOpen] = useState(false)
+  const [isBuilding, setIsBuilding] = useState(false)
 
   useDocumentTitle(schedule ? `Քննագրաֆիկ — ${schedule.cohort.name}` : 'Քննագրաֆիկ')
 
@@ -105,6 +107,53 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
       toast.error(getErrorMessage(clearError))
     }
   }
+
+  // Դատարկվում է միայն պարունակությունը. տողերը մնում են հոսքով և խմբով
+  const clearContent = async () => {
+    if (!cohortId) return
+    try {
+      await examsRequests.clearContent(cohortId)
+      toast.success('Քննագրաֆիկի պարունակությունը դատարկվեց')
+      setIsContentClearOpen(false)
+      reload()
+    } catch (clearError) {
+      toast.error(getErrorMessage(clearError))
+    }
+  }
+
+  const importFromSchedule = async () => {
+    if (!cohortId) return
+    setIsBuilding(true)
+    try {
+      const { created, unmarked } = await examsRequests.importFromSchedule(cohortId)
+      toast.success(created > 0 ? `Դասացուցակից ավելացավ ${created} տող` : 'Ավելացնելու նոր առարկա չկա')
+      if (unmarked.length > 0) {
+        toast.info(`Պլանում «Քննություն/Ստուգարք» նշում չունեն և չեն ավելացվել՝ ${unmarked.join(', ')}`)
+      }
+      reload()
+    } catch (importError) {
+      toast.error(getErrorMessage(importError))
+    } finally {
+      setIsBuilding(false)
+    }
+  }
+
+  const fromScheduleButton = canManage && (
+    <Button
+      variant="secondary"
+      icon={<CalendarDays className="size-4" />}
+      isLoading={isBuilding}
+      onClick={() => void importFromSchedule()}
+    >
+      Ներմուծել դասացուցակից
+    </Button>
+  )
+
+  const clearContentButton = canManage && exams.some((exam) => exam.subject) && (
+    <Button variant="secondary" size="sm" icon={<Eraser className="size-3.5" />} onClick={() => setIsContentClearOpen(true)}>
+      Դատարկել պարունակությունը
+    </Button>
+  )
 
   const clearButton = canManage && exams.length > 0 && (
     <Button variant="secondary" size="sm" icon={<Trash2 className="size-3.5" />} onClick={() => setIsClearOpen(true)}>
@@ -164,8 +213,10 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         actions={
           <>
             {isAdmin && addButton}
+            {isAdmin && fromScheduleButton}
             {isAdmin && importButton}
             {isAdmin && manageButton}
+            {isAdmin && clearContentButton}
             {isAdmin && clearButton}
             {!isAdmin && canEdit && (
               <ButtonLink to={APP_ROUTES.admin.examsEditor(cohort.id)} icon={<Pencil className="size-4" />}>
@@ -233,12 +284,13 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
           title="Քննագրաֆիկը դեռ կազմված չէ"
           description={
             canManage
-              ? 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Ավելացրեք ձեռքով կամ ներմուծեք պաշտոնական Excel ֆայլից։'
+              ? 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Ներմուծեք դասացուցակից կամ պաշտոնական Excel ֆայլից, կամ ավելացրեք ձեռքով։'
               : 'Այս կուրսի համար քննություններ դեռ չեն ավելացվել։ Փորձեք ավելի ուշ։'
           }
           action={
             canManage ? (
               <div className="flex flex-wrap items-center justify-center gap-2">
+                {fromScheduleButton}
                 {addButton}
                 {importButton}
                 {manageButton}
@@ -312,6 +364,15 @@ export const ExamSchedulePage = ({ isAdmin = false }: ExamSchedulePageProps) => 
         confirmText="Ջնջել"
         onConfirm={deleteExam}
         onClose={() => setDeleteTarget(null)}
+      />
+
+      <DangerConfirmModal
+        isOpen={isContentClearOpen}
+        title="Դատարկել պարունակությունը"
+        message={`«${cohort.name}»-ի քննագրաֆիկից կջնջվեն առարկաները, դասախոսները, օրերը, ժամերը և լուծարքները։ Աղյուսակը կմնա՝ կուրսով, հոսքերով և խմբերով։`}
+        confirmText="Դատարկել"
+        onConfirm={clearContent}
+        onClose={() => setIsContentClearOpen(false)}
       />
 
       <DangerConfirmModal

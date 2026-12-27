@@ -118,6 +118,7 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     examApprovalsRepository,
     divisionsRepository,
     curriculumRepository,
+    () => settingsService.getPublic().activeSemester,
   )
   /** Պլանի ընթացիկ կիսամյակի առարկաները (քննագրաֆիկը կազմվում է հենց դրա համար)։ */
   const activeSubjects = (content: PlanContent | null): string[] => {
@@ -166,8 +167,9 @@ export const createApp = async (config: AppConfig = APP_CONFIG) => {
     catalogService,
     curriculumService,
     changeLogRepository,
-    // Դասացուցակում դաս պահպանելիս քննագրաֆիկի դատարկ «Դասախոս» դաշտերը լրացվում են
-    { onLessonSaved: (cohortId) => void examsService.fillLecturersFromSchedule(cohortId) },
+    // Դասացուցակում դաս պահպանելիս դատարկ քննագրաֆիկը կազմվում է նորից, իսկ
+    // կազմվածում լրացվում են դատարկ «Դասախոս» դաշտերը
+    { onLessonSaved: (user, cohortId) => examsService.syncFromSchedule(user, cohortId) },
   )
   const reportsService = new ReportsService(lessonsRepository, catalogRepository, facultiesRepository, cohortsRepository, () =>
     catalogService.roomResolver(),

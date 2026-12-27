@@ -22,11 +22,11 @@ export const formatOfficialDate = (value: string): string => {
   return year && month && day ? `${day}.${month}.${year}` : value
 }
 
-/** «Քննություն/ստուգարք» սյունակը։ */
+/** «Քննություն/ստուգարք» սյունակը։ Դատարկված տողում (առանց առարկայի) տեսակը չի երևում։ */
 export const examKindLabel = (exam: Exam): string =>
-  exam.kind === 'credit' ? 'Ստուգարք' : exam.kind === 'exam' ? 'Քննություն' : ''
+  !exam.subject ? '' : exam.kind === 'credit' ? 'Ստուգարք' : exam.kind === 'exam' ? 'Քննություն' : ''
 
-export const examFormLabel = (exam: Exam): string => EXAM_FORM_LABELS[exam.form] ?? ''
+export const examFormLabel = (exam: Exam): string => (exam.subject ? (EXAM_FORM_LABELS[exam.form] ?? '') : '')
 
 /**
  * Աստիճանը՝ ենթավերնագրի համար։ Որոշվում է կուրսի և բաժնի անունից, քանի որ

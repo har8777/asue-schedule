@@ -102,6 +102,9 @@ const unitLabel = (cohort: Cohort, exam: Pick<Exam, 'streamId' | 'groupId'>): st
 /** Դասացուցակից լրացվող սյունակները։ */
 type ExamStaff = Pick<Exam, 'lecturer' | 'assistant' | 'assistant2'>
 
+/** Դատարկված կմախքի տողը. մնացել են միայն հոսքը և խումբը (տե՛ս `clearContent`)։ */
+const isSkeleton = (exam: Exam): boolean => !exam.subject && !exam.lecturer && !exam.assistant && !exam.date
+
 /** Զբաղված քննությունների առարկաներն ու կուրսերը՝ հաղորդագրության համար։ */
 const describeConflicts = (conflicts: ExamConflict[]): string => {
   const seen = new Set<string>()
@@ -127,6 +130,7 @@ export class ExamsService {
   private readonly approvals: ExamApprovalsRepository
   private readonly divisions: DivisionsRepository
   private readonly plans: CurriculumRepository
+  private readonly activeSemester: () => number
 
   constructor(
     db: Database,
@@ -138,7 +142,9 @@ export class ExamsService {
     approvals: ExamApprovalsRepository,
     divisions: DivisionsRepository,
     plans: CurriculumRepository,
+    activeSemester: () => number,
   ) {
+    this.activeSemester = activeSemester
     this.lessons = lessons
     this.approvals = approvals
     this.divisions = divisions
@@ -448,6 +454,102 @@ export class ExamsService {
       if (removed > 0) this.logBulk(user, cohort, 'exam.clear', `${removed} տող`)
       return { removed }
     })
+  }
+
+  /**
+   * Դատարկում է քննագրաֆիկի **պարունակությունը**. մնում է կմախքը՝ տողերն իրենց
+   * հոսքով և խմբով, իսկ առարկան, տեսակը, դասավանդողները, օրերը և ժամերը ջնջվում են։
+   */
+  clearContent(user: AuthUser, cohortId: string): { cleared: number } {
+    const { cohort } = this.getContext(cohortId)
+    this.assertCanEdit(user, cohort)
+    return this.db.transaction(() => {
+      const rows = this.exams.findByCohort(cohort.id)
+      for (const { id, streamId, groupId } of rows) {
+        this.exams.update({
+          id,
+          cohortId: cohort.id,
+          streamId,
+          groupId,
+          subject: '',
+          lecturer: '',
+          assistant: '',
+          assistant2: '',
+          room: '',
+          date: '',
+          startTime: '',
+          endTime: '',
+          // Բազայի պարտադիր դաշտերը. առանց առարկայի տողում չեն ցուցադրվում
+          kind: 'exam',
+          form: 'oral',
+          retake1Date: '',
+          retake1Time: '',
+          retake2Date: '',
+          retake2Time: '',
+          note: '',
+          updatedAt: nowIso(),
+          updatedBy: user.id,
+        })
+      }
+      if (rows.length > 0) this.logBulk(user, cohort, 'exam.clear', `պարունակությունը՝ ${rows.length} տող`)
+      return { cleared: rows.length }
+    })
+  }
+
+  /** Պլանի ընթացիկ կիսամյակի առարկաները՝ «Քննություն/Ստուգարք» նշումով և առանց դրա։ */
+  private planSubjects(cohortId: string): {
+    marked: { subject: string; assessment: 'exam' | 'credit' }[]
+    unmarked: string[]
+  } {
+    const semester = this.activeSemester()
+    const subjects = (this.plans.findByCohort(cohortId)?.published?.subjects ?? []).filter((item) => item.semester === semester)
+    return {
+      marked: subjects.flatMap((item) => (item.assessment ? [{ subject: item.subject, assessment: item.assessment }] : [])),
+      unmarked: [...new Set(subjects.filter((item) => !item.assessment).map((item) => examSubjectName(item.subject)))],
+    }
+  }
+
+  /** Կազմում է տողերը պլանից և դասացուցակից. դատարկ կմախքը փոխարինվում է դրանցով։ */
+  private buildFromSchedule(user: AuthUser, cohort: Cohort, marked: { subject: string; assessment: 'exam' | 'credit' }[]): number {
+    for (const exam of this.exams.findByCohort(cohort.id)) if (isSkeleton(exam)) this.exams.deleteById(exam.id)
+    return this.syncFromPlan(user, cohort, marked)
+  }
+
+  /**
+   * «Ներմուծել դասացուցակից» կոճակը։ Առարկաները և «Քննություն/Ստուգարք» տեսակը
+   * գալիս են հաստատված պլանից, դասախոսները՝ դասացուցակից (նույն կանոններով, ինչ
+   * պլանը հաստատելիս)։ Արդեն լրացված տողերը չեն փոխվում, ավելանում են պակասողները։
+   */
+  importFromSchedule(user: AuthUser, cohortId: string): { created: number; unmarked: string[] } {
+    const { cohort } = this.getContext(cohortId)
+    this.assertCanEdit(user, cohort)
+    if (this.approvals.statusOf(cohort.id) !== 'draft') {
+      throw badRequest('Քննագրաֆիկը ուղարկված է հաստատման։ Ներմուծելու համար այն պետք է վերադարձվի լրացման')
+    }
+    const { marked, unmarked } = this.planSubjects(cohort.id)
+    if (marked.length === 0) {
+      throw badRequest(
+        'Այս կուրսի հաստատված ուսումնական պլանում «Քննություն» / «Ստուգարք» նշում չկա։ ' +
+          'Պլանի Excel ֆայլը նորից ներմուծեք «Ուսումնական պլան» էջում, հաստատեք, հետո կրկնեք',
+      )
+    }
+    const created = this.db.transaction(() => this.buildFromSchedule(user, cohort, marked))
+    return { created, unmarked }
+  }
+
+  /**
+   * Դասացուցակում դաս պահպանելուց հետո. եթե քննագրաֆիկը դատարկ է (կամ մնացել է
+   * միայն կմախքը), կազմվում է նորից, այլապես լրացվում են միայն դատարկ դասախոսները։
+   */
+  syncFromSchedule(user: AuthUser, cohortId: string): void {
+    if (this.approvals.statusOf(cohortId) !== 'draft') return
+    if (this.exams.findByCohort(cohortId).every(isSkeleton)) {
+      const cohort = this.cohorts.findById(cohortId)
+      const { marked } = this.planSubjects(cohortId)
+      if (cohort && marked.length > 0) this.buildFromSchedule(user, cohort, marked)
+      return
+    }
+    this.fillLecturersFromSchedule(cohortId)
   }
 
   /** Մաքրում է **ֆակուլտետի բոլոր կուրսերի** քննագրաֆիկները։ Էջերը մնում են։ */

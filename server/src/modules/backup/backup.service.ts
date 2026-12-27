@@ -490,7 +490,11 @@ export class BackupService {
     const examList: Exam[] = examRows.map((row) => {
       const cohort = cohortById.get(row.cohortId)
       if (!cohort) throw badRequest('Քննությունը հղված է ֆայլում չեղած կուրսի')
-      return { id: row.id, cohortId: row.cohortId, ...parseExamInput(cohort, row.record), updatedAt: row.updatedAt, updatedBy: null }
+      // Դատարկված կմախքի տողը առարկա չունի (տե՛ս ExamsService.clearContent)
+      const input = row.subject.trim()
+        ? parseExamInput(cohort, row.record)
+        : { ...parseExamInput(cohort, { ...row.record, subject: '-' }), subject: '' }
+      return { id: row.id, cohortId: row.cohortId, ...input, updatedAt: row.updatedAt, updatedBy: null }
     })
 
     const snapshot = this.snapshotDatabase()

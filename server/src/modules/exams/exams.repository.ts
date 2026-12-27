@@ -134,7 +134,8 @@ export class ExamsRepository {
    * որ երևա, թե որ կուրսերն արդեն ունեն գրաֆիկ։
    */
   countsByCohort(filter: { facultyId?: string; publishedOnly?: boolean } = {}): { cohortId: string; count: number }[] {
-    const conditions: string[] = []
+    // Դատարկված կմախքի տողերը (առանց առարկայի) քննություն չեն
+    const conditions: string[] = ["e.subject <> ''"]
     const params: SqlParam[] = []
     if (filter.publishedOnly) {
       conditions.push('c.is_published = 1', 'f.is_published = 1')
@@ -143,7 +144,7 @@ export class ExamsRepository {
       conditions.push('c.faculty_id = ?')
       params.push(filter.facultyId)
     }
-    const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : ''
+    const where = ` WHERE ${conditions.join(' AND ')}`
     return this.db.all<{ cohortId: string; count: number }>(
       `SELECT e.cohort_id AS cohortId, COUNT(*) AS count
        FROM cohort_exams e

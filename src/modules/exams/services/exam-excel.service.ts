@@ -25,7 +25,8 @@ export const downloadExamExcel = async ({ cohort, facultyName, exams }: ExamExce
     ['Ամսաթիվ', 'Օր', 'Սկիզբ', 'Ավարտ', 'Առարկա', 'Տեսակ', 'Դասախոս', 'Լսարան', 'Հոսք', 'Նշում'],
   ]
 
-  for (const exam of sortExams(exams)) {
+  // Դատարկված կմախքի տողերը (առանց առարկայի) քննություն չեն
+  for (const exam of sortExams(exams.filter((item) => item.subject))) {
     data.push([
       formatExamDate(exam.date) || exam.date,
       getExamWeekday(exam.date),
