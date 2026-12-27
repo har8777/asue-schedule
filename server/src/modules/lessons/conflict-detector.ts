@@ -103,7 +103,10 @@ const detectInGroup = (lessons: LessonWithContext[], resolveRoom?: RoomResolver)
           }
           return
         }
-        if (a.partIndex !== b.partIndex) {
+        // Համարիչն ու հայտարարը տարբեր շաբաթներ են. նույն վանդակում բախում է միայն
+        // նույն ժամանակը, այսինքն՝ նույն կեսի կամ լրիվ ընտրովի խմբի առարկաները
+        const isSameTime = a.half === null || b.half === null || a.half === b.half
+        if (a.partIndex !== b.partIndex && isSameTime) {
           const set = internalByLesson.get(a.lessonId) ?? new Set<Usage>()
           set.add(a)
           set.add(b)
@@ -116,8 +119,7 @@ const detectInGroup = (lessons: LessonWithContext[], resolveRoom?: RoomResolver)
     if (external.size > 0) {
       conflicts.push({ kind, name: displayName, day, slot, isInternal: false, locations: [...external].map((u) => u.location) })
     }
-    // Նույն լսարանը համարիչում և հայտարարում թույլատրվում է. դրանք տարբեր շաբաթներ
-    // են, ուստի նույն սենյակը կրկնելը բախում չէ (նույնը չի վերաբերում դասախոսին)։
+    // Խմբի ներսում նույն լսարանի կրկնությունը բախում չի համարվում
     if (kind === 'room') continue
     for (const set of internalByLesson.values()) {
       conflicts.push({ kind, name: displayName, day, slot, isInternal: true, locations: [...set].map((u) => u.location) })

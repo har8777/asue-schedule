@@ -135,6 +135,21 @@ describe('Ընտրովի խումբը համարիչ/հայտարարում', ()
     assert.equal(moved.body.details.conflicts[0].locations.every((l: any) => l.partsCount === 2 && l.partIndex === 1), true)
   })
 
+  it('նույն դասախոսը և լսարանը կարող են լինել և՛ համարիչում, և՛ հայտարարում', async () => {
+    const same = { subject: 'Իրավունք', lecturers: ['Գրիգորյան Անի'], rooms: ['317'] }
+    assert.equal((await put([...inHalf(GROUP, 1), ...inHalf([same], 2)])).status, 200)
+    // Երկու տարբեր խմբեր երկու կեսերում՝ նույն մարդկանցով
+    const second = GROUP.map((part) => ({ ...part, subject: part.subject.replace('/կ4', '/կ5') }))
+    assert.equal((await put([...inHalf(GROUP, 1), ...inHalf(second, 2)])).status, 200)
+    assert.equal((await api('GET', '/reports/conflicts')).body.length, 0)
+  })
+
+  it('նույն կեսում (կամ լրիվ խմբում) նույն դասախոսը երկու առարկայի մոտ՝ բախում է', async () => {
+    const twice = [GROUP[0], { ...GROUP[1], lecturers: GROUP[0].lecturers }]
+    assert.equal((await put([...inHalf(twice, 1), ...inHalf([EMPTY], 2)])).status, 409)
+    assert.equal((await put(twice)).status, 409)
+  })
+
   it('նույն կուրսի մյուս հոսքի սովորական կեսի հետ բախումը երևում է', async () => {
     await put([EMPTY, MATH], 'stream-2')
     const same = { subject: 'Այլ', lecturers: ['Սարգսյան Արամ'], rooms: [] }

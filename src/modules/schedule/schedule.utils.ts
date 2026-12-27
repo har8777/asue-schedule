@@ -149,11 +149,14 @@ export const buildResourceOptions = (
     )
     if (busy) return { value, disabledReason: `զբաղված է՝ ${formatLocation(busy.location)}` }
 
-    // Նույն լսարանը համարիչում և հայտարարում թույլատրվում է՝ դրանք տարբեր շաբաթներ են։
-    // Դասախոսի համար սահմանափակումը մնում է՝ կրկնակի գրելուց խուսափելու համար։
+    // Նույն դասախոսն ու լսարանը համարիչում և հայտարարում թույլատրվում են՝ դրանք տարբեր
+    // շաբաթներ են։ Փակ է միայն նույն ժամին (ընտրովի խմբում) արդեն նշված դասախոսը։
     if (field === 'lecturers') {
       const otherPart = parts.findIndex(
-        (part, index) => index !== partIndex && part[field].some((item) => normalizeName(item) === key),
+        (part, index) =>
+          index !== partIndex &&
+          part.half === parts[partIndex]?.half &&
+          part[field].some((item) => normalizeName(item) === key),
       )
       if (otherPart >= 0) return { value, disabledReason: `արդեն նշված է «${partLabel(partPosition(parts, otherPart).partIndex)}»-ում` }
     }
