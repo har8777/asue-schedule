@@ -22,7 +22,7 @@ import { compactPart, expandPart } from '../lesson-rows'
 import { DAY_LABELS, partLabel } from '../schedule.constants'
 import { scheduleRequests } from '../schedule.requests'
 import type { Cohort, Lesson, LessonKey, LessonPart, SlotOccupancy } from '../schedule.types'
-import { buildResourceOptions, lecturersForSubject, siblingStreamPart, sortByPreferred } from '../schedule.utils'
+import { buildResourceOptions, lecturersForSubject, resolveSlotLabel, siblingStreamPart, sortByPreferred } from '../schedule.utils'
 import { ConflictList } from './conflict-list.component'
 
 type LessonMode = 'single' | 'split'
@@ -220,6 +220,8 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   if (!target) return null
   const { key, lesson } = target
   const stream = cohort.settings.streams.find((item) => item.id === key.streamId)
+  // Ձեռքով փոխված ժամը, ինչպես աղյուսակի «Ժամ» սյունակում
+  const slotLabel = resolveSlotLabel(cohort.settings, key.day, key.slot)
   const hasConflicts = conflicts.length > 0
   const currentParts = cleanParts(watchedParts)
   // Վանդակը ընտրովի խումբ է, երբ բոլոր մասերը նույն «/կN» կոդն ունեն
@@ -338,8 +340,8 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
     const isConfirmed = await confirm({
       title: 'Ջնջե՞լ դասը',
       message: isShared
-        ? `${DAY_LABELS[key.day]}, ${key.slot}։ Ընտրովին կջնջվի բոլոր հոսքերից։ Այս գործողությունը կարող եք հետարկել «Հետարկել» կոճակով։`
-        : `${DAY_LABELS[key.day]}, ${key.slot}, ${stream?.name ?? ''}։ Այս գործողությունը կարող եք հետարկել «Հետարկել» կոճակով։`,
+        ? `${DAY_LABELS[key.day]}, ${slotLabel}։ Ընտրովին կջնջվի բոլոր հոսքերից։ Այս գործողությունը կարող եք հետարկել «Հետարկել» կոճակով։`
+        : `${DAY_LABELS[key.day]}, ${slotLabel}, ${stream?.name ?? ''}։ Այս գործողությունը կարող եք հետարկել «Հետարկել» կոճակով։`,
       confirmText: 'Ջնջել',
       isDanger: true,
     })
@@ -364,7 +366,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       size="lg"
       closeOnBackdrop={false}
       title={lesson ? 'Խմբագրել դասը' : 'Նոր դաս'}
-      description={`${DAY_LABELS[key.day]} • ${key.slot} • ${stream?.name ?? ''}`}
+      description={`${DAY_LABELS[key.day]} • ${slotLabel} • ${stream?.name ?? ''}`}
       footer={
         <>
           {lesson && (
