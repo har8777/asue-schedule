@@ -45,7 +45,7 @@ export const ScheduleEditorPage = () => {
   useAdminHeaderLabel(schedule?.faculty.name ?? null)
   const facultyId = schedule?.faculty.id
   const { data: faculty, reload: reloadFaculty } = useFaculty(facultyId)
-  const { data: catalog, reload: reloadCatalog } = useAsyncData(
+  const { data: catalog, reload: reloadCatalog, setData: setCatalog } = useAsyncData(
     () => (facultyId ? catalogRequests.getForFaculty(facultyId) : Promise.resolve(EMPTY_CATALOG)),
     [facultyId],
   )
@@ -259,6 +259,11 @@ export const ScheduleEditorPage = () => {
         target={editTarget}
         onClose={() => setEditTarget(null)}
         onChanged={handleLessonChanged}
+        onAddRoom={
+          can(PERMISSIONS.ADD_ROOMS)
+            ? async (room) => setCatalog(await catalogRequests.add(schedule.faculty.id, { type: 'room', name: room }))
+            : undefined
+        }
       />
 
       <CohortSettingsModal

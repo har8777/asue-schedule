@@ -27,7 +27,7 @@ export const USER_ROLE_VALUES: UserRole[] = [
 
 /**
  * Առանձին թույլտվություններ։ Գլխավոր ադմինը միշտ ունի բոլորը, ֆակուլտետի
- * ադմինը՝ ոչ մեկը (նա աշխատում է միայն իր ֆակուլտետով)։ Ակադեմիական կազմի
+ * ադմինը՝ միայն `FACULTY_ADMIN_PERMISSIONS`-ից տրվածները։ Ակադեմիական կազմի
  * բաժնի հաշվին դրանք տրվում են մեկ առ մեկ։
  */
 export const PERMISSIONS = {
@@ -61,15 +61,23 @@ export const PERMISSIONS = {
   CLEAR_LESSONS: 'CLEAR_LESSONS',
   /**
    * Դասացուցակի «Ժամ» վանդակի գրվածքը փոխել (օր.՝ «1-2»-ի տեղը «16:00–17:20»)։
-   * Միակ թույլտվությունն է, որ կարող է տրվել նաև ֆակուլտետի ադմինին՝ միայն իր
-   * ֆակուլտետի կուրսերի համար (օր.՝ երեկոյան մագիստրատուրայի ադմինին)։
+   * Կարող է տրվել նաև ֆակուլտետի ադմինին՝ միայն իր ֆակուլտետի կուրսերի համար
+   * (օր.՝ երեկոյան մագիստրատուրայի ադմինին)։
    */
   EDIT_SLOT_LABELS: 'EDIT_SLOT_LABELS',
+  /**
+   * Դասը լրացնելիս նոր լսարան ավելացնել ֆակուլտետի ցուցակում (միայն ավելացնել,
+   * ջնջել՝ ոչ)։ Կարող է տրվել նաև ֆակուլտետի ադմինին՝ միայն իր ֆակուլտետի համար։
+   */
+  ADD_ROOMS: 'ADD_ROOMS',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
 
 export const PERMISSION_VALUES: Permission[] = Object.values(PERMISSIONS)
+
+/** Թույլտվությունները, որոնք գլխավոր ադմինը կարող է տալ ֆակուլտետի ադմինին (միայն իր ֆակուլտետում)։ */
+export const FACULTY_ADMIN_PERMISSIONS: Permission[] = [PERMISSIONS.EDIT_SLOT_LABELS, PERMISSIONS.ADD_ROOMS]
 
 export const AUTH_CONSTANTS = {
   LOGIN_ATTEMPTS_LIMIT: 10,

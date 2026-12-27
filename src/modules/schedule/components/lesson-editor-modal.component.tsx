@@ -45,6 +45,11 @@ interface LessonEditorModalProps {
   onClose: () => void
   /** Կանչվում է հաջող պահպանումից/ջնջումից հետո՝ նախկին և նոր արժեքներով (undo-ի համար)։ */
   onChanged: (key: LessonKey, before: LessonPart[] | null, after: Lesson | null) => void
+  /**
+   * Նոր լսարան ֆակուլտետի ցուցակում։ Տրվում է միայն գլխավոր ադմինին և «Լսարանի
+   * ավելացում» թույլտվությամբ հաշիվներին. առանց դրա կոճակը չի երևում։
+   */
+  onAddRoom?: (room: string) => Promise<void>
 }
 
 const EMPTY_PART: LessonPart = { subject: '', lecturers: [], rooms: [] }
@@ -64,10 +69,11 @@ const cleanParts = (parts: (LessonPart | undefined)[] | undefined): LessonPart[]
       : { ...EMPTY_PART }
   })
 
-export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, target, onClose, onChanged }: LessonEditorModalProps) => {
+export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, target, onClose, onChanged, onAddRoom }: LessonEditorModalProps) => {
   const toast = useToast()
   const confirm = useConfirm()
   const [isDeleting, setIsDeleting] = useState(false)
+  const [addingRoom, setAddingRoom] = useState<string | null>(null)
   const { control, handleSubmit, reset, setValue, setError, formState } = useForm<LessonFormValues>({
     defaultValues: toFormValues(undefined),
   })
@@ -176,7 +182,22 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const roomError = (room: string): string | undefined =>
     knownRooms.has(normalizeOptionText(room))
       ? undefined
-      : `«${room}» լսարանը ֆակուլտետի ցուցակում չկա։ Ավելացրեք այն Տեղեկատուում կամ ընտրեք ցուցակից`
+      : `«${room}» լսարանը ֆակուլտետի ցուցակում չկա։ ${
+          onAddRoom ? 'Ընտրեք ցուցակից կամ ավելացրեք' : 'Ընտրեք ցուցակից կամ դիմեք գլխավոր ադմինիստրատորին'
+        }`
+
+  const addRoom = async (room: string): Promise<void> => {
+    if (!onAddRoom) return
+    setAddingRoom(room)
+    try {
+      await onAddRoom(room)
+      toast.success(`«${room}» լսարանն ավելացվեց ֆակուլտետի ցուցակում`)
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    } finally {
+      setAddingRoom(null)
+    }
+  }
 
   if (!target) return null
   const { key, lesson } = target
@@ -428,6 +449,21 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
                         disabled={!hasSubject}
                         addLabel="Ավելացնել լսարան"
                         getError={roomError}
+                        renderErrorAction={
+                          onAddRoom &&
+                          ((room) => (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="self-start"
+                              icon={<Plus className="size-4" />}
+                              isLoading={addingRoom === room}
+                              onClick={() => void addRoom(room)}
+                            >
+                              {`Ավելացնել «${room}»-ը ցուցակում`}
+                            </Button>
+                          ))
+                        }
                       />
                     )}
                   />

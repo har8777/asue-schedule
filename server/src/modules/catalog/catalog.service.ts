@@ -39,6 +39,13 @@ const assertCanEditCatalog = (user: AuthUser, facultyId: string): void => {
   assertFacultyAccess(user, facultyId)
 }
 
+/**
+ * «Լսարանի ավելացում» թույլտվությունը. դասը լրացնելիս նոր լսարան ավելացնելու
+ * համար։ Ֆակուլտետի ադմինը՝ միայն իր ֆակուլտետում։ Ջնջելու իրավունք չի տալիս։
+ */
+const canAddRoom = (user: AuthUser, facultyId: string): boolean =>
+  hasPermission(user, PERMISSIONS.ADD_ROOMS) && (user.role !== USER_ROLES.ADMIN || user.facultyId === facultyId)
+
 /** Բոլոր ֆակուլտետներում ներմուծելը՝ համալսարանական գործողություն է։ */
 const assertCanImportEverywhere = (user: AuthUser): void => {
   if (!hasPermission(user, PERMISSIONS.MANAGE_CATALOG)) {
@@ -225,7 +232,7 @@ export class CatalogService {
   }
 
   add(user: AuthUser, facultyId: string, type: CatalogType, name: string, floor: string): FacultyCatalog {
-    assertCanEditCatalog(user, facultyId)
+    if (type !== 'room' || !canAddRoom(user, facultyId)) assertCanEditCatalog(user, facultyId)
     if (!this.faculties.findById(facultyId)) throw notFound('Ֆակուլտետը չի գտնվել')
     // Արդեն ուրիշ ֆակուլտետում եղած դասախոսը կրկնօրինակ չի ստեղծում՝ ցանկն ընդհանուր է
     const isKnownLecturer = type === 'lecturer' && this.lecturerKeys().has(catalogNameKey(name))

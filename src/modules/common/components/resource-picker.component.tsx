@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ComboboxInput } from './combobox-input.component'
 import { normalizeOptionText, type DropdownOption } from './dropdown-list.component'
 import { Button } from './button.component'
@@ -26,6 +26,8 @@ interface ResourcePickerProps {
    * դաշտը կարմրում է, և տակը երևում է պատճառը։ Մինչ գրելն ավարտվի՝ չի երևում։
    */
   getError?: (value: string) => string | undefined
+  /** Գործողություն սխալի կողքին (օր.՝ «Ավելացնել ցուցակում»)։ */
+  renderErrorAction?: (value: string) => ReactNode
 }
 
 /**
@@ -42,6 +44,7 @@ export const ResourcePicker = ({
   maxFields = 10,
   addLabel = 'Ավելացնել',
   getError,
+  renderErrorAction,
 }: ResourcePickerProps) => {
   // Այն դաշտը, որտեղ հիմա գրում են. սխալը ցույց է տրվում դաշտից դուրս գալուց հետո
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
@@ -138,6 +141,7 @@ export const ResourcePicker = ({
               {errorAt(index)}
             </p>
           )}
+          {errorAt(index) && getError?.(row.trim()) && renderErrorAction?.(row.trim())}
         </div>
       ))}
       {rows.length < maxFields && (

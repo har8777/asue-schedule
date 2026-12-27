@@ -1,6 +1,6 @@
 import { forbidden, unauthorized } from '../../core/http/http-error.ts'
 import type { RequestContext, RouteHandler } from '../../core/http/request-context.ts'
-import { PERMISSIONS, USER_ROLES, type Permission, type UserRole } from './auth.constants.ts'
+import { FACULTY_ADMIN_PERMISSIONS, PERMISSIONS, USER_ROLES, type Permission, type UserRole } from './auth.constants.ts'
 import type { AuthService } from './auth.service.ts'
 import type { AuthUser } from './auth.types.ts'
 
@@ -58,15 +58,14 @@ export const isSuperAdmin = (user: AuthUser | null): boolean => user?.role === U
 
 /**
  * Ունի՞ տվյալ թույլտվությունը։ Գլխավոր ադմինը միշտ ունի, ֆակուլտետի ադմինը՝
- * միայն «Ժամ» վանդակինը, եթե գլխավոր ադմինը բացել է (նա աշխատում է միայն իր
- * ֆակուլտետի սահմաններում)։
+ * միայն `FACULTY_ADMIN_PERMISSIONS`-ից այն, ինչ գլխավոր ադմինը բացել է (նա
+ * աշխատում է միայն իր ֆակուլտետի սահմաններում)։
  */
 export const hasPermission = (user: AuthUser | null, permission: Permission): boolean => {
   if (!user) return false
   if (user.role === USER_ROLES.SUPER_ADMIN) return true
-  // Ֆակուլտետի ադմինին կարող է տրվել միայն «Ժամ» վանդակի թույլտվությունը
   if (user.role === USER_ROLES.ADMIN) {
-    return permission === PERMISSIONS.EDIT_SLOT_LABELS && user.permissions.includes(permission)
+    return FACULTY_ADMIN_PERMISSIONS.includes(permission) && user.permissions.includes(permission)
   }
   if (user.role !== USER_ROLES.ACADEMIC_STAFF) return false
   return user.permissions.includes(permission)

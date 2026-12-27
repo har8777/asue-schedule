@@ -2,10 +2,10 @@ import { useEffect, useRef } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import {
   AUTH_CONSTANTS,
+  FACULTY_ADMIN_PERMISSIONS,
   PERMISSION_HINTS,
   PERMISSION_LABELS,
   PERMISSION_VALUES,
-  PERMISSIONS,
   ROLE_LABELS,
   USER_ROLES,
   type Permission,
@@ -244,35 +244,41 @@ export const UserFormModal = ({ isOpen, user, faculties, onClose, onSaved }: Use
             />
           </div>
         )}
-        {/* Ֆակուլտետի ադմինին կարող է տրվել միայն «Ժամ» վանդակի թույլտվությունը (օր.՝ երեկոյան մագիստրատուրային) */}
+        {/* Ֆակուլտետի ադմինին տրվող թույլտվությունները՝ միայն իր ֆակուլտետի սահմաններում */}
         {isSuperAdmin && role === USER_ROLES.ADMIN && (
           <Controller
             control={control}
             name="permissions"
-            render={({ field }) => {
-              const permission = PERMISSIONS.EDIT_SLOT_LABELS
-              const isChecked = field.value.includes(permission)
-              return (
-                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 sm:col-span-2 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 cursor-pointer accent-brand-600"
-                    checked={isChecked}
-                    onChange={() =>
-                      field.onChange(
-                        isChecked ? field.value.filter((item) => item !== permission) : [...field.value, permission],
-                      )
-                    }
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">{PERMISSION_LABELS[permission]}</span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
-                      {PERMISSION_HINTS[permission]}։ Միայն իր ֆակուլտետի կուրսերում։
-                    </span>
-                  </span>
-                </label>
-              )
-            }}
+            render={({ field }) => (
+              <div className="grid gap-2 sm:col-span-2">
+                {FACULTY_ADMIN_PERMISSIONS.map((permission) => {
+                  const isChecked = field.value.includes(permission)
+                  return (
+                    <label
+                      key={permission}
+                      className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 cursor-pointer accent-brand-600"
+                        checked={isChecked}
+                        onChange={() =>
+                          field.onChange(
+                            isChecked ? field.value.filter((item) => item !== permission) : [...field.value, permission],
+                          )
+                        }
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium">{PERMISSION_LABELS[permission]}</span>
+                        <span className="block text-xs text-slate-500 dark:text-slate-400">
+                          {PERMISSION_HINTS[permission]}։ Միայն իր ֆակուլտետում։
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            )}
           />
         )}
         <FormField

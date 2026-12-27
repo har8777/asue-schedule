@@ -138,3 +138,40 @@ describe('Փոփոխությունների պատմությունը ֆակուլ
     assert.equal((await api('GET', '/change-log', { token: superToken })).status, 200)
   })
 })
+
+describe('«Լսարանի ավելացում» թույլտվությունը', () => {
+  const addRoom = (token: string, facultyId: string, name: string, type = 'room') =>
+    api('POST', `/faculties/${facultyId}/catalog`, { token, body: { type, name } })
+
+  it('գլխավոր ադմինը տալիս և հետ է վերցնում այն', async () => {
+    const created = await api('POST', '/users', {
+      token: superToken,
+      body: {
+        username: 'rooms.admin',
+        displayName: 'Լսարանների ադմին',
+        password: ADMIN_PASSWORD,
+        role: 'ADMIN',
+        facultyId: 'finance',
+        // MANAGE_CATALOG-ը ֆակուլտետի ադմինին չի տրվում
+        permissions: ['ADD_ROOMS', 'MANAGE_CATALOG'],
+      },
+    })
+    assert.equal(created.status, 201)
+    assert.deepEqual(created.body.permissions, ['ADD_ROOMS'])
+    const token = await login('rooms.admin', ADMIN_PASSWORD)
+
+    // Իր ֆակուլտետում՝ լսարան այո, մնացածը՝ ոչ
+    const added = await addRoom(token, 'finance', '314')
+    assert.equal(added.status, 200)
+    assert.ok(added.body.rooms.some((item: { name: string }) => item.name === '314'))
+    assert.equal((await addRoom(token, 'management', '314')).status, 403)
+    assert.equal((await addRoom(token, 'finance', 'Նոր առարկա', 'subject')).status, 403)
+    const room = await findItem('rooms', '314')
+    assert.equal((await api('DELETE', `/catalog/${room.id}`, { token })).status, 403)
+
+    // Թույլտվությունը հանելուց հետո՝ փակ է
+    const updated = await api('PATCH', `/users/${created.body.id}`, { token: superToken, body: { permissions: [] } })
+    assert.equal(updated.status, 200)
+    assert.equal((await addRoom(token, 'finance', '315')).status, 403)
+  })
+})

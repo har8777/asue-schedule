@@ -1,7 +1,7 @@
 import { badRequest, conflict, forbidden, notFound } from '../../core/http/http-error.ts'
 import { passwordHasher } from '../../core/security/password-hasher.ts'
 import { createId, nowIso } from '../../core/utils/id.ts'
-import { AUTH_CONSTANTS, PERMISSIONS, USER_ROLES, type Permission, type UserRole } from '../auth/auth.constants.ts'
+import { AUTH_CONSTANTS, FACULTY_ADMIN_PERMISSIONS, USER_ROLES, type Permission, type UserRole } from '../auth/auth.constants.ts'
 import { isSuperAdmin } from '../auth/auth.guards.ts'
 import type { AuthUser } from '../auth/auth.types.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
@@ -11,15 +11,13 @@ import type { CreateUserDto, PublicUser, UpdateUserDto, UserRecord } from './use
 export const toPublicUser = ({ passwordHash: _hash, ...user }: UserRecord): PublicUser => user
 
 /**
- * Թույլտվությունները իմաստ ունեն միայն ակադեմիական կազմի բաժնի հաշվի համար։
- * Գլխավոր ադմինը բոլորն ունի ըստ դերի, ֆակուլտետի ադմինը՝ միայն «Ժամ» վանդակի
- * թույլտվությունը (եթե տրված է), ուստի դեր փոխելիս ավելորդը մաքրվում է՝ որ
- * «մոռացված» իրավունք չմնա։
+ * Գլխավոր ադմինը բոլոր թույլտվություններն ունի ըստ դերի, ակադեմիական կազմի
+ * բաժինը՝ տրվածները, ֆակուլտետի ադմինը՝ միայն `FACULTY_ADMIN_PERMISSIONS`-ից
+ * տրվածները, ուստի դեր փոխելիս ավելորդը մաքրվում է՝ որ «մոռացված» իրավունք չմնա։
  */
 const resolvePermissions = (role: UserRole, permissions: Permission[]): Permission[] => {
   if (role === USER_ROLES.ACADEMIC_STAFF) return permissions
-  // Ֆակուլտետի ադմինին կարող է տրվել միայն «Ժամ» վանդակի թույլտվությունը
-  if (role === USER_ROLES.ADMIN) return permissions.filter((permission) => permission === PERMISSIONS.EDIT_SLOT_LABELS)
+  if (role === USER_ROLES.ADMIN) return permissions.filter((permission) => FACULTY_ADMIN_PERMISSIONS.includes(permission))
   return []
 }
 
