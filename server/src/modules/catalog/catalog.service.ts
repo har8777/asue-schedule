@@ -382,6 +382,20 @@ export class CatalogService {
     return this.getForFaculty(item.facultyId)
   }
 
+  /** «Նշել բոլորը». փոխվում են միայն բացահայտ ուղարկված լսարանները՝ մեկ գործողությամբ։ */
+  setRoomsActive(user: AuthUser, itemIds: string[], isActive: boolean, viewFacultyId: string): FacultyCatalog {
+    const items = itemIds.map((id) => this.catalog.findById(id)).filter((item): item is CatalogItem => item !== null)
+    if (items.length === 0) throw notFound('Լսարաններ չգտնվեցին')
+    if (items.some((item) => item.type !== 'room')) throw badRequest('Նշան կարելի է դնել միայն լսարաններին')
+    for (const facultyId of new Set([viewFacultyId, ...items.map((item) => item.facultyId)])) {
+      assertCanEditCatalog(user, facultyId)
+    }
+    return this.db.transaction(() => {
+      items.forEach((item) => this.catalog.setActive(item.id, isActive))
+      return this.getForFaculty(viewFacultyId)
+    })
+  }
+
   remove(user: AuthUser, itemId: string): void {
     const item = this.catalog.findById(itemId)
     if (!item) throw notFound('Տարրը չի գտնվել')

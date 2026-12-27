@@ -20,6 +20,10 @@ export const catalogRequests = {
   setRoomActive: async (itemId: string, isActive: boolean): Promise<FacultyCatalog> =>
     (await httpClient.patch<FacultyCatalog>(`/catalog/${itemId}`, { isActive })).data,
 
+  /** «Նշել բոլորը»՝ ուղարկված լսարանների նշանը միանգամից։ */
+  setRoomsActive: async (facultyId: string, itemIds: string[], isActive: boolean): Promise<FacultyCatalog> =>
+    (await httpClient.post<FacultyCatalog>('/catalog/rooms/active', { itemIds, isActive, facultyId })).data,
+
   remove: async (itemId: string): Promise<void> => {
     await httpClient.delete(`/catalog/${itemId}`)
   },

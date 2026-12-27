@@ -79,11 +79,36 @@ describe('Լսարանի նշանը', () => {
     assert.equal((await hall()).isActive, false)
   })
 
+  it('«Նշել բոլորը»՝ փոխվում են միայն ուղարկված լսարանները', async () => {
+    const rooms = (await api('GET', '/faculties/finance/catalog')).body.rooms as { id: string; name: string }[]
+    const only101 = rooms.filter((item) => item.name === '101').map((item) => item.id)
+    const off = await api('POST', '/catalog/rooms/active', { itemIds: only101, isActive: false, facultyId: 'finance' })
+    assert.equal(off.status, 200)
+    const state = Object.fromEntries(off.body.rooms.map((item: { name: string; isActive: boolean }) => [item.name, item.isActive]))
+    assert.equal(state['101'], false)
+
+    const on = await api('POST', '/catalog/rooms/active', { itemIds: rooms.map((item) => item.id), isActive: true, facultyId: 'finance' })
+    assert.equal(on.status, 200)
+    assert.equal(on.body.rooms.length, rooms.length)
+    assert.ok(on.body.rooms.every((item: { isActive: boolean }) => item.isActive))
+  })
+
+  it('«Նշել բոլորը»՝ մեկ սխալ տարրի դեպքում ոչինչ չի փոխվում', async () => {
+    const room = await hall()
+    const subject = (await api('POST', '/faculties/finance/catalog', { type: 'subject', name: 'Խառը' })).body.subjects[0]
+    const mixed = await api('POST', '/catalog/rooms/active', { itemIds: [room.id, subject.id], isActive: false, facultyId: 'finance' })
+    assert.equal(mixed.status, 400)
+    assert.equal((await hall()).isActive, true)
+    assert.equal((await api('POST', '/catalog/rooms/active', { itemIds: [], isActive: true, facultyId: 'finance' })).status, 400)
+  })
+
   it('ֆակուլտետի ադմինը նշանը չի փոխում, առարկան նշան չունի', async () => {
     const user = { username: 'room.admin', displayName: 'Ադմին', password: PASSWORD, role: 'ADMIN', facultyId: 'finance' }
     assert.equal((await api('POST', '/users', { ...user, permissions: ['ADD_ROOMS'] })).status, 201)
     const room = await hall()
     assert.equal((await api('PATCH', `/catalog/${room.id}`, { isActive: true }, await login('room.admin'))).status, 403)
+    const all = { itemIds: [room.id], isActive: false, facultyId: 'finance' }
+    assert.equal((await api('POST', '/catalog/rooms/active', all, await login('room.admin'))).status, 403)
     const subject = (await api('POST', '/faculties/finance/catalog', { type: 'subject', name: 'Փորձ' })).body.subjects[0]
     assert.equal((await api('PATCH', `/catalog/${subject.id}`, { isActive: false })).status, 404)
     assert.equal((await api('PATCH', `/catalog/${room.id}`, {})).status, 400)

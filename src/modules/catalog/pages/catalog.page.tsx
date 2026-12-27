@@ -27,7 +27,7 @@ import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
 import { DownloadAllSchedulesButton } from '../../schedule/components/download-all-schedules-button.component'
 import { sortCohorts } from '../../schedule/schedule.utils'
 import { catalogRequests } from '../catalog.requests'
-import { CATALOG_TYPE_LABELS, CATALOG_TYPE_SINGULAR, EMPTY_CATALOG, type CatalogItem, type CatalogType } from '../catalog.types'
+import { CATALOG_TYPE_LABELS, CATALOG_TYPE_SINGULAR, EMPTY_CATALOG, isRoomActive, type CatalogItem, type CatalogType } from '../catalog.types'
 import {
   downloadCatalogItemsTemplate,
   parseCatalogItemsWorkbook,
@@ -148,10 +148,22 @@ export const CatalogPage = () => {
   /** Նշանը հանելիս լսարանը մնում է ցուցակում, բայց դաս լրացնելիս չի առաջարկվում։ */
   const onToggleRoom = async (item: CatalogItem): Promise<void> => {
     try {
-      catalog.setData(await catalogRequests.setRoomActive(item.id, !item.isActive))
+      catalog.setData(await catalogRequests.setRoomActive(item.id, !isRoomActive(item)))
       toast.success(
-        item.isActive ? `«${item.name}» լսարանն այլևս չի առաջարկվի դասերի համար` : `«${item.name}» լսարանը հասանելի է դասերի համար`,
+        isRoomActive(item) ? `«${item.name}» լսարանն այլևս չի առաջարկվի դասերի համար` : `«${item.name}» լսարանը հասանելի է դասերի համար`,
       )
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
+
+  /** «Նշել բոլորը»՝ միայն ցուցակում երևացող սեփական լսարանները (զտիչի հետ միասին)։ */
+  const onToggleAllRooms = async (isActive: boolean): Promise<void> => {
+    const ids = ownItems.filter((item) => isRoomActive(item) !== isActive).map((item) => item.id)
+    if (ids.length === 0) return
+    try {
+      catalog.setData(await catalogRequests.setRoomsActive(facultyId, ids, isActive))
+      toast.success(isActive ? `Նշվեց ${ids.length} լսարան` : `Նշանը հանվեց ${ids.length} լսարանից`)
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
@@ -256,6 +268,8 @@ export const CatalogPage = () => {
   const ownItems = useMemo(() => items.filter((item) => !item.grantedFrom), [items])
   const bulkCount = isPlanView ? planSubjectCount : ownItems.length
   const isFiltered = !isPlanView && filter.trim().length > 0
+  const activeRoomCount = ownItems.filter(isRoomActive).length
+  const areAllRoomsActive = ownItems.length > 0 && activeRoomCount === ownItems.length
   const canBulkDelete = (isPlanView ? can(PERMISSIONS.EDIT_PLAN) : canEditCatalog) && bulkCount > 0
 
   const Icon = TYPE_ICONS[type]
@@ -438,6 +452,20 @@ export const CatalogPage = () => {
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <TextInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Զտել ցուցակը..." aria-label="Զտել" />
+        {type === 'room' && canEditCatalog && ownItems.length > 0 && (
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 px-1 text-sm font-medium">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 cursor-pointer accent-brand-600"
+              checked={areAllRoomsActive}
+              ref={(element) => {
+                if (element) element.indeterminate = activeRoomCount > 0 && !areAllRoomsActive
+              }}
+              onChange={() => void onToggleAllRooms(!areAllRoomsActive)}
+            />
+            Նշել բոլորը ({activeRoomCount}/{ownItems.length})
+          </label>
+        )}
         {canBulkDelete && (
           <Button
             variant="danger"
@@ -462,18 +490,18 @@ export const CatalogPage = () => {
               <input
                 type="checkbox"
                 className="size-4 shrink-0 cursor-pointer accent-brand-600"
-                checked={item.isActive}
+                checked={isRoomActive(item)}
                 onChange={() => void onToggleRoom(item)}
                 aria-label={`${item.name}՝ օգտագործել դասերի համար`}
-                title={item.isActive ? 'Օգտագործվում է դասերի համար' : 'Չի օգտագործվում դասերի համար'}
+                title={isRoomActive(item) ? 'Օգտագործվում է դասերի համար' : 'Չի օգտագործվում դասերի համար'}
               />
             ) : (
               <Icon className="size-4 shrink-0 text-slate-400" />
             )}
-            <span className={cn('min-w-0 flex-1 truncate font-medium', type === 'room' && !item.isActive && 'text-slate-400 dark:text-slate-500')}>
+            <span className={cn('min-w-0 flex-1 truncate font-medium', type === 'room' && !isRoomActive(item) && 'text-slate-400 dark:text-slate-500')}>
               {item.name}
             </span>
-            {type === 'room' && !item.isActive && <span className="shrink-0 text-xs text-slate-400">չի երևում</span>}
+            {type === 'room' && !isRoomActive(item) && <span className="shrink-0 text-xs text-slate-400">չի երևում</span>}
             {item.grantedFrom && (
               <span className="shrink-0 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
                 {item.grantedFrom}

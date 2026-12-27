@@ -96,6 +96,16 @@ export const createCatalogController = (
       if (isActive === undefined) throw badRequest('Լրացրեք «Նշան» դաշտը')
       return catalogService.setRoomActive(requireUser(ctx), ctx.params.itemId, isActive)
     })
+    .post('/catalog/rooms/active', guards.authenticate, (ctx) => {
+      const body = asRecord(ctx.body)
+      const itemIds = requireArray(body.itemIds, 'Լսարաններ', { min: 1, max: MAX_BULK_DELETE }).map((id) =>
+        requireString(id, 'Լսարանի ID', { max: 60 }),
+      )
+      const isActive = optionalBoolean(body.isActive, 'Նշան')
+      if (isActive === undefined) throw badRequest('Լրացրեք «Նշան» դաշտը')
+      const facultyId = requireString(body.facultyId, 'Ֆակուլտետ', { max: 60 })
+      return catalogService.setRoomsActive(requireUser(ctx), itemIds, isActive, facultyId)
+    })
     .delete('/catalog/:itemId', guards.authenticate, (ctx) => {
       catalogService.remove(requireUser(ctx), ctx.params.itemId)
     })

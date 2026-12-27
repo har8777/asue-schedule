@@ -1,7 +1,7 @@
 import { LoaderCircle, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
-import type { FacultyCatalog } from '../../catalog/catalog.types'
+import { isRoomActive, type FacultyCatalog } from '../../catalog/catalog.types'
 import { Button } from '../../common/components/button.component'
 import { useConfirm } from '../../common/components/confirm.context'
 import { ComboboxInput } from '../../common/components/combobox-input.component'
@@ -167,7 +167,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
           : catalog.subjects.map((item) => ({ value: item.name })),
       lecturers: catalog.lecturers.map((item) => item.name),
       // Տեղեկատուում չնշված լսարանը (օր.՝ դահլիճ) չի առաջարկվում
-      rooms: catalog.rooms.filter((item) => item.isActive).map((item) => item.name),
+      rooms: catalog.rooms.filter(isRoomActive).map((item) => item.name),
     }),
     [catalog, planSubjects],
   )
@@ -182,7 +182,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   )
   /** Տեղեկատուում կա, բայց նշված չէ դասերի համար։ */
   const isHiddenRoom = (room: string): boolean =>
-    catalog.rooms.some((item) => !item.isActive && normalizeOptionText(item.name) === normalizeOptionText(room))
+    catalog.rooms.some((item) => !isRoomActive(item) && normalizeOptionText(item.name) === normalizeOptionText(room))
   const roomError = (room: string): string | undefined =>
     knownRooms.has(normalizeOptionText(room))
       ? undefined

@@ -20,10 +20,13 @@ export interface CatalogItem {
   floor: string
   createdAt: string
   /** Օգտագործվու՞մ է դասերի համար (միայն լսարաններ)։ Չնշվածը դաս լրացնելիս չի առաջարկվում։ */
-  isActive: boolean
+  isActive?: boolean
   /** Տրամադրված լսարանի տիրոջ ֆակուլտետի կարճ անունը (անունն արդեն տառով է՝ «Կ205»)։ */
   grantedFrom?: string
 }
+
+/** Եթե սերվերը դեռ հին է և նշանը չի ուղարկում, լսարանը համարվում է նշված։ */
+export const isRoomActive = (item: CatalogItem): boolean => item.isActive !== false
 
 export interface FacultyCatalog {
   subjects: CatalogItem[]
