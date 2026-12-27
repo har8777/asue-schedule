@@ -139,7 +139,14 @@
  * Պաշտոնական դասացուցակը նեղ էկրանին. աղյուսակը պահում է նվազագույն լայնություն
  * (ամեն հոսքին՝ 300px) և սահում է կողք, որ տեքստերը չընկնեն իրար վրա։ Միայն
  * էկրանի համար. տպելիս կանոնը չի գործում, իսկ PDF-ը նկարելիս այն անջատվում է։
+ *
+ * --official-table-fit՝ բոլոր սարքերում, տպելիս և PDF-ում գործող նվազագույնը, որի
+ * դեպքում դասախոսի «Ազգանուն Անուն»-ը մնում է մեկ տողում։
  */
+.official-table-scroll > table {
+  min-width: var(--official-table-fit);
+}
+
 @media screen and (width < 64rem) {
   .official-table-scroll > table {
     min-width: var(--official-table-min);
@@ -168,6 +175,11 @@
 
   .print-table-wrapper {
     overflow: visible !important;
+  }
+
+  /* Լայն աղյուսակը (օր.՝ 4 հոսք) համաչափ փոքրանում է A4 էջի չափով, որ աջից չկտրվի */
+  .official-table-scroll > table {
+    zoom: var(--official-print-zoom, 1);
   }
 
   /* Տպելիս պահպանվում են վանդակների ֆոները (դատարկ վանդակները՝ մոխրագույն) */

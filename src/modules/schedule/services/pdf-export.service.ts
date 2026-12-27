@@ -31,7 +31,8 @@ export const exportElementToPdf = async (elementId: string, fileName: string): P
 
   try {
     if (isDark) document.documentElement.classList.remove('dark')
-    if (table) table.style.minWidth = '0px'
+    // Մնում է միայն բովանդակությունից հաշվված նվազագույնը (նույնն է բոլոր սարքերում)
+    if (table) table.style.minWidth = 'var(--official-table-fit, 0px)'
     const width = Math.max(table?.scrollWidth ?? 0, MIN_CAPTURE_WIDTH)
     element.style.display = 'block'
     element.style.width = `${width + 32}px`

@@ -1,10 +1,12 @@
 import { MoveHorizontal } from 'lucide-react'
-import { Fragment, useMemo, type CSSProperties } from 'react'
+import { Fragment, useMemo, useRef, type CSSProperties } from 'react'
 import { useSettings } from '../../settings/settings.context'
 import { AsueLetterhead } from './asue-letterhead.component'
 import { ScheduleSignatures } from './schedule-signatures.component'
 import { subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
+import { splitLecturerName } from '../lecturer-name'
+import { useLecturerNameWidth } from '../hooks/use-lecturer-name-width'
 import { buildDocumentSubtitle, buildOfficialSheet, formatSheetDay } from '../schedule.official'
 import { lessonKeyId, resolveSlotLabel } from '../schedule.utils'
 import type { SlotKey } from '../schedule.constants'
@@ -52,12 +54,22 @@ const FILLED_CELL_BG = 'bg-white dark:bg-slate-950'
  */
 const CELL_BOX = 'min-h-10 leading-[1.3]'
 
-/** Սյունակների լայնությունները՝ տոկոսներով։ Հոսքերը միշտ հավասար են իրար։ */
+/**
+ * Սյունակների լայնությունները։ «Ժամ», «Դասախոսներ» և «Լսարան» սյունակները հոսքի
+ * լայնության բաժիններ են, «Առարկան» ստանում է մնացածը։ «Դասախոսներ»-ը երբեք չի
+ * նեղանում կուրսի ամենաերկար «Ազգանուն Անուն»-ից, և նույն թիվը գործում է բոլոր
+ * հոսքերում, ուստի հոսքերը միշտ հավասար են իրար։
+ */
 const DAY_COLUMN_WIDTH = 3.5
 const SLOT_SHARE = 0.12
-const SUBJECT_SHARE = 0.42
 const LECTURER_SHARE = 0.3
-const ROOM_SHARE = 0.16
+const ROOM_SHARE = 0.14
+/** Վանդակի ներքին լուսանցքները (px-1 × 2) և եզրագիծը՝ անվան լայնությանը գումարվող։ */
+const LECTURER_CELL_EXTRA_PX = 10
+/** «Առարկա» սյունակի նվազագույնը. սրանից նեղ էջում աղյուսակը սահում է կողք։ */
+const MIN_SUBJECT_WIDTH_PX = 110
+/** A4 հորիզոնական էջի օգտագործելի լայնությունը տպելիս (@page 8mm լուսանցքով և էջի ներքին լուսանցքներով)։ */
+const PRINT_WIDTH_PX = 1000
 
 /**
  * Նեղ էկրանին (հեռախոս, պլանշետ) աղյուսակը չի սեղմվում էկրանի լայնությամբ.
@@ -96,6 +108,13 @@ export const OfficialScheduleTable = ({
   const subtitle = buildDocumentSubtitle({ facultyName, settings, cohort })
   const streamWidth = (100 - DAY_COLUMN_WIDTH) / Math.max(streams.length, 1)
 
+  const tableRef = useRef<HTMLTableElement>(null)
+  const lecturerWidth = useLecturerNameWidth(tableRef, days) + LECTURER_CELL_EXTRA_PX
+  // Ամենափոքր լայնությունը, որի դեպքում անուններն ու առարկաները տեղավորվում են
+  const fitStreamWidth = (lecturerWidth + MIN_SUBJECT_WIDTH_PX) / (1 - SLOT_SHARE - ROOM_SHARE)
+  const fitWidth = Math.ceil((streams.length * fitStreamWidth) / (1 - DAY_COLUMN_WIDTH / 100))
+  const mobileWidth = MIN_DAY_COLUMN_PX + streams.length * MIN_STREAM_WIDTH_PX
+
   return (
     // overflow-x-auto՝ հեռախոսում վերնագիրը և ստորագրությունները ոլորվում են թերթի
     // ներսում (ինչպես քննագրաֆիկի թերթում), էջը չեն լայնացնում
@@ -109,17 +128,23 @@ export const OfficialScheduleTable = ({
         </p>
       )}
       <div
-        className="print-table-wrapper official-table-scroll overflow-x-auto overscroll-x-contain"
-        style={{ '--official-table-min': `${MIN_DAY_COLUMN_PX + streams.length * MIN_STREAM_WIDTH_PX}px` } as CSSProperties}
+        className="print-table-wrapper official-table-scroll @container overflow-x-auto overscroll-x-contain"
+        style={
+          {
+            '--official-table-fit': `${fitWidth}px`,
+            '--official-print-zoom': Math.min(1, PRINT_WIDTH_PX / fitWidth).toFixed(4),
+            '--official-table-min': `${Math.max(fitWidth, mobileWidth)}px`,
+          } as CSSProperties
+        }
       >
-        <table className="w-full table-fixed border-collapse text-[10px]">
+        <table ref={tableRef} className="w-full table-fixed border-collapse text-[10px]">
           <colgroup>
             <col style={{ width: `${DAY_COLUMN_WIDTH}%` }} />
             {streams.map((stream) => (
               <Fragment key={stream.id}>
                 <col style={{ width: `${streamWidth * SLOT_SHARE}%` }} />
-                <col style={{ width: `${streamWidth * SUBJECT_SHARE}%` }} />
-                <col style={{ width: `${streamWidth * LECTURER_SHARE}%` }} />
+                <col />
+                <col style={{ width: `max(${lecturerWidth}px, ${streamWidth * LECTURER_SHARE}cqw)` }} />
                 <col style={{ width: `${streamWidth * ROOM_SHARE}%` }} />
               </Fragment>
             ))}
@@ -215,7 +240,16 @@ export const OfficialScheduleTable = ({
                             <td rowSpan={slotCell.rowSpan} {...cellProps}>
                               <div className={CELL_BOX}>
                                 {slotCell.part?.lecturers.map((name) => (
-                                  <div key={name}>{name}</div>
+                                  <div key={name}>
+                                    {splitLecturerName(name).map((chunk, index) => (
+                                      <Fragment key={index}>
+                                        {index > 0 && ' '}
+                                        <span data-lecturer-name className="whitespace-nowrap">
+                                          {chunk}
+                                        </span>
+                                      </Fragment>
+                                    ))}
+                                  </div>
                                 ))}
                               </div>
                             </td>
