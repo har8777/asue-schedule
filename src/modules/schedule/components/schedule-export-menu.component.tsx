@@ -5,6 +5,7 @@ import { Button } from '../../common/components/button.component'
 import { useToast } from '../../common/components/toast.context'
 import { useSettings } from '../../settings/settings.context'
 import { cn } from '../../common/utils/classnames'
+import { partPosition } from '../lesson-halves'
 import type { CohortSchedule } from '../schedule.types'
 import { indexLessons } from '../schedule.utils'
 import { downloadIcsCalendar, type CalendarLesson } from '../services/ics-export.service'
@@ -98,8 +99,7 @@ export const ScheduleExportMenu = ({ schedule, pdfDisabled = false }: ScheduleEx
           uid: `${lesson.id}-${partIndex}`,
           day: lesson.day,
           slot: lesson.slot,
-          partIndex,
-          partsCount: lesson.parts.length,
+          ...partPosition(lesson.parts, partIndex),
           summary: part.subject,
           description: `Դասախոս՝ ${part.lecturers.join(', ') || '—'} | ${cohort.name}, ${streamName}`,
           location: part.rooms.length ? `Լսարան ${part.rooms.join(', ')}` : '',

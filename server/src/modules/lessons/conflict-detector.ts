@@ -1,6 +1,6 @@
 import { normalizeName } from '../../core/utils/id.ts'
+import { halfOf, isHalved, partPosition, sharedCodeAt } from './lesson-halves.ts'
 import type { ConflictKind, LessonLocation, LessonWithContext, ScheduleConflict } from './lessons.types.ts'
-import { sharedElectiveCode } from './shared-elective.ts'
 
 interface Usage {
   kind: ConflictKind
@@ -9,15 +9,24 @@ interface Usage {
   lessonId: string
   partIndex: number
   partsCount: number
+  /** Զբաղեցրած կեսը, `null`՝ ամբողջ դասաժամը։ */
+  half: number | null
+  /** Վանդակում ընտրովի խումբը կեսում է (մասերը նշում են իրենց կեսը)։ */
+  isHalved: boolean
+  /** Կուրսի ընդհանուր ընտրովու բանալին, `null`՝ եթե ընդհանուր չէ։ */
+  shareKey: string | null
   location: LessonLocation
 }
 
 /**
  * Երկու մաս զբաղեցնում են նույն ժամանակը, եթե դրանցից մեկը ամբողջական դաս է
  * (մեկ մաս), կամ երկուսն էլ նույն հերթական մասն են (օր.՝ երկուսն էլ «Համարիչ»)։
+ * Կեսում դրված ընտրովի խմբի հետ համեմատվում են կեսերը, ոչ թե մասի համարը։
  */
 const partsOverlap = (a: Usage, b: Usage): boolean =>
-  a.partsCount === 1 || b.partsCount === 1 || a.partIndex === b.partIndex
+  a.isHalved || b.isHalved
+    ? a.half === null || b.half === null || a.half === b.half
+    : a.partsCount === 1 || b.partsCount === 1 || a.partIndex === b.partIndex
 
 const toLocation = (lesson: LessonWithContext, partIndex: number): LessonLocation => ({
   facultyId: lesson.facultyId,
@@ -26,8 +35,7 @@ const toLocation = (lesson: LessonWithContext, partIndex: number): LessonLocatio
   cohortName: lesson.cohortName,
   streamId: lesson.streamId,
   streamName: lesson.streamName,
-  partIndex,
-  partsCount: lesson.parts.length,
+  ...partPosition(lesson.parts, partIndex),
 })
 
 /**
@@ -40,7 +48,16 @@ export type RoomResolver = (facultyId: string, roomName: string) => { building: 
 const collectUsages = (lessons: LessonWithContext[], resolveRoom?: RoomResolver): Usage[] =>
   lessons.flatMap((lesson) =>
     lesson.parts.flatMap((part, partIndex) => {
-      const base = { lessonId: lesson.id, partIndex, partsCount: lesson.parts.length, location: toLocation(lesson, partIndex) }
+      const sharedCode = sharedCodeAt(lesson.parts, partIndex)
+      const base = {
+        lessonId: lesson.id,
+        partIndex,
+        partsCount: lesson.parts.length,
+        half: halfOf(lesson.parts, partIndex),
+        isHalved: isHalved(lesson.parts),
+        shareKey: sharedCode ? `${lesson.cohortId}|${sharedCode}` : null,
+        location: toLocation(lesson, partIndex),
+      }
       return [
         ...part.lecturers.map((name) => ({ ...base, kind: 'lecturer' as const, key: normalizeName(name), displayName: name })),
         ...part.rooms.map((name) => {
@@ -63,15 +80,7 @@ const detectInGroup = (lessons: LessonWithContext[], resolveRoom?: RoomResolver)
   const { day, slot } = lessons[0]
   // Նույն կուրսի ընդհանուր ընտրովին բոլոր հոսքերում նույն դասն է. հոսքերի միջև
   // նույն դասախոսը կամ լսարանը բախում չէ (տե՛ս shared-elective.ts)
-  const shareKeyOf = new Map<string, string>()
-  for (const lesson of lessons) {
-    const code = sharedElectiveCode(lesson.parts)
-    if (code) shareKeyOf.set(lesson.id, `${lesson.cohortId}|${code}`)
-  }
-  const isSameShared = (a: Usage, b: Usage): boolean => {
-    const key = shareKeyOf.get(a.lessonId)
-    return key !== undefined && key === shareKeyOf.get(b.lessonId)
-  }
+  const isSameShared = (a: Usage, b: Usage): boolean => a.shareKey !== null && a.shareKey === b.shareKey
   const byKey = new Map<string, Usage[]>()
   for (const usage of collectUsages(lessons, resolveRoom)) {
     const groupKey = `${usage.kind}:${usage.key}`

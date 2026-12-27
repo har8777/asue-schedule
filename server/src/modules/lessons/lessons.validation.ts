@@ -12,6 +12,7 @@ import {
   type DayKey,
   type SlotKey,
 } from '../schedule-config/schedule-config.constants.ts'
+import { canonicalParts, isHalved } from './lesson-halves.ts'
 import type { Lesson, LessonKey, LessonPart, SaveLessonInput } from './lessons.types.ts'
 
 const uniqueNames = (names: string[]): string[] => {
@@ -42,15 +43,20 @@ export const parseLessonKey = (cohort: Cohort, raw: { day: unknown; slot: unknow
 
 /** Մաքրում է մասերը. դատարկ առարկայով մասը չի կարող ունենալ դասախոս կամ լսարան։ */
 export const parseLessonParts = (value: unknown): LessonPart[] => {
-  const rawParts = requireArray(value, 'Դասի մասեր', { min: 1, max: MAX_LESSON_PARTS })
+  const rawParts = requireArray(value, 'Դասի մասեր', { min: 1, max: MAX_LESSON_PARTS * 2 })
   return rawParts.map((raw, index) => {
     const part = asRecord(raw, `${index + 1}-րդ մասը`)
     const subject = typeof part.subject === 'string' ? part.subject.trim().slice(0, 200) : ''
-    if (!subject) return { subject: '', lecturers: [], rooms: [] }
+    if (part.half !== undefined && part.half !== 1 && part.half !== 2) {
+      throw badRequest('Դասաժամի կեսը պետք է լինի 1 (համարիչ) կամ 2 (հայտարար)')
+    }
+    const half: Pick<LessonPart, 'half'> = part.half === undefined ? {} : { half: part.half }
+    if (!subject) return { subject: '', lecturers: [], rooms: [], ...half }
     return {
       subject,
       lecturers: uniqueNames(stringList(part.lecturers, 'Դասախոսներ')),
       rooms: uniqueNames(stringList(part.rooms, 'Լսարաններ')),
+      ...half,
     }
   })
 }
@@ -63,17 +69,32 @@ export const isEmptyLesson = (parts: LessonPart[]): boolean => parts.every((part
  * Վանդակի մոդելը երկու կես է (համարիչ/հայտարար), բայց ընտրովի խումբը («/կ11»)
  * մեկ վանդակում ցույց է տալիս իր բոլոր տարբերակները՝ ամեն մեկը իր դասախոսով և
  * լսարանով։ Այդ դեպքում բոլոր մասերը պետք է նույն խմբի կոդն ունենան։
+ *
+ * Խումբը կարող է լինել նաև միայն մեկ կեսում (տե՛ս lesson-halves.ts). այդ դեպքում
+ * նույն կանոնը գործում է ամեն կեսի համար առանձին։
  */
 export const assertPartsShape = (parts: LessonPart[]): void => {
+  if (isHalved(parts)) {
+    if (parts.some((part) => part.half === undefined)) throw badRequest('Բաժանված դասի ամեն մասը պետք է նշի իր կեսը')
+    for (const half of [1, 2]) assertSingleOrElective(parts.filter((part) => part.half === half), 1)
+    return
+  }
+  assertSingleOrElective(parts, 2)
+}
+
+const assertSingleOrElective = (parts: LessonPart[], maxPlain: number): void => {
+  if (parts.length > MAX_LESSON_PARTS) throw badRequest(`Մեկ դասաժամում կարող է լինել առավելագույնը ${MAX_LESSON_PARTS} առարկա`)
   const filled = parts.filter((part) => part.subject)
-  if (filled.length <= 2) return
+  if (filled.length <= maxPlain) return
   const codes = filled.map((part) => planGroupCode(part.subject))
   const first = codes[0]
   // Օտար լեզուները սովորական առարկաներ են՝ մեկ վանդակում խումբ չեն կազմում
   const allElective = filled.every((part) => !isLanguageSubject(part.subject))
   if (!first || !allElective || codes.some((code) => code !== first)) {
     throw badRequest(
-      'Մեկ վանդակում երկուսից ավելի առարկա կարող է լինել միայն ընտրովի խմբի դեպքում (նույն «/կ» կոդով)',
+      maxPlain === 1
+        ? 'Համարիչում կամ հայտարարում մեկից ավելի առարկա կարող է լինել միայն ընտրովի խմբի դեպքում (նույն «/կ» կոդով)'
+        : 'Մեկ վանդակում երկուսից ավելի առարկա կարող է լինել միայն ընտրովի խմբի դեպքում (նույն «/կ» կոդով)',
     )
   }
 }
@@ -84,7 +105,7 @@ export const parseSaveLessonInput = (cohort: Cohort, body: unknown): SaveLessonI
   assertPartsShape(parts)
   return {
     ...parseLessonKey(cohort, { day: record.day, slot: record.slot, streamId: record.streamId }),
-    parts: parts,
+    parts: canonicalParts(parts),
   }
 }
 

@@ -66,6 +66,7 @@ describe('Տրամադրված լսարանի անունը', () => {
       ownerFacultyId: 'x',
       ownerFacultyShortName: owner,
       ownerBuilding: owner,
+      isActive: true,
       roomName: room,
       floor: '',
     }) as const

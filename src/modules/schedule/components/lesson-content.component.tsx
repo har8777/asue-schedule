@@ -1,6 +1,7 @@
 import { DoorOpen, UserRound } from 'lucide-react'
 import { subjectGroupCode, subjectGroupLabel, subjectWithoutGroup } from '../../curriculum/curriculum.utils'
 import { cn } from '../../common/utils/classnames'
+import { HALVES, isHalved, partsOfHalf } from '../lesson-halves'
 import { partLabel } from '../schedule.constants'
 import type { LessonPart } from '../schedule.types'
 
@@ -16,6 +17,19 @@ const PART_COLORS = [
 
 /** Դասի բովանդակությունը՝ առարկա, դասախոս(ներ), լսարան(ներ)։ Բաժանված դասի մասերը ցուցադրվում են իրար տակ։ */
 export const LessonContent = ({ parts, size = 'sm' }: LessonContentProps) => {
+  // Ընտրովի խումբը կեսում է. ամեն կեսը՝ իր պիտակով և իր ամբողջ խմբով
+  if (isHalved(parts)) {
+    return (
+      <div className="flex flex-col divide-y divide-dashed divide-slate-200 dark:divide-slate-700">
+        {HALVES.map((half, index) => (
+          <div key={half} className="flex flex-col gap-0.5 py-1 text-left first:pt-0 last:pb-0">
+            <span className={cn('w-fit rounded px-1.5 py-px text-[10px] font-bold', PART_COLORS[index])}>{partLabel(index)}</span>
+            <LessonContent parts={partsOfHalf(parts, half)} size={size} />
+          </div>
+        ))}
+      </div>
+    )
+  }
   /**
    * Ընտրովի խումբը մեկ վանդակում ցույց է տալիս իր բոլոր տարբերակները, ուստի
    * «Համարիչ/Հայտարար» պիտակները այնտեղ տեղին չեն — դրանք միաժամանակ են։

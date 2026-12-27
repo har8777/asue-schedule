@@ -1,4 +1,5 @@
 import { DAY_KEYS, partLabel, SLOT_KEYS, SLOTS_PER_DAY, type DayKey, type SlotKey } from './schedule.constants'
+import { partPosition } from './lesson-halves'
 import type { SlotTime } from '../settings/settings.types'
 import type { Cohort, CohortSettings, Lesson, LessonKey, LessonLocation, LessonPart, Occupant } from './schedule.types'
 
@@ -48,7 +49,7 @@ export const formatParts = (parts: LessonPart[] | null): string => {
       const content = part.subject
         ? [part.subject, part.lecturers.join(', '), part.rooms.join(', ')].filter(Boolean).join(' / ')
         : '—'
-      return parts.length > 1 ? `${partLabel(index)}: ${content}` : content
+      return parts.length > 1 ? `${partLabel(partPosition(parts, index).partIndex)}: ${content}` : content
     })
     .join(' | ')
 }
@@ -131,7 +132,7 @@ export const buildResourceOptions = (
   partIndex: number,
   field: 'lecturers' | 'rooms',
 ): { value: string; disabledReason?: string }[] => {
-  const partsCount = parts.length
+  const position = partPosition(parts, partIndex)
   const names = new Map<string, string>()
   for (const name of [...catalogNames, ...occupants.map((occupant) => occupant.name)]) {
     if (!names.has(normalizeName(name))) names.set(normalizeName(name), name)
@@ -141,7 +142,7 @@ export const buildResourceOptions = (
     const busy = occupants.find(
       (occupant) =>
         normalizeName(occupant.name) === key &&
-        (occupant.partsCount === 1 || partsCount === 1 || occupant.partIndex === partIndex),
+        (occupant.partsCount === 1 || position.partsCount === 1 || occupant.partIndex === position.partIndex),
     )
     if (busy) return { value, disabledReason: `զբաղված է՝ ${formatLocation(busy.location)}` }
 
@@ -151,7 +152,7 @@ export const buildResourceOptions = (
       const otherPart = parts.findIndex(
         (part, index) => index !== partIndex && part[field].some((item) => normalizeName(item) === key),
       )
-      if (otherPart >= 0) return { value, disabledReason: `արդեն նշված է «${partLabel(otherPart)}»-ում` }
+      if (otherPart >= 0) return { value, disabledReason: `արդեն նշված է «${partLabel(partPosition(parts, otherPart).partIndex)}»-ում` }
     }
     return { value }
   })

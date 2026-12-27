@@ -60,6 +60,8 @@ export interface LessonPart {
   subject: string
   lecturers: string[]
   rooms: string[]
+  /** Միայն երբ ընտրովի խումբը դասաժամի կեսում է. 1՝ համարիչ, 2՝ հայտարար (տե՛ս lesson-halves.ts)։ */
+  half?: 1 | 2
 }
 
 export interface LessonKey {

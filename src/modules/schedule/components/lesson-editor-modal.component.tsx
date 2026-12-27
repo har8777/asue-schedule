@@ -1,4 +1,4 @@
-import { LoaderCircle, Plus, Trash2, X } from 'lucide-react'
+import { ArrowUpDown, LoaderCircle, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { isRoomActive, type FacultyCatalog } from '../../catalog/catalog.types'
@@ -17,7 +17,8 @@ import { buildSubjectQuotas, findQuota, sharedElectiveCode, subjectGroupCode, su
 import { getErrorMessage } from '../../common/http/http-error'
 import { cn } from '../../common/utils/classnames'
 import { useConflictCheck } from '../hooks/use-conflict-check'
-import { DAY_LABELS, MAX_SPLIT_PARTS, partLabel } from '../schedule.constants'
+import { canonicalParts, contentInHalf, HALVES, hasSharedElective, isHalved, isWholeElective, partsOfHalf, type Half } from '../lesson-halves'
+import { DAY_LABELS, partLabel } from '../schedule.constants'
 import { scheduleRequests } from '../schedule.requests'
 import type { Cohort, Lesson, LessonKey, LessonPart, SlotOccupancy } from '../schedule.types'
 import { buildResourceOptions, lecturersForSubject, siblingStreamPart, sortByPreferred } from '../schedule.utils'
@@ -57,16 +58,22 @@ const EMPTY_OCCUPANCY: SlotOccupancy = { lecturers: [], rooms: [] }
 
 const toFormValues = (lesson: Lesson | undefined): LessonFormValues => {
   const parts = lesson?.parts.length ? lesson.parts : [EMPTY_PART]
-  return { mode: parts.length > 1 ? 'split' : 'single', parts: parts.map((part) => ({ ...part })) }
+  if (isHalved(parts)) return { mode: 'split', parts: parts.map((part) => ({ ...part })) }
+  // Սովորական համարիչ/հայտարարը. խմբագրիչում ամեն մասը գիտի իր կեսը
+  if (parts.length === 2 && !isWholeElective(parts)) {
+    return { mode: 'split', parts: parts.map((part, index): LessonPart => ({ ...part, half: index === 0 ? 1 : 2 })) }
+  }
+  return { mode: 'single', parts: parts.map((part) => ({ ...part })) }
 }
 
 /** Ձևի տողը կարող է դեռ կիսատ լինել, ուստի ամեն դաշտ ստուգվում է։ */
 const cleanParts = (parts: (LessonPart | undefined)[] | undefined): LessonPart[] =>
   (parts ?? []).map((part) => {
     const subject = (part?.subject ?? '').trim()
+    const half: Pick<LessonPart, 'half'> = part?.half ? { half: part.half } : {}
     return subject
-      ? { subject, lecturers: part?.lecturers ?? [], rooms: part?.rooms ?? [] }
-      : { ...EMPTY_PART }
+      ? { subject, lecturers: part?.lecturers ?? [], rooms: part?.rooms ?? [], ...half }
+      : { ...EMPTY_PART, ...half }
   })
 
 export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, target, onClose, onChanged, onAddRoom }: LessonEditorModalProps) => {
@@ -77,7 +84,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const { control, handleSubmit, reset, setValue, setError, formState } = useForm<LessonFormValues>({
     defaultValues: toFormValues(undefined),
   })
-  const { fields, append, remove, replace } = useFieldArray({ control, name: 'parts' })
+  const { fields, replace } = useFieldArray({ control, name: 'parts' })
   const mode = useWatch({ control, name: 'mode' })
   const watchedParts = useWatch({ control, name: 'parts' }) ?? []
 
@@ -121,32 +128,32 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   }, [planSubjects])
 
   /**
-   * Առաջին մասում ընտրովի առարկա նշելիս վանդակը լրացվում է **խմբի բոլոր
-   * տարբերակներով**։ Արդեն գրված դասախոսներն ու լսարանները պահպանվում են։
+   * Ընտրովի առարկա նշելիս վանդակը (կամ բաժանված դասի տվյալ կեսը) լրացվում է
+   * **խմբի բոլոր տարբերակներով**։ Արդեն գրված դասախոսներն ու լսարանները պահպանվում են։
    */
-  const firstSubject = watchedParts[0]?.subject ?? ''
   useEffect(() => {
-    const code = subjectGroupCode(firstSubject)
-    const members = code ? groupMembers.get(code) : undefined
-    if (!members || members.length < 2) return
-    const current = watchedParts.map((part) => part?.subject ?? '')
-    // Արդեն լրացված է նույն խմբով — ձեռք չենք տալիս
-    if (current.length === members.length && members.every((name, index) => current[index] === name)) return
-    // Համարիչ/հայտարարը չի դիպչում. ընտրովին լրացվում է միայն մեկ մասից
-    if (current.filter(Boolean).length > 1) return
-    const byName = new Map(watchedParts.map((part) => [part?.subject ?? '', part]))
-    replace(
-      members.map((name) => ({
+    const current = cleanParts(watchedParts)
+    const fillGroup = (scope: LessonPart[]): LessonPart[] | null => {
+      const code = subjectGroupCode(scope[0]?.subject ?? '')
+      const members = code ? groupMembers.get(code) : undefined
+      // Մեկից ավելի առարկա արդեն կա (նաև՝ նույն խումբը) — ձեռք չենք տալիս
+      if (!members || members.length < 2 || scope.filter((part) => part.subject).length > 1) return null
+      const byName = new Map(scope.map((part) => [part.subject, part]))
+      return members.map((name) => ({
+        ...EMPTY_PART,
+        ...byName.get(name),
         subject: name,
-        lecturers: byName.get(name)?.lecturers ?? [],
-        rooms: byName.get(name)?.rooms ?? [],
-      })),
-    )
-    // Կախվածությունը ընտրված առարկան է. մնացածը կարդացվում է ընթացիկ վիճակից
+        ...(scope[0]?.half ? { half: scope[0].half } : {}),
+      }))
+    }
+    const scopes = isHalved(current) ? HALVES.map((half) => current.filter((part) => part.half === half)) : [current]
+    const filled = scopes.map(fillGroup)
+    if (filled.some(Boolean)) replace(scopes.flatMap((scope, index) => filled[index] ?? scope))
+    // Կախվածությունը ընտրված առարկաներն են. մնացածը կարդացվում է ընթացիկ վիճակից
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firstSubject, groupMembers, replace])
+  }, [subjectsKey, groupMembers, replace])
 
-  const { conflicts, isChecking } = useConflictCheck(cohort.id, target?.key ?? null, cleanParts(watchedParts))
+  const { conflicts, isChecking } = useConflictCheck(cohort.id, target?.key ?? null, canonicalParts(cleanParts(watchedParts)))
   // Նույն ժամին զբաղված դասախոսներ/լսարաններ. ցուցակում դրանք ոչ ակտիվ են
   const { data: occupancy } = useAsyncData(
     () => (target ? scheduleRequests.getOccupancy(cohort.id, target.key) : Promise.resolve(EMPTY_OCCUPANCY)),
@@ -211,7 +218,9 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const hasConflicts = conflicts.length > 0
   const currentParts = cleanParts(watchedParts)
   // Վանդակը ընտրովի խումբ է, երբ բոլոր մասերը նույն «/կN» կոդն ունեն
+  const isSplit = isHalved(currentParts)
   const electiveCode = (() => {
+    if (isSplit) return null
     const codes = currentParts.filter((part) => part.subject).map((part) => subjectGroupCode(part.subject))
     const first = codes[0]
     return codes.length > 1 && first && codes.every((code) => code === first) ? first : null
@@ -221,11 +230,41 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   const overQuota = [...quotas.values()].filter((quota) => quota.isOver)
   const isBlocked = hasConflicts || overQuota.length > 0
 
+  /** Բաժանված դասի կեսերում դրված ընտրովի խմբերի կոդերը՝ [համարիչ, հայտարար]։ */
+  const halfCodes = HALVES.map((half) => (isSplit ? sharedElectiveCode(partsOfHalf(currentParts, half)) : null))
+
   const changeMode = (nextMode: LessonMode) => {
+    if (nextMode === mode) return
     setValue('mode', nextMode)
-    // shouldFocus: false — բացվելիս ֆոկուսը չի ցատկում «Հայտարար» դաշտին
-    if (nextMode === 'split' && fields.length < 2) append({ ...EMPTY_PART }, { shouldFocus: false })
-    if (nextMode === 'single' && fields.length > 1) remove(fields.map((_, index) => index).slice(1))
+    if (nextMode === 'split') {
+      // Եղածը (նաև ընտրովի խումբն ամբողջությամբ) դառնում է համարիչ
+      replace([...currentParts.map((part): LessonPart => ({ ...part, half: 1 })), { ...EMPTY_PART, half: 2 }])
+      return
+    }
+    const numerator = partsOfHalf(currentParts, 1)
+    replace(numerator.some((part) => part.subject) ? numerator : partsOfHalf(currentParts, 2))
+  }
+
+  const swapHalves = () =>
+    replace([
+      ...partsOfHalf(currentParts, 2).map((part): LessonPart => ({ ...part, half: 1 })),
+      ...partsOfHalf(currentParts, 1).map((part): LessonPart => ({ ...part, half: 2 })),
+    ])
+
+  /** Կեսում դրված խմբի փոխարեն ուրիշ առարկա ընտրելիս (կամ դաշտը մաքրելիս) խումբը հանվում է այդ կեսից։ */
+  const replaceGroupInHalf = (half: Half | undefined, subject: string): void => {
+    if (!half) return
+    const current = partsOfHalf(currentParts, half)
+    const isChosen = subject === '' || catalogNames.subjects.some((option) => option.value === subject)
+    if (current.length < 2 || !isChosen) return
+    // Նույն խմբի տարբերակն է — խումբը մնում է
+    const code = subjectGroupCode(subject)
+    if (code && current.some((part) => subjectGroupCode(part.subject) === code)) return
+    replace(
+      HALVES.flatMap((item) =>
+        item === half ? [{ ...EMPTY_PART, subject, half }] : currentParts.filter((part) => part.half === item),
+      ),
+    )
   }
 
   /** Բախումներով դասը սերվերը մերժում է. պատուհանը մնում է բաց, և բախումները երևում են ներքևում։ */
@@ -242,10 +281,12 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
 
   const onSubmit = async (values: LessonFormValues) => {
     // Նույն լսարանը երկու դաշտում գրված լինելու դեպքում պահվում է մեկ անգամ
-    const parts = cleanParts(values.parts).map((part) => ({
-      ...part,
-      rooms: [...new Map(part.rooms.map((room) => [normalizeOptionText(room), room.trim()])).values()],
-    }))
+    const parts = canonicalParts(
+      cleanParts(values.parts).map((part) => ({
+        ...part,
+        rooms: [...new Map(part.rooms.map((room) => [normalizeOptionText(room), room.trim()])).values()],
+      })),
+    )
     const unknownRoom = parts.flatMap((part) => part.rooms).map(roomError).find(Boolean)
     if (unknownRoom) {
       toast.error(unknownRoom)
@@ -256,15 +297,20 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       return
     }
     // Ընդհանուր ընտրովին գրվում է բոլոր հոսքերում և փոխարինում այնտեղ եղած այլ դասը
-    const code = sharedElectiveCode(parts)
-    if (code) {
+    if (hasSharedElective(parts)) {
+      // Կեսում դրված խումբը մյուս հոսքերում փոխարինում է միայն այդ կեսը
+      const isReplaced = (item: Lesson): boolean =>
+        isHalved(parts)
+          ? HALVES.some((half) => {
+              const code = sharedElectiveCode(partsOfHalf(parts, half))
+              const existing = contentInHalf(item.parts, half)
+              if (!code || existing.every((part) => !part.subject)) return false
+              const existingCode = sharedElectiveCode(existing)
+              return !existingCode || (existingCode !== code && existingCode !== sharedElectiveCode(contentInHalf(lesson?.parts, half)))
+            })
+          : sharedElectiveCode(item.parts) !== sharedElectiveCode(parts) && item.parts.some((part) => part.subject)
       const replaced = lessons.filter(
-        (item) =>
-          item.day === key.day &&
-          item.slot === key.slot &&
-          item.streamId !== key.streamId &&
-          sharedElectiveCode(item.parts) !== code &&
-          item.parts.some((part) => part.subject),
+        (item) => item.day === key.day && item.slot === key.slot && item.streamId !== key.streamId && isReplaced(item),
       )
       if (replaced.length > 0) {
         const names = replaced
@@ -283,7 +329,7 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
   }
 
   const deleteLesson = async () => {
-    const isShared = sharedElectiveCode(lesson?.parts) !== null
+    const isShared = hasSharedElective(lesson?.parts)
     const isConfirmed = await confirm({
       title: 'Ջնջե՞լ դասը',
       message: isShared
@@ -343,24 +389,37 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       }
     >
       <form id="lesson-editor-form" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
-        {electiveCode ? (
+        <SegmentedControl<LessonMode>
+          value={mode}
+          onChange={changeMode}
+          className="w-full"
+          options={[
+            { value: 'single', label: 'Հիմնական' },
+            { value: 'split', label: 'Համարիչ / Հայտարար' },
+          ]}
+        />
+        {electiveCode && (
           <p className="rounded-lg bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
             Ընտրովի խումբ «{electiveCode}» — վանդակում խմբի բոլոր տարբերակներն են։ Ամեն առարկայի դիմաց նշեք իր
             դասախոսն ու լսարանը։
           </p>
-        ) : (
-          <SegmentedControl<LessonMode>
-            value={mode}
-            onChange={changeMode}
-            className="w-full"
-            options={[
-              { value: 'single', label: 'Հիմնական' },
-              { value: 'split', label: 'Համարիչ / Հայտարար' },
-            ]}
-          />
+        )}
+        {halfCodes.some(Boolean) && (
+          <div className="flex flex-col gap-1.5 rounded-lg bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
+            <p>
+              {halfCodes
+                .flatMap((code, index) => (code ? [`${partLabel(index)}ում՝ ընտրովի խումբ «${code}»`] : []))
+                .join(', ')}
+              ։ Խումբը դրվում է բոլոր հոսքերում, իսկ մյուս կեսը կարող է մնալ դատարկ կամ ունենալ այլ առարկա։
+            </p>
+            <Button variant="secondary" size="sm" className="self-start" icon={<ArrowUpDown className="size-4" />} onClick={swapHalves}>
+              Համարիչն ու հայտարարը փոխել տեղերով
+            </Button>
+          </div>
         )}
 
         {fields.map((field, index) => {
+          const part = currentParts[index]
           const hasSubject = Boolean(watchedParts[index]?.subject?.trim())
           const quota = findQuota(quotas, watchedParts[index]?.subject ?? '')
           return (
@@ -373,19 +432,15 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
                   {subjectWithoutGroup(watchedParts[index]?.subject ?? '')}
                 </legend>
               )}
-              {!electiveCode && mode === 'split' && (
-                <legend className="flex items-center gap-2 px-1 text-xs font-bold text-slate-500">
-                  {partLabel(index)}
-                  {index >= 2 && (
-                    <button
-                      type="button"
-                      onClick={() => remove(index)}
-                      className="cursor-pointer text-red-500 hover:text-red-700"
-                      aria-label="Հեռացնել մասը"
-                    >
-                      <X className="size-3.5" />
-                    </button>
+              {part?.half && (
+                <legend
+                  className={cn(
+                    'px-1 text-xs font-bold',
+                    halfCodes[part.half - 1] ? 'text-violet-700 dark:text-violet-300' : 'text-slate-500',
                   )}
+                >
+                  {partLabel(part.half - 1)}
+                  {halfCodes[part.half - 1] && ` · ${subjectWithoutGroup(part.subject)}`}
                 </legend>
               )}
               <FormField label="Առարկա" error={formState.errors.parts?.[index]?.subject?.message}>
@@ -396,7 +451,10 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
                     <ComboboxInput
                       ref={subjectField.ref}
                       value={subjectField.value}
-                      onChange={subjectField.onChange}
+                      onChange={(value) => {
+                        subjectField.onChange(value)
+                        replaceGroupInHalf(part?.half, value)
+                      }}
                       onBlur={subjectField.onBlur}
                       options={catalogNames.subjects}
                       placeholder="Ընտրեք կամ գրեք առարկան"
@@ -417,6 +475,9 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
                   {quota.hours} ժամ = {formatEntries(quota.limit)} մուտք։ {stream?.name ?? 'Հոսք'}՝ լրացված է{' '}
                   {formatEntries(quota.used)}, այս վանդակով՝ {formatEntries(quota.used + quota.added)}։
                   {quota.isOver && ' Ժամաքանակը գերազանցված է։'}
+                  {quota.isOver && !isSplit && quota.used + 0.5 <= quota.limit + 0.001 && (
+                    <> Մնացել է կես մուտք՝ վերևում ընտրեք «Համարիչ / Հայտարար»։</>
+                  )}
                 </p>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
@@ -479,13 +540,6 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
             </fieldset>
           )
         })}
-
-        {mode === 'split' && fields.length < MAX_SPLIT_PARTS && (
-          <Button variant="ghost" size="sm" className="self-start" icon={<Plus className="size-4" />} onClick={() => append({ ...EMPTY_PART }, { shouldFocus: false })}>
-            Ավելացնել մաս
-          </Button>
-        )}
-
 
         {isChecking && (
           <p className="flex items-center gap-2 text-xs text-slate-400">

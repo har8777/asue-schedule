@@ -8,6 +8,11 @@ export interface LessonPart {
   subject: string
   lecturers: string[]
   rooms: string[]
+  /**
+   * Միայն երբ ընտրովի խումբը դրված է դասաժամի կեսում. 1՝ համարիչ, 2՝ հայտարար
+   * (տե՛ս lesson-halves.ts)։ Այդ դեպքում նշանն ունեն վանդակի բոլոր մասերը։
+   */
+  half?: 1 | 2
 }
 
 export interface LessonKey {

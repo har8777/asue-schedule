@@ -12,7 +12,8 @@ import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { Cohort } from '../cohorts/cohorts.types.ts'
 import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import { splitLessonsByGrid } from '../lessons/lessons.validation.ts'
-import type { Lesson, LessonPart, SaveLessonInput } from '../lessons/lessons.types.ts'
+import { partWeightAt } from '../lessons/lesson-halves.ts'
+import type { Lesson, SaveLessonInput } from '../lessons/lessons.types.ts'
 import {
   DAY_KEYS,
   SLOT_KEYS,
@@ -32,7 +33,6 @@ import {
   MAX_SUBJECT_HOURS,
   MIN_SUBJECT_HOURS,
   ELECTIVE_PREFIX,
-  partWeight,
   planGroupCode,
   PLAN_SEMESTERS,
   roundEntries,
@@ -183,10 +183,9 @@ const countNamesEntries = (lessons: Lesson[], streamId: string, names: string[])
   let total = 0
   for (const lesson of lessons) {
     if (lesson.streamId !== streamId) continue
-    const weight = partWeight(lesson.parts.length)
-    for (const part of lesson.parts) {
-      if (part.subject && wanted.has(normalizeName(part.subject))) total += weight
-    }
+    lesson.parts.forEach((part, index) => {
+      if (part.subject && wanted.has(normalizeName(part.subject))) total += partWeightAt(lesson.parts, index)
+    })
   }
   return roundEntries(total)
 }
@@ -830,14 +829,13 @@ export class CurriculumService {
       .findByCohort(cohort.id)
       .filter((lesson) => !(lesson.day === input.day && lesson.slot === input.slot && lesson.streamId === input.streamId))
 
-    const weight = partWeight(input.parts.length)
     const added = new Map<string, number>()
-    for (const part of input.parts) {
-      if (!part.subject) continue
+    input.parts.forEach((part, index) => {
+      if (!part.subject) return
       const name = normalizeName(part.subject)
       const key = keyOfName.get(name) ?? name
-      added.set(key, (added.get(key) ?? 0) + weight)
-    }
+      added.set(key, (added.get(key) ?? 0) + partWeightAt(input.parts, index))
+    })
 
     for (const [key, addedEntries] of added) {
       const limit = limits.get(key)
@@ -974,9 +972,8 @@ export const countSubjectEntries = (lessons: Lesson[], streamId: string, subject
   let total = 0
   for (const lesson of lessons) {
     if (lesson.streamId !== streamId) continue
-    const weight = partWeight(lesson.parts.length)
-    lesson.parts.forEach((part: LessonPart) => {
-      if (part.subject && normalizeName(part.subject) === key) total += weight
+    lesson.parts.forEach((part, index) => {
+      if (part.subject && normalizeName(part.subject) === key) total += partWeightAt(lesson.parts, index)
     })
   }
   return roundEntries(total)

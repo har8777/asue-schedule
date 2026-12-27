@@ -5,6 +5,16 @@ import type { PlanSubject } from './curriculum.types'
 /** Համեմատության համար. փոքրատառ, առանց ավելորդ բացատների (սերվերի նման)։ */
 const normalize = (value: string): string => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('hy')
 
+/**
+ * Մասի կշիռը մուտքերով. ամբողջ դասաժամը 1 է, կեսը՝ 0,5։ Ընտրովի խումբը կեսում
+ * (`half` նշանով, տե՛ս schedule/lesson-halves.ts) միասին 0,5 է։
+ */
+const partWeightAt = (parts: LessonPart[], index: number): number => {
+  const half = parts[index]?.half
+  if (!half) return partWeight(parts.length)
+  return 0.5 / Math.max(1, parts.filter((part) => part.half === half && part.subject).length)
+}
+
 export interface SubjectQuota {
   subject: string
   hours: number
@@ -49,21 +59,19 @@ export const buildSubjectQuotas = (
 
   const used = new Map<string, number>()
   for (const lesson of others) {
-    const weight = partWeight(lesson.parts.length)
-    for (const part of lesson.parts) {
-      if (!part.subject) continue
+    lesson.parts.forEach((part, index) => {
+      if (!part.subject) return
       const name = quotaKey(normalize(part.subject))
-      used.set(name, (used.get(name) ?? 0) + weight)
-    }
+      used.set(name, (used.get(name) ?? 0) + partWeightAt(lesson.parts, index))
+    })
   }
 
-  const weight = partWeight(parts.length)
   const added = new Map<string, number>()
-  for (const part of parts) {
-    if (!part.subject) continue
+  parts.forEach((part, index) => {
+    if (!part.subject) return
     const name = quotaKey(normalize(part.subject))
-    added.set(name, (added.get(name) ?? 0) + weight)
-  }
+    added.set(name, (added.get(name) ?? 0) + partWeightAt(parts, index))
+  })
 
   // Խմբի անդամները ստանում են նույն քվոտան՝ ընդհանուր սահմանաչափով
   const byQuotaKey = new Map<string, SubjectQuota>()

@@ -37,8 +37,6 @@ export const MIN_STREAMS = 1
  * ավելի մեծ է (ՀՊՏՀ-ի պլաններում խմբերը 2–5 տարբերակ ունեն)։
  */
 export const MAX_LESSON_PARTS = 8
-/** Համարիչ/հայտարար ռեժիմի մասերը։ */
-export const MAX_SPLIT_PARTS = 2
 
 export const DEFAULT_SLOT_TIMES: Record<SlotKey, { start: string; end: string }> = {
   '1-2': { start: '09:30', end: '10:50' },

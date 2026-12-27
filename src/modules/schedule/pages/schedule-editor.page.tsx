@@ -17,7 +17,7 @@ import { getErrorMessage } from '../../common/http/http-error'
 import { ForbiddenPage } from '../../common/pages/status.page'
 import { useSettings } from '../../settings/settings.context'
 import { useCohortPlan } from '../../curriculum/hooks/use-cohort-plan'
-import { sharedElectiveCode } from '../../curriculum/curriculum.utils'
+import { hasSharedElective } from '../lesson-halves'
 import { useAdminHeaderLabel } from '../../common/layouts/admin-layout.component'
 import { facultiesRequests } from '../../faculties/faculties.requests'
 import { useFaculties, useFaculty } from '../../faculties/hooks/use-faculties'
@@ -149,7 +149,7 @@ export const ScheduleEditorPage = () => {
     history.record({ key, before, after: after?.parts ?? null })
     void reloadCatalog()
     // Ընդհանուր ընտրովին սերվերը փոխում է բոլոր հոսքերում՝ թարմացնում ենք ամբողջը
-    if (sharedElectiveCode(before) || sharedElectiveCode(after?.parts)) void reload()
+    if (hasSharedElective(before) || hasSharedElective(after?.parts)) void reload()
   }
 
   if (isLoading && !schedule) return <PageLoader />

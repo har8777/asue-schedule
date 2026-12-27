@@ -1,6 +1,7 @@
 import type { PublicSettings } from '../settings/settings.types'
 import { DAY_KEYS, SLOT_KEYS, type DayKey, type SlotKey } from './schedule.constants'
 import type { Cohort, Lesson, LessonPart } from './schedule.types'
+import { isHalved, mergedHalf } from './lesson-halves'
 import { getDaySlots, lessonKeyId } from './schedule.utils'
 
 /**
@@ -116,6 +117,8 @@ export const buildOfficialRows = ({
           if (!daySlots.includes(slot)) return { slot, part: null }
           const lesson = lessons.get(lessonKeyId({ day, slot, streamId }))
           if (!lesson || lesson.parts.length === 0) return { slot, part: null }
+          // Կեսում դրված ընտրովի խումբը իր շաբաթներին ամբողջությամբ է
+          if (isHalved(lesson.parts)) return { slot, part: mergedHalf(lesson.parts, partForWeek(week, 2) === 0 ? 1 : 2) }
           const part = lesson.parts[partForWeek(week, lesson.parts.length)]
           return { slot, part: part?.subject ? part : null }
         }),

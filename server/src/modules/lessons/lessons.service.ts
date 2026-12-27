@@ -13,11 +13,13 @@ import type { DivisionsRepository } from '../divisions/divisions.repository.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import type { Faculty } from '../faculties/faculties.types.ts'
 import { detectConflictsFor } from './conflict-detector.ts'
+import { isHalved, mergeSharedHalves, partPosition, sharedCodeAt } from './lesson-halves.ts'
 import type { LessonsRepository } from './lessons.repository.ts'
 import type {
   Lesson,
   LessonKey,
   LessonLocation,
+  LessonPart,
   LessonWithContext,
   SaveLessonInput,
   ScheduleConflict,
@@ -35,6 +37,13 @@ export interface CohortSchedule {
 export interface SaveLessonResult {
   lesson: Lesson | null
   conflicts: ScheduleConflict[]
+}
+
+/** Մյուս հոսքի վանդակի փոփոխությունը. `parts: null`՝ վանդակը ջնջվում է։ */
+interface StreamChange {
+  key: LessonKey
+  existing: Lesson | null
+  parts: LessonPart[] | null
 }
 
 /**
@@ -115,12 +124,13 @@ export class LessonsService {
     const others = this.lessons
       .findWithContext({ day: key.day, slot: key.slot })
       .filter((lesson) => !(lesson.cohortId === key.cohortId && lesson.streamId === key.streamId))
-      // Նույն կուրսի ընդհանուր ընտրովին մյուս հոսքերում նույն դասն է՝ զբաղվածություն չէ
-      .filter((lesson) => !(lesson.cohortId === key.cohortId && sharedElectiveCode(lesson.parts)))
 
     const occupancy: SlotOccupancy = { lecturers: [], rooms: [] }
     for (const lesson of others) {
       lesson.parts.forEach((part, partIndex) => {
+        // Նույն կուրսի ընդհանուր ընտրովին մյուս հոսքերում նույն դասն է՝ զբաղվածություն չէ
+        if (lesson.cohortId === key.cohortId && sharedCodeAt(lesson.parts, partIndex)) return
+        const position = partPosition(lesson.parts, partIndex)
         const location: LessonLocation = {
           facultyId: lesson.facultyId,
           facultyName: lesson.facultyName,
@@ -128,10 +138,9 @@ export class LessonsService {
           cohortName: lesson.cohortName,
           streamId: lesson.streamId,
           streamName: lesson.streamName,
-          partIndex,
-          partsCount: lesson.parts.length,
+          ...position,
         }
-        const base = { partIndex, partsCount: lesson.parts.length, location }
+        const base = { ...position, location }
         part.lecturers.forEach((name) => occupancy.lecturers.push({ ...base, name }))
         if (normalizeName(lesson.building) === building) {
           part.rooms.forEach((name) => occupancy.rooms.push({ ...base, name }))
@@ -158,10 +167,19 @@ export class LessonsService {
     }
     // Ընդհանուր ընտրովին փոխարինում է կուրսի մյուս հոսքերի դասերը նույն ժամին,
     // ուստի դրանց հետ չի համեմատվում
-    const isShared = sharedElectiveCode(input.parts) !== null
+    const isShared = !isHalved(input.parts) && sharedElectiveCode(input.parts) !== null
+    const before = this.lessons.findOne(input)?.parts ?? null
+    const hasHalves = !isShared && (isHalved(input.parts) || isHalved(before))
     const sameTime = this.lessons
       .findWithContext({ day: input.day, slot: input.slot })
       .filter((lesson) => !(isShared && lesson.cohortId === input.cohortId))
+      .flatMap((lesson) => {
+        // Կեսում դրված ընտրովին կուրսի մյուս հոսքերում փոխում է միայն այդ կեսը.
+        // համեմատվում է այն, ինչ կլինի պահպանելուց հետո
+        if (!hasHalves || lesson.cohortId !== input.cohortId) return [lesson]
+        const parts = mergeSharedHalves(before, input.parts, lesson.parts)
+        return parts ? [{ ...lesson, parts }] : []
+      })
     // Տրամադրված լսարանը ստուգվում է իր ֆիզիկական հասցեով (Կ205 = Կառավարման 205)
     return detectConflictsFor(target, sameTime, this.catalog.roomResolver())
   }
@@ -184,16 +202,21 @@ export class LessonsService {
     if (conflicts.length > 0) {
       throw conflict('Դասախոսը կամ լսարանը այդ ժամին արդեն զբաղված է։ Ընտրեք այլ տարբերակ։', { conflicts })
     }
-    const electiveCode = sharedElectiveCode(input.parts)
+    const electiveCode = isHalved(input.parts) ? null : sharedElectiveCode(input.parts)
     if (electiveCode) return this.saveSharedElective(user, cohort, faculty, input, conflicts)
 
     // Հաստատված ուսումնական պլանի ժամաքանակից ավել նշել հնարավոր չէ
     this.curriculum.assertWithinHours(cohort, input)
+    const previous = this.lessons.findOne(input)?.parts ?? null
+    const hasHalves = isHalved(input.parts) || isHalved(previous)
+    const others = hasHalves ? this.otherStreamsAfter(cohort, input, previous, input.parts) : []
+    for (const { key, parts } of others) if (parts) this.curriculum.assertWithinHours(cohort, { ...key, parts })
 
     return this.db.transaction(() => {
       const existing = this.lessons.findOne(input)
       // Ընդհանուր ընտրովին այլ դասով փոխարինելիս այն հանվում է բոլոր հոսքերից
-      const previousCode = existing ? sharedElectiveCode(existing.parts) : null
+      this.applyToStreams(user, cohort, faculty, others)
+      const previousCode = existing && !hasHalves ? sharedElectiveCode(existing.parts) : null
       if (previousCode) this.removeSharedCopies(user, cohort, faculty, input, previousCode)
       const lesson: Lesson = {
         id: existing?.id ?? createId(),
@@ -274,6 +297,50 @@ export class LessonsService {
     })
   }
 
+  /**
+   * Կուրսի մյուս հոսքերի այն վանդակները, որոնք փոխվում են, երբ այս հոսքում կեսում
+   * դրված ընտրովին `before`-ից դառնում է `after` (տե՛ս mergeSharedHalves)։
+   */
+  private otherStreamsAfter(
+    cohort: Cohort,
+    source: LessonKey,
+    before: LessonPart[] | null,
+    after: LessonPart[] | null,
+  ): StreamChange[] {
+    return cohort.settings.streams
+      .filter((stream) => stream.id !== source.streamId)
+      .flatMap((stream) => {
+        const key: LessonKey = { cohortId: source.cohortId, day: source.day, slot: source.slot, streamId: stream.id }
+        const existing = this.lessons.findOne(key)
+        const parts = mergeSharedHalves(before, after, existing?.parts ?? null)
+        return parts === (existing?.parts ?? null) ? [] : [{ key, existing, parts }]
+      })
+  }
+
+  /** Գրում է `otherStreamsAfter`-ի հաշված փոփոխությունները՝ ամեն մեկը պատմության իր տողով։ */
+  private applyToStreams(user: AuthUser, cohort: Cohort, faculty: Faculty, changes: StreamChange[]): void {
+    for (const { key, existing, parts } of changes) {
+      if (parts) {
+        this.lessons.upsert({ id: existing?.id ?? createId(), ...key, parts, updatedAt: nowIso(), updatedBy: user.id })
+      } else {
+        this.lessons.delete(key)
+      }
+      this.changeLog.insert({
+        userId: user.id,
+        userName: user.displayName,
+        facultyId: faculty.id,
+        cohortId: cohort.id,
+        cohortName: cohort.name,
+        action: parts ? 'lesson.save' : 'lesson.delete',
+        day: key.day,
+        slot: key.slot,
+        streamId: key.streamId,
+        before: existing?.parts ?? null,
+        after: parts,
+      })
+    }
+  }
+
   /** Ջնջում է ընդհանուր ընտրովու օրինակները կուրսի մյուս հոսքերից (նույն օր, նույն ժամ)։ */
   private removeSharedCopies(user: AuthUser, cohort: Cohort, faculty: Faculty, key: LessonKey, code: string): void {
     for (const stream of cohort.settings.streams) {
@@ -306,7 +373,10 @@ export class LessonsService {
 
     this.db.transaction(() => {
       // Ընդհանուր ընտրովին ջնջվում է բոլոր հոսքերից միասին
-      const code = sharedElectiveCode(existing.parts)
+      if (isHalved(existing.parts)) {
+        this.applyToStreams(user, cohort, faculty, this.otherStreamsAfter(cohort, key, existing.parts, null))
+      }
+      const code = isHalved(existing.parts) ? null : sharedElectiveCode(existing.parts)
       if (code) this.removeSharedCopies(user, cohort, faculty, key, code)
       this.lessons.delete(key)
       this.changeLog.insert({

@@ -4,6 +4,7 @@ import type { CatalogRepository } from '../catalog/catalog.repository.ts'
 import type { CohortsRepository } from '../cohorts/cohorts.repository.ts'
 import type { FacultiesRepository } from '../faculties/faculties.repository.ts'
 import { detectAllConflicts, type RoomResolver } from '../lessons/conflict-detector.ts'
+import { partPosition } from '../lessons/lesson-halves.ts'
 import type { LessonsRepository } from '../lessons/lessons.repository.ts'
 import type { LessonWithContext, ScheduleConflict } from '../lessons/lessons.types.ts'
 import { DAY_KEYS, SLOT_KEYS, type DayKey, type SlotKey } from '../schedule-config/schedule-config.constants.ts'
@@ -16,8 +17,7 @@ const toPlacements = (lesson: LessonWithContext): LessonPlacement[] =>
     .map((part, partIndex) => ({
       day: lesson.day,
       slot: lesson.slot,
-      partIndex,
-      partsCount: lesson.parts.length,
+      ...partPosition(lesson.parts, partIndex),
       subject: part.subject,
       lecturers: part.lecturers,
       rooms: part.rooms,
