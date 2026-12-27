@@ -19,6 +19,8 @@ export interface CatalogItem {
   name: string
   floor: string
   createdAt: string
+  /** Օգտագործվու՞մ է դասերի համար (միայն լսարաններ)։ Չնշվածը դաս լրացնելիս չի առաջարկվում։ */
+  isActive: boolean
   /** Տրամադրված լսարանի տիրոջ ֆակուլտետի կարճ անունը (անունն արդեն տառով է՝ «Կ205»)։ */
   grantedFrom?: string
 }

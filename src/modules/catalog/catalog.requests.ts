@@ -16,6 +16,10 @@ export const catalogRequests = {
   add: async (facultyId: string, payload: { type: CatalogType; name: string; floor?: string }): Promise<FacultyCatalog> =>
     (await httpClient.post<FacultyCatalog>(`/faculties/${facultyId}/catalog`, payload)).data,
 
+  /** Լսարանի նշանը՝ օգտագործվո՞ւմ է դասերի համար։ */
+  setRoomActive: async (itemId: string, isActive: boolean): Promise<FacultyCatalog> =>
+    (await httpClient.patch<FacultyCatalog>(`/catalog/${itemId}`, { isActive })).data,
+
   remove: async (itemId: string): Promise<void> => {
     await httpClient.delete(`/catalog/${itemId}`)
   },

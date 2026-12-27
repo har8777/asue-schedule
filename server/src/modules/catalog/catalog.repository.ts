@@ -9,6 +9,7 @@ interface CatalogRow {
   name: string
   floor: string
   created_at: string
+  is_active: number
 }
 
 const toItem = (row: CatalogRow): CatalogItem => ({
@@ -18,6 +19,7 @@ const toItem = (row: CatalogRow): CatalogItem => ({
   name: row.name,
   floor: row.floor,
   createdAt: row.created_at,
+  isActive: row.is_active !== 0,
 })
 
 /**
@@ -79,14 +81,19 @@ export class CatalogRepository {
 
   insertRaw(item: CatalogItem): void {
     this.db.run(
-      'INSERT OR IGNORE INTO catalog_items (id, faculty_id, type, name, floor, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT OR IGNORE INTO catalog_items (id, faculty_id, type, name, floor, created_at, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)',
       item.id,
       item.facultyId,
       item.type,
       item.name,
       item.floor,
       item.createdAt,
+      item.isActive ? 1 : 0,
     )
+  }
+
+  setActive(id: string, isActive: boolean): void {
+    this.db.run('UPDATE catalog_items SET is_active = ? WHERE id = ?', isActive ? 1 : 0, id)
   }
 
   delete(id: string): void {
@@ -109,6 +116,7 @@ export interface RoomGrantRow {
   ownerBuilding: string
   roomName: string
   floor: string
+  isActive: boolean
 }
 
 const toGrant = (row: {
@@ -120,6 +128,7 @@ const toGrant = (row: {
   owner_building: string
   room_name: string
   floor: string
+  is_active: number
 }): RoomGrantRow => ({
   id: row.id,
   roomItemId: row.room_item_id,
@@ -129,11 +138,12 @@ const toGrant = (row: {
   ownerBuilding: row.owner_building,
   roomName: row.room_name,
   floor: row.floor,
+  isActive: row.is_active !== 0,
 })
 
 const GRANT_SELECT = `
   SELECT g.id, g.room_item_id, g.to_faculty_id,
-         c.faculty_id AS owner_faculty_id, c.name AS room_name, c.floor,
+         c.faculty_id AS owner_faculty_id, c.name AS room_name, c.floor, c.is_active,
          f.short_name AS owner_short_name, f.building AS owner_building
   FROM room_grants g
   JOIN catalog_items c ON c.id = g.room_item_id AND c.type = 'room'

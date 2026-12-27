@@ -103,7 +103,7 @@ export class ReportsService {
       )
 
     const floors = new Map<string, FloorRooms>()
-    for (const room of this.catalog.findByFaculty(facultyId).filter((item) => item.type === 'room')) {
+    for (const room of this.catalog.findByFaculty(facultyId).filter((item) => item.type === 'room' && item.isActive)) {
       const floorName = room.floor || 'Այլ'
       const floor = floors.get(floorName) ?? { floor: floorName, rooms: [] }
       const occupiedBy = (occupied.get(normalizeName(room.name)) ?? []).sort(byTime)

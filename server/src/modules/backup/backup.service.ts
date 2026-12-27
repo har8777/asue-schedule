@@ -448,6 +448,8 @@ export class BackupService {
           name: requireString(item.name, 'Անվանում'),
           floor: typeof item.floor === 'string' ? item.floor : '',
           createdAt: typeof item.createdAt === 'string' ? item.createdAt : nowIso(),
+          // Հին ֆայլերում նշանը չկա՝ բոլորը օգտագործվող են
+          isActive: item.isActive !== false,
         }
       },
     )

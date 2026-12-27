@@ -14,6 +14,7 @@ import { Card, PageHeader } from '../../common/components/page-header.component'
 import { useToast } from '../../common/components/toast.context'
 import { useAsyncData } from '../../common/hooks/use-async-data'
 import { useDocumentTitle } from '../../common/hooks/use-document-title'
+import { cn } from '../../common/utils/classnames'
 import { getErrorMessage } from '../../common/http/http-error'
 import { compareArmenian } from '../../common/utils/format'
 import { useFaculties } from '../../faculties/hooks/use-faculties'
@@ -139,6 +140,18 @@ export const CatalogPage = () => {
       const updated = await catalogRequests.add(facultyId, { type, name: name.trim(), floor: floor.trim() || undefined })
       catalog.setData(updated)
       reset({ name: '', floor })
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
+
+  /** Նշանը հանելիս լսարանը մնում է ցուցակում, բայց դաս լրացնելիս չի առաջարկվում։ */
+  const onToggleRoom = async (item: CatalogItem): Promise<void> => {
+    try {
+      catalog.setData(await catalogRequests.setRoomActive(item.id, !item.isActive))
+      toast.success(
+        item.isActive ? `«${item.name}» լսարանն այլևս չի առաջարկվի դասերի համար` : `«${item.name}» լսարանը հասանելի է դասերի համար`,
+      )
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
@@ -416,6 +429,13 @@ export const CatalogPage = () => {
         </p>
       )}
 
+      {type === 'room' && (
+        <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+          Նշված (✓) լսարաններն առաջարկվում են դաս լրացնելիս և երևում են «Ազատ լսարաններ»-ում։ Չնշվածը մնում է այստեղ, բայց
+          մյուս տեղերում չի երևում։
+        </p>
+      )}
+
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <TextInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Զտել ցուցակը..." aria-label="Զտել" />
         {canBulkDelete && (
@@ -438,8 +458,22 @@ export const CatalogPage = () => {
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((item) => (
           <li key={item.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
-            <Icon className="size-4 shrink-0 text-slate-400" />
-            <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+            {type === 'room' && canEditCatalog && !item.grantedFrom ? (
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 cursor-pointer accent-brand-600"
+                checked={item.isActive}
+                onChange={() => void onToggleRoom(item)}
+                aria-label={`${item.name}՝ օգտագործել դասերի համար`}
+                title={item.isActive ? 'Օգտագործվում է դասերի համար' : 'Չի օգտագործվում դասերի համար'}
+              />
+            ) : (
+              <Icon className="size-4 shrink-0 text-slate-400" />
+            )}
+            <span className={cn('min-w-0 flex-1 truncate font-medium', type === 'room' && !item.isActive && 'text-slate-400 dark:text-slate-500')}>
+              {item.name}
+            </span>
+            {type === 'room' && !item.isActive && <span className="shrink-0 text-xs text-slate-400">չի երևում</span>}
             {item.grantedFrom && (
               <span className="shrink-0 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
                 {item.grantedFrom}

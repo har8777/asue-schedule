@@ -1,6 +1,8 @@
+import { badRequest } from '../../core/http/http-error.ts'
 import { Router } from '../../core/http/router.ts'
 import {
   asRecord,
+  optionalBoolean,
   optionalString,
   requireArray,
   requireOneOf,
@@ -87,6 +89,12 @@ export const createCatalogController = (
           scope: body.scope === 'all' ? 'all' : 'faculty',
         },
       )
+    })
+    // Լսարանի նշանը՝ օգտագործվո՞ւմ է դասերի համար
+    .patch('/catalog/:itemId', guards.authenticate, (ctx) => {
+      const isActive = optionalBoolean(asRecord(ctx.body).isActive, 'Նշան')
+      if (isActive === undefined) throw badRequest('Լրացրեք «Նշան» դաշտը')
+      return catalogService.setRoomActive(requireUser(ctx), ctx.params.itemId, isActive)
     })
     .delete('/catalog/:itemId', guards.authenticate, (ctx) => {
       catalogService.remove(requireUser(ctx), ctx.params.itemId)

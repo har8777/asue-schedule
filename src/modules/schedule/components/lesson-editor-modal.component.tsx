@@ -166,7 +166,8 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
             }))
           : catalog.subjects.map((item) => ({ value: item.name })),
       lecturers: catalog.lecturers.map((item) => item.name),
-      rooms: catalog.rooms.map((item) => item.name),
+      // Տեղեկատուում չնշված լսարանը (օր.՝ դահլիճ) չի առաջարկվում
+      rooms: catalog.rooms.filter((item) => item.isActive).map((item) => item.name),
     }),
     [catalog, planSubjects],
   )
@@ -179,10 +180,15 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
       ),
     [catalogNames.rooms, lessons],
   )
+  /** Տեղեկատուում կա, բայց նշված չէ դասերի համար։ */
+  const isHiddenRoom = (room: string): boolean =>
+    catalog.rooms.some((item) => !item.isActive && normalizeOptionText(item.name) === normalizeOptionText(room))
   const roomError = (room: string): string | undefined =>
     knownRooms.has(normalizeOptionText(room))
       ? undefined
-      : `«${room}» լսարանը ֆակուլտետի ցուցակում չկա։ ${
+      : isHiddenRoom(room)
+        ? `«${room}» լսարանը նշված չէ դասերի համար։ Նշանը դրվում է Տեղեկատուում`
+        : `«${room}» լսարանը ֆակուլտետի ցուցակում չկա։ ${
           onAddRoom ? 'Ընտրեք ցուցակից կամ ավելացրեք' : 'Ընտրեք ցուցակից կամ դիմեք գլխավոր ադմինիստրատորին'
         }`
 
@@ -451,18 +457,19 @@ export const LessonEditorModal = ({ cohort, catalog, planSubjects, lessons, targ
                         getError={roomError}
                         renderErrorAction={
                           onAddRoom &&
-                          ((room) => (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              className="self-start"
-                              icon={<Plus className="size-4" />}
-                              isLoading={addingRoom === room}
-                              onClick={() => void addRoom(room)}
-                            >
-                              {`Ավելացնել «${room}»-ը ցուցակում`}
-                            </Button>
-                          ))
+                          ((room) =>
+                            isHiddenRoom(room) ? null : (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="self-start"
+                                icon={<Plus className="size-4" />}
+                                isLoading={addingRoom === room}
+                                onClick={() => void addRoom(room)}
+                              >
+                                {`Ավելացնել «${room}»-ը ցուցակում`}
+                              </Button>
+                            ))
                         }
                       />
                     )}

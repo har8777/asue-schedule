@@ -389,6 +389,22 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_revoked_tokens_expires ON revoked_tokens (expires_at);
     `,
   },
+  {
+    version: 30,
+    name: 'room-active-flag',
+    // Լսարանի նշանը «Տեղեկատու»-ում. չնշվածը մնում է ցուցակում, բայց դաս
+    // լրացնելիս և «Ազատ լսարաններ»-ում չի երևում։ Նախապես չնշված են միայն այն
+    // դահլիճները, որտեղ դաս չի լինում (օգտատիրոջ որոշումը, 2026-12-27)։
+    run: (db) => {
+      const exists = db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'catalog_items'")
+      if (!exists) return
+      db.exec('ALTER TABLE catalog_items ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1')
+      db.run(
+        `UPDATE catalog_items SET is_active = 0
+         WHERE type = 'room' AND name IN ('Նիստերի դահլիճ', 'Կենտրոնական դահլիճ', 'Tempus', 'Tempus (Փոքր սրահ)')`,
+      )
+    },
+  },
 ]
 
 /** Կոդի իմացած վերջին միգրացիայի համարը (կառուցվածքի և տվյալների միգրացիաները մեկ շարքում են)։ */

@@ -125,6 +125,7 @@ export class CatalogService {
       name: names.get(grant.id) ?? grant.roomName,
       floor: grant.floor,
       createdAt: '',
+      isActive: grant.isActive,
       grantedFrom: grant.ownerFacultyShortName,
     }))
   }
@@ -281,7 +282,23 @@ export class CatalogService {
       if (mode === 'replace') {
         // Լրիվ փոխարինում. հինը ջնջվում է, որ բազայում կրկնություն չկուտակվի
         const cleared = type === 'lecturer' && scope === 'all' ? this.faculties.findAll().map((f) => f.id) : targets
+        // Լսարանի «չի օգտագործվում» նշանը փոխարինումից հետո պահպանվում է
+        const hidden = new Set(
+          cleared.flatMap((target) =>
+            this.catalog
+              .findByFaculty(target)
+              .filter((item) => item.type === type && !item.isActive)
+              .map((item) => `${target}|${catalogNameKey(item.name)}`),
+          ),
+        )
         for (const target of cleared) this.catalog.deleteByType(target, type)
+        const inserted = this.insertRows(targets, type, rows)
+        for (const target of hidden.size > 0 ? targets : []) {
+          for (const item of this.catalog.findByFaculty(target)) {
+            if (item.type === type && hidden.has(`${target}|${catalogNameKey(item.name)}`)) this.catalog.setActive(item.id, false)
+          }
+        }
+        return inserted
       }
       return this.insertRows(targets, type, rows)
     })
@@ -354,6 +371,15 @@ export class CatalogService {
       return { added, skipped }
     })()
     return result
+  }
+
+  /** Լսարանի նշանը. չնշվածը դաս լրացնելիս և «Ազատ լսարաններ»-ում չի երևում, բայց չի ջնջվում։ */
+  setRoomActive(user: AuthUser, itemId: string, isActive: boolean): FacultyCatalog {
+    const item = this.catalog.findById(itemId)
+    if (!item || item.type !== 'room') throw notFound('Լսարանը չի գտնվել')
+    assertCanEditCatalog(user, item.facultyId)
+    this.catalog.setActive(itemId, isActive)
+    return this.getForFaculty(item.facultyId)
   }
 
   remove(user: AuthUser, itemId: string): void {
