@@ -1,6 +1,6 @@
 import type { Migration } from '../core/database/migrations.ts'
 import type { Database } from '../core/database/database.ts'
-import { createId } from '../core/utils/id.ts'
+import { createId, nowIso } from '../core/utils/id.ts'
 import { withStructureGroups } from '../modules/cohorts/cohort-groups.ts'
 import type { CohortStream } from '../modules/cohorts/cohorts.types.ts'
 import { withGroups } from '../modules/curriculum/curriculum.service.ts'
@@ -362,6 +362,44 @@ export const DATA_MIGRATIONS: Migration[] = [
       if (changed > 0 || expanded > 0) {
         console.log(`[DB] Խմբերը վերականգնվեցին ${changed} կուրսում, քննագրաֆիկի ${expanded} տող բաժանվեց ըստ խմբերի`)
       }
+    },
+  },
+  {
+    version: 29,
+    name: 'rooms-from-inventory-2026-12-27',
+    run: (db) => {
+      // Լսարանների ցանկի լրացում ՀՊՏՀ-ի գույքագրումից (օգտատիրոջ ֆայլը, 2026-12-27)։
+      // **Միայն ավելացնում է.** ֆայլում են միայն էկրան ունեցող լսարանները, ուստի
+      // կայքում արդեն եղածը (օր.՝ մարքեթինգի 1, 3, 4) չի ջնջվում։ Ֆայլի
+      // «Լսարան (303) Չինական»-ը մարքեթինգի արդեն եղած 303-ն է։ 5-րդ մասնաշենքի
+      // լսարանները ներառված չեն՝ այն ֆակուլտետի չի պատկանում (ինչպես #17-ում)։
+      const ROOMS: Record<string, string> = {
+        management:
+          '104|105|107|108|110|111|112|204|205|207|214|215|217|221|302|303|304|305|307|308|311|312|315|327|328|329|Նիստերի դահլիճ|Կենտրոնական դահլիճ',
+        accounting: '11|21|22|31|32',
+        finance:
+          '101|102|104|105|106|201|202|205|206|207|208|210|211|212|301|302|303|305|306|307|308|309|310|311|312|314|317|Tempus|Tempus (Փոքր սրահ)',
+        economics: '14|22|23|24|32|33|34|42|43|44|52|53|54|60|62|63|64|72|73|74|80|82|85|90|92|93|94',
+        marketing:
+          '101|102|103|104|105|201|203|205|207|208|211|213|214|219|220|301|303|306|307|308|310|311|312|317',
+        it: '101|102|107|108|204|205|208|211|212|301|302|303|304|305|308|309|311',
+      }
+
+      let added = 0
+      for (const [facultyId, rooms] of Object.entries(ROOMS)) {
+        if (!db.get('SELECT id FROM faculties WHERE id = ?', facultyId)) continue
+        for (const name of rooms.split('|')) {
+          added += db.run(
+            `INSERT INTO catalog_items (id, faculty_id, type, name, floor, created_at) VALUES (?, ?, 'room', ?, '', ?)
+             ON CONFLICT (faculty_id, type, name) DO NOTHING`,
+            createId(),
+            facultyId,
+            name,
+            nowIso(),
+          )
+        }
+      }
+      if (added > 0) console.log(`[DB] Լսարանների ցանկը լրացվեց՝ ավելացավ ${added} լսարան`)
     },
   },
 ]

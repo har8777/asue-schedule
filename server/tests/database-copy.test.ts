@@ -215,8 +215,9 @@ describe('Կայքի ամբողջական պատճեն', () => {
   })
 
   it('եթե պատճենը չի հաջողվում բերել ընթացիկ տարբերակի, կայքի տվյալները մնում են անփոփոխ', async () => {
-    // Կառուցվածքը նոր է, բայց վերջին քայլի գրառումը չկա. այդ քայլը երկրորդ անգամ չի կիրառվում
-    const broken = alterCopy(copy, (db) => db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(copy.schemaVersion))
+    // Կառուցվածքը նոր է, բայց կառուցվածքային վերջին քայլի (#28, revoked_tokens) գրառումը
+    // չկա. այդ քայլը երկրորդ անգամ չի կիրառվում (աղյուսակն արդեն կա)
+    const broken = alterCopy(copy, (db) => db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(28))
     const before = dump(target.db)
     const rejected = await target.api('POST', '/backup/database/restore', broken)
     assert.equal(rejected.status, 400, JSON.stringify(rejected.body))
